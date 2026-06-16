@@ -1,0 +1,450 @@
+[
+  {
+    "href": "/p/jeancocteau/admin/",
+    "text": "Tableau de bord"
+  },
+  {
+    "href": "/p/jeancocteau/help",
+    "text": ""
+  },
+  {
+    "href": "/p/jeancocteau/admin/users/3043",
+    "text": "BOUIRIG MERIAME"
+  },
+  {
+    "href": "/p/jeancocteau/admin/utilisateurs/view/3043",
+    "text": "Mon Profil"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/pointage/history",
+    "text": "Pointage"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/pointage/scan",
+    "text": "Mon Scan"
+  },
+  {
+    "href": "/p/jeancocteau/login?logout",
+    "text": "Se déconnecter"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents",
+    "text": "Communication"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/events",
+    "text": "Calendrier d'événements"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/homeworks",
+    "text": "Devoirs et prolongements"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/ressources",
+    "text": "Ressources"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/albums",
+    "text": "Galerie Média"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cahier_transmission",
+    "text": "Cahier de transmission"
+  },
+  {
+    "href": "/p/jeancocteau/admin/lostitems",
+    "text": "Objets perdus"
+  },
+  {
+    "href": "/p/jeancocteau/admin/messages",
+    "text": "Messages"
+  },
+  {
+    "href": "/p/jeancocteau/admin/chats/teachers",
+    "text": "Messages Enseignants"
+  },
+  {
+    "href": "/p/jeancocteau/admin/helpdesk",
+    "text": "Demandes & Réclamations"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/internal_notes",
+    "text": "Notes internes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/sms",
+    "text": "SMS"
+  },
+  {
+    "href": "/p/jeancocteau/admin/absences",
+    "text": "Absences & discipline"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations",
+    "text": "Evaluations & notes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations/examens_temporaire",
+    "text": "Évaluations à valider"
+  },
+  {
+    "href": "/p/jeancocteau/admin/eleves",
+    "text": "Base d'Elèves"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cours",
+    "text": "Emploi du temps"
+  },
+  {
+    "href": "/p/jeancocteau/admin/quiz",
+    "text": "Jeux éducatifs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences/comp_evaluation",
+    "text": "Evaluation des compétences"
+  },
+  {
+    "href": "/p/jeancocteau/admin/learn",
+    "text": "Grille d'apprentissage"
+  },
+  {
+    "href": "/p/jeancocteau/admin/enseignants",
+    "text": "Enseignants"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encadrants",
+    "text": "Base d'encadrants"
+  },
+  {
+    "href": "/p/jeancocteau/admin/parents",
+    "text": "Familles"
+  },
+  {
+    "href": "/p/jeancocteau/admin/classes",
+    "text": "Classes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_taches",
+    "text": "Tâches Internes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/absence",
+    "text": "Evolution des absences"
+  },
+  {
+    "href": "/p/jeancocteau/admin/disciplineactions",
+    "text": "Actions disciplinaires"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations/impression",
+    "text": "Impression relevés & Bulletins"
+  },
+  {
+    "href": "/p/jeancocteau/admin/suivi_scolaire",
+    "text": "Suivi scolaire"
+  },
+  {
+    "href": "/p/jeancocteau/admin/dashboard-pedagogique",
+    "text": "Rapport pédagogique"
+  },
+  {
+    "href": "/p/jeancocteau/admin/suivi_scolaire/cahier_journal",
+    "text": "Cahier journal"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/absences",
+    "text": "Absence du personnel"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/evaluations",
+    "text": "Evaluation du personnel"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/pointage",
+    "text": "Pointage"
+  },
+  {
+    "href": "/p/jeancocteau/admin/connexions",
+    "text": "Connexions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/notifs",
+    "text": "Notifications"
+  },
+  {
+    "href": "/p/jeancocteau/admin/actions",
+    "text": "Journal actions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/sms",
+    "text": "Envois SMS"
+  },
+  {
+    "href": "/p/jeancocteau/admin/export_excel/eleves",
+    "text": "Export personnalisé"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions",
+    "text": "Suivi des inscriptions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/request_inscriptions",
+    "text": "Demandes des inscriptions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/request_reinscriptions",
+    "text": "Demandes de réinscriptions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/add/",
+    "text": "Nouvelle inscription"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/rapports",
+    "text": "Inscriptions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/departs/requests",
+    "text": "Départs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/crm",
+    "text": "CRM"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks",
+    "text": "Trajets"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/borne",
+    "text": "Borne"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/notifications",
+    "text": "Notifications"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/suivi_scolaire",
+    "text": "Suivi trajets"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/new_encaissement",
+    "text": "Nouveau paiement"
+  },
+  {
+    "href": "/p/jeancocteau/admin/depenses",
+    "text": "Dépenses"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements",
+    "text": "Encaissements"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/avoirs",
+    "text": "Avoirs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/recouvrements",
+    "text": "Recouvrement"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/rapport_financiers",
+    "text": "Rapports financiers"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/discount_requests",
+    "text": "Demandes de remises"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/vacations",
+    "text": "Vacations"
+  },
+  {
+    "href": "/p/jeancocteau/admin/wallet",
+    "text": "Student Wallet"
+  },
+  {
+    "href": "/p/jeancocteau/admin/shop",
+    "text": "Boutique de l'école"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rc",
+    "text": "Responsabilité Civile"
+  },
+  {
+    "href": "/p/jeancocteau/admin/infirmerie",
+    "text": "Infirmerie"
+  },
+  {
+    "href": "/p/jeancocteau/admin/taches",
+    "text": "Gestion des tâches"
+  },
+  {
+    "href": "/p/jeancocteau/admin/categorisations",
+    "text": "Catégorisation d’élèves"
+  },
+  {
+    "href": "/p/jeancocteau/admin/utilisateurs",
+    "text": "Utilisateurs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/archivages",
+    "text": "Archivages"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/collaborateurs",
+    "text": "Personnel"
+  },
+  {
+    "href": "/p/jeancocteau/admin/programmation",
+    "text": "Programmation pédagogique"
+  },
+  {
+    "href": "/p/jeancocteau/admin/matieres",
+    "text": "Matières"
+  },
+  {
+    "href": "/p/jeancocteau/admin/unites",
+    "text": "Unités"
+  },
+  {
+    "href": "/p/jeancocteau/admin/niveaux",
+    "text": "Niveaux"
+  },
+  {
+    "href": "/p/jeancocteau/admin/salles",
+    "text": "Salles"
+  },
+  {
+    "href": "/p/jeancocteau/admin/classe_groupes",
+    "text": "Groupes des classes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/unites/disciplines",
+    "text": "Disciplines des unités"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences",
+    "text": "Matrice des compétences"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences/niveaux_maitrise",
+    "text": "Niveaux de maîtrise"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences",
+    "text": "Matrice des compétences"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/niveaux",
+    "text": "Niveaux de maîtrise"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/evaluation_types",
+    "text": "Nature d'evaluations"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissementtypes",
+    "text": "Services de l'école"
+  },
+  {
+    "href": "/p/jeancocteau/admin/etablissements",
+    "text": "Etablissements"
+  },
+  {
+    "href": "/p/jeancocteau/admin/banques",
+    "text": "Banques"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_types",
+    "text": "Types de Taches"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_etats",
+    "text": "Etats de Taches"
+  },
+  {
+    "href": "/p/jeancocteau/admin/periodes",
+    "text": "Périodes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/disciplinetypes",
+    "text": "Actions disciplinaires"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_actions_nature",
+    "text": "Natures de la discipline"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cadeaux",
+    "text": "Cadeaux de discipline"
+  },
+  {
+    "href": "/p/jeancocteau/admin/transmission/rubriques",
+    "text": "Rubriques"
+  },
+  {
+    "href": "/p/jeancocteau/admin/transmission/indicateurs",
+    "text": "Indicateurs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/profiling",
+    "text": "Fiches de renseignements (Questionnaires)s"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_suivi/particularite",
+    "text": "Particularités de l’élève"
+  },
+  {
+    "href": "/p/jeancocteau/admin/settings/documents",
+    "text": "Dossier des élèves"
+  },
+  {
+    "href": "/p/jeancocteau/admin/helpdesk/demandes-reclamations",
+    "text": "Demandes & réclamations"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_suivi/rapports",
+    "text": "Suivi scolaire"
+  },
+  {
+    "href": "/p/jeancocteau/admin/depart_motifs",
+    "text": "Motifs departs"
+  },
+  {
+    "href": "/p/jeancocteau/admin/appreciations_motifs",
+    "text": "Motifs d'appreciations"
+  },
+  {
+    "href": "/p/jeancocteau/admin/chats_themes",
+    "text": "Thématiques de messages"
+  },
+  {
+    "href": "/p/jeancocteau/admin/holidays",
+    "text": "Jours fériés/vacances"
+  },
+  {
+    "href": "/p/jeancocteau/admin/import/eleves",
+    "text": "Import des élèves"
+  },
+  {
+    "href": "/p/jeancocteau/admin/niveaux/planification",
+    "text": "Objectifs d'inscriptions"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations/massar",
+    "text": "Export notes Massar"
+  },
+  {
+    "href": "/p/jeancocteau/admin/classes/generate",
+    "text": "Génération des classes"
+  },
+  {
+    "href": "/p/jeancocteau/admin/eleves/massar",
+    "text": ""
+  },
+  {
+    "href": "/p/jeancocteau/admin/eleves/installation",
+    "text": ""
+  }
+]

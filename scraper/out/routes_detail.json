@@ -1,0 +1,2975 @@
+[
+  {
+    "href": "/p/jeancocteau/admin/",
+    "label": "Tableau de bord",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Note interne",
+    "h2": [
+      "CE6 - Programme Examen Blanc n°1 - 10/06/2026",
+      "Fête de fin d'année du CE2, CM1 & CM2",
+      "Fête de fin d'année du CP & CE1",
+      "CE6 - Programme Examen Blanc n°1 - 10/06/2026",
+      "Fête de fin d'année du CE2, CM1 & CM2",
+      "Fête de fin d'année du CP & CE1",
+      "CE6 - Programme Examen Blanc n°1 - 10/06/2026"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [
+      "1 Messages non lus",
+      "Devoirs à valider",
+      "Ressources à valider",
+      "Albums photo à valider",
+      "Demandes non traitées",
+      "Absences à valider",
+      "Disciplines à valider",
+      "6 Evaluations à valider",
+      "Objets Perdus à valider"
+    ],
+    "screenshot": "p_jeancocteau_admin.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/pointage/history",
+    "label": "Pointage",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rh_pointage_history.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents",
+    "label": "Communication",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Nouveautés et notes d'informations :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Date",
+      "Vues",
+      "Engagement",
+      "Actions"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "type",
+      "visiblilty",
+      "classe",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/events",
+    "label": "Calendrier d'événements",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Communiquez de vos événements"
+    ],
+    "tableHeaders": [
+      "Titre d'événement",
+      "Cible",
+      "Date d'événement",
+      "Vues",
+      "Participants",
+      "Actions"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom",
+      "visiblilty",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Recherecher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_events.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/homeworks",
+    "label": "Devoirs et prolongements",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Devoirs & Prolongements :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre du devoir",
+      "Cible",
+      "Détails",
+      "Date de remise",
+      "Documents",
+      "Vues",
+      "Remises",
+      "Actions"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "classe",
+      "enseignant",
+      "matiere",
+      "publish",
+      "date_remise",
+      "eleves[]",
+      "Eleves",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Recherche",
+      "Validation en masse",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_homeworks.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/ressources",
+    "label": "Ressources",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Ressources & supports de cours :",
+    "h2": [],
+    "tableHeaders": [
+      "Classes (ou Niveaux)",
+      "Enseignant",
+      "Matière",
+      "Date de Publication",
+      "Documents",
+      "Vues",
+      "Paratger par",
+      "Actions"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "classe",
+      "enseignant",
+      "matiere",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_ressources.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/albums",
+    "label": "Galerie Média",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Galerie Média :",
+    "h2": [],
+    "tableHeaders": [
+      "Album",
+      "Date de partage",
+      "Photos",
+      "Partagé avec",
+      "Vues",
+      "Actions"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "site",
+      "visible",
+      "enseignant",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Publier les albums",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_albums.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cahier_transmission",
+    "label": "Cahier de transmission",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Cahier De transmission",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "date",
+      "date"
+    ],
+    "actions": [
+      "Rechercher",
+      "Enregistrer le changement"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_cahier_transmission.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/lostitems",
+    "label": "Objets perdus",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Objets perdus à l’école : 0 Objets sollicités à valider (Toutes les rubriques)",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "classe",
+      "type",
+      "datePicked"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouvel objet",
+      "Actions",
+      "Nouveau",
+      "Supprimer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_lostitems.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/messages",
+    "label": "Messages",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Nouveau message"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "cycle",
+      "theme",
+      "promotion",
+      "Recherche de messages",
+      "theme",
+      "parents[]",
+      "Parent d'élève",
+      "sujet"
+    ],
+    "actions": [
+      "Rechercher",
+      "Supprimer",
+      "Envoyer"
+    ],
+    "tabs": [
+      "Administration"
+    ],
+    "screenshot": "p_jeancocteau_admin_messages.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/chats/teachers",
+    "label": "Messages Enseignants",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Nouveau message"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "theme",
+      "Recherche de messages",
+      "enseignant[]",
+      "Enseignant",
+      "sujet"
+    ],
+    "actions": [
+      "Rechercher",
+      "Supprimer",
+      "Envoyer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_chats_teachers.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/helpdesk",
+    "label": "Demandes & Réclamations",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Demandes & Réclamations des parents :",
+      "Nouvelle demande :",
+      "Nouvelle demande interne :"
+    ],
+    "tableHeaders": [
+      "DEMANDE/RÉCLAMATION",
+      "ELÈVE",
+      "CLASSE",
+      "COLLABORATEUR",
+      "DATE OUVERTURE",
+      "RESPONSABLE",
+      "ETAT",
+      "DATE FIN",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "site",
+      "niveau",
+      "classe",
+      "status",
+      "cloture",
+      "type_demande",
+      "periode",
+      "by",
+      "DataTables_Table_0_length",
+      "eleve",
+      "parent",
+      "respo",
+      "nature",
+      "collab",
+      "respo",
+      "nature"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "×",
+      "Fermer",
+      "Enregistrer la demande",
+      "Enregistrer la demande interne",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_helpdesk.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/internal_notes",
+    "label": "Notes internes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Date",
+      "Vues",
+      "Engagement",
+      "Actions"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom",
+      "visiblilty",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_internal_notes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/contents/sms",
+    "label": "SMS",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Communication sms :",
+    "h2": [],
+    "tableHeaders": [
+      "Utilisateur",
+      "Date",
+      "Nombre des sms",
+      "a"
+    ],
+    "rowCount": 5,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_contents_sms.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/absences",
+    "label": "Absences & discipline",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "classe",
+      "date"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Afficher la liste d'élèves pour la saisie"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_absences.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations",
+    "label": "Evaluations & notes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Publications des relevés aux classes"
+    ],
+    "tableHeaders": [
+      "UNITÉ/MATIÈRE"
+    ],
+    "rowCount": 4,
+    "filters": [
+      "nom",
+      "p",
+      "n",
+      "c",
+      "s",
+      "enseignant",
+      "enseignant",
+      "date",
+      "enseignant",
+      "date",
+      "releve"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Programmer l'évaluation",
+      "Publier",
+      "Fermer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_evaluations.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations/examens_temporaire",
+    "label": "Évaluations à valider",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Evaluations à valider :",
+    "h2": [
+      "Mathématiques - Mathématiques",
+      "Mathématiques - Mathématiques",
+      "Mathématiques - Mathématiques",
+      "Arabe - مشروع الوحدة",
+      "Education islamique - Education islamique",
+      "Education islamique - Education islamique"
+    ],
+    "tableHeaders": [
+      "EXAMEN",
+      "CLASSE",
+      "TYPE",
+      "SEMESTRE",
+      "ENSEIGNANT",
+      "DATE",
+      "ACTION"
+    ],
+    "rowCount": 6,
+    "filters": [
+      "nom",
+      "cycle",
+      "unite",
+      "enseignant",
+      "state",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Valider la sélection",
+      "Refuser la sélection"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_evaluations_examens_temporaire.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/eleves",
+    "label": "Base d'Elèves",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Base d'élèves :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "nom",
+      "niveau[]",
+      "classe",
+      "periode",
+      "inscription_jusqu"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_eleves.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cours",
+    "label": "Emploi du temps",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Emploi du temps :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "promotion",
+      "classe",
+      "enseignant",
+      "matiere",
+      "salle"
+    ],
+    "actions": [
+      "Rechercher",
+      "Générer votre emploi du temps",
+      "Actions",
+      "Exporter"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_cours.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/quiz",
+    "label": "Jeux éducatifs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Jeux éducatifs :",
+    "h2": [
+      "Test de passage 1 BAC au 2 BAC",
+      "0",
+      "0",
+      "0",
+      "Test de passage TC au 1BAC",
+      "12",
+      "3",
+      "10",
+      "Test de passage 3AC au TC",
+      "69",
+      "32",
+      "15",
+      "Test de passage 2AC au 3AC",
+      "43",
+      "25"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "niveaux[]",
+      "Niveaux",
+      "matiers[]",
+      "Unités",
+      "state"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Charger plus"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_quiz.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences/comp_evaluation",
+    "label": "Evaluation des compétences",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Evaluation des compétences :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Classe",
+      "Date",
+      "Compétences",
+      "Etat",
+      "Actions"
+    ],
+    "rowCount": 7,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "new_semestre",
+      "new_niveau",
+      "new_classes[]",
+      "new_date",
+      "new_title"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouvelle évaluation",
+      "Fermer",
+      "Planifier l'évaluation"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_competences_comp_evaluation.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/learn",
+    "label": "Grille d'apprentissage",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Grilles d'apprentissage :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_learn.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/enseignants",
+    "label": "Enseignants",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Base d'enseignants",
+    "h2": [
+      "Filtre",
+      "Génération des codes d'authentification des enseignants en masse"
+    ],
+    "tableHeaders": [
+      "ENSEIGNANT",
+      "GSM",
+      "CLASSES",
+      "MATIÈRES",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "type_enseignant",
+      "cycle",
+      "niveau",
+      "classe",
+      "unite"
+    ],
+    "actions": [
+      "Rechercher",
+      "Filter",
+      "Actions",
+      "Appliquer",
+      "Vouler-vous valider la génération des codes"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_enseignants.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encadrants",
+    "label": "Base d'encadrants",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Base d'encadrants",
+      "Filtre"
+    ],
+    "tableHeaders": [
+      "ENCADRANT",
+      "GSM",
+      "UNITES",
+      "NIVEAUX",
+      "SITES",
+      "ACTIONS"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "niveau",
+      "unite",
+      "site"
+    ],
+    "actions": [
+      "Rechercher",
+      "Filter",
+      "Actions",
+      "Appliquer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encadrants.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/parents",
+    "label": "Familles",
+    "title": "Base de parents & tuteurs",
+    "pageHeading": "Base des parents (1283)",
+    "h2": [],
+    "tableHeaders": [
+      "Nom complet",
+      "Compte",
+      "GSM",
+      "Email",
+      "Enfants",
+      "Actions"
+    ],
+    "rowCount": 1283,
+    "filters": [
+      "nom",
+      "promotion",
+      "site",
+      "cycle",
+      "niveau",
+      "classe"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_parents.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/classes",
+    "label": "Classes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Classes > 2025/2026",
+    "h2": [
+      "Gestion des classes > Nouvelle classe"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "promotion",
+      "niveau",
+      "site",
+      "titre",
+      "affectation",
+      "banque",
+      "titre",
+      "responsable"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Enregistrer",
+      "Annuler",
+      "×",
+      "Fermer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_classes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_taches",
+    "label": "Tâches Internes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Recherche Avancée",
+    "h2": [
+      "15 - 21 juin 2026"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "classes[]",
+      "Classes",
+      "collaborateurs[]",
+      "Collaborateurs",
+      "etats[]",
+      "Etat",
+      "periode"
+    ],
+    "actions": [
+      "Rechercher",
+      "Aujourd'hui",
+      "Calendrier hebdomadaire",
+      "Mois",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_ti_taches.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/absence",
+    "label": "Evolution des absences",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Suivi des absences & retards :"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "classe",
+      "matiere",
+      "date"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Afficher les absences"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_absence.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/disciplineactions",
+    "label": "Actions disciplinaires",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Actions disciplinaires :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "cycle",
+      "niveau",
+      "classe",
+      "periode"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_disciplineactions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/evaluations/impression",
+    "label": "Impression relevés & Bulletins",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "promotion",
+      "c",
+      "s",
+      "type",
+      "inscription"
+    ],
+    "actions": [
+      "Rechercher",
+      "Recherche"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_evaluations_impression.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/suivi_scolaire",
+    "label": "Suivi scolaire",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Suivi Scolaire",
+    "h2": [
+      "22 Enseignants n’ayant pas saisi le cahier de journal pour la 1er séance :",
+      "19 Enseignants n’ayant pas saisi l'absence pour la 1er séance :",
+      "16 Enseignants n’ayant pas saisi le cahier de journal pour la 2er séance :",
+      "15 Enseignants n’ayant pas saisi l'absence pour la 2er séance :",
+      "20 Enseignants n’ayant pas saisi le cahier de journal pour la 3er séance :",
+      "20 Enseignants n’ayant pas saisi l'absence pour la 3er séance :",
+      "19 Enseignants n’ayant pas saisi le cahier de journal pour la 4er séance :",
+      "19 Enseignants n’ayant pas saisi l'absence pour la 4er séance :",
+      "14 Enseignants n’ayant pas saisi le cahier de journal pour la 5er séance :",
+      "14 Enseignants n’ayant pas saisi l'absence pour la 5er séance :",
+      "14 Enseignants n’ayant pas saisi le cahier de journal pour la 6er séance :",
+      "14 Enseignants n’ayant pas saisi l'absence pour la 6er séance :",
+      "7 Enseignants n’ayant pas saisi le cahier de journal pour la 7er séance :",
+      "7 Enseignants n’ayant pas saisi l'absence pour la 7er séance :",
+      "2 Enseignants n’ayant pas saisi le cahier de journal pour la 8er séance :"
+    ],
+    "tableHeaders": [
+      "CP BLUE",
+      "CP RED",
+      "CP WHITE",
+      "CP GREEN",
+      "CE1 SILVER",
+      "CE1 GREEN",
+      "CE1 RED",
+      "CE1 WHITE",
+      "CE1 BLUE",
+      "CE2 WHITE",
+      "CE2 BLUE",
+      "CE2 GREEN",
+      "CE2 RED",
+      "CM1 WHITE",
+      "CM1 GREEN",
+      "CM1 RED",
+      "CM1 BLUE",
+      "CM2 WHITE",
+      "CM2 GREEN",
+      "CM2 BLUE",
+      "CE6 WHITE",
+      "CE6 BLUE"
+    ],
+    "rowCount": 8,
+    "filters": [
+      "nom",
+      "cycle",
+      "enseignants[]",
+      "enseignants[]"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Notifier"
+    ],
+    "tabs": [
+      "0 / 22",
+      "3 / 22",
+      "0 / 22",
+      "1 / 22",
+      "0 / 22",
+      "0 / 22",
+      "0 / 22",
+      "0 / 22",
+      "0 / 19",
+      "0 / 19",
+      "0 / 15",
+      "0 / 15",
+      "0 / 7",
+      "0 / 7",
+      "0 / 2",
+      "0 / 2"
+    ],
+    "screenshot": "p_jeancocteau_admin_suivi_scolaire.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/dashboard-pedagogique",
+    "label": "Rapport pédagogique",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "site"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [
+      "Préscolaire",
+      "Primaire",
+      "Collège",
+      "Lycée",
+      "Petite section",
+      "Moyenne section",
+      "Grande section",
+      "CP",
+      "CE1",
+      "CE2",
+      "CM1",
+      "CM2",
+      "CE6",
+      "1AC",
+      "2AC",
+      "3AC",
+      "TCS-F",
+      "1B-MAT",
+      "1B-EXP-F",
+      "2B-SP-F"
+    ],
+    "screenshot": "p_jeancocteau_admin_dashboard_pedagogique.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/suivi_scolaire/cahier_journal",
+    "label": "Cahier journal",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "classe",
+      "ens[]",
+      "Enseignant",
+      "periode"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_suivi_scolaire_cahier_journal.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/absences",
+    "label": "Absence du personnel",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 101,
+    "filters": [
+      "nom",
+      "collab_selected",
+      "marque",
+      "date"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Charger les absences",
+      "Enregistrer les absences"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rh_absences.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/evaluations",
+    "label": "Evaluation du personnel",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Aucune evaluation programmée",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Nouvelle Evaluation"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_mgmt_team_comptences_evaluations.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/pointage",
+    "label": "Pointage",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Historique du pointage des collaborateurs :",
+    "h2": [],
+    "tableHeaders": [
+      "COLLABORATEUR",
+      "DATE",
+      "HEURE",
+      "ACTION"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "sites[]",
+      "Sites",
+      "promotion",
+      "collaborateurs[]",
+      "Collaborateurs",
+      "periode",
+      "DataTables_Table_0_length",
+      "pointeuse"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "×",
+      "Importer",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rh_pointage.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/connexions",
+    "label": "Connexions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Journal de connexions :",
+    "h2": [],
+    "tableHeaders": [
+      "Utilisateur",
+      "Site",
+      "Rôle",
+      "Date connexion",
+      "Heure connexion",
+      "Source",
+      "Device",
+      "Navigateur",
+      "Tous les sites"
+    ],
+    "rowCount": 25,
+    "filters": [
+      "nom",
+      "site",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Colonnes à afficher▼",
+      "Exporter▼",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_connexions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/notifs",
+    "label": "Notifications",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Notifications",
+    "h2": [],
+    "tableHeaders": [
+      "Destinataire",
+      "Responsable",
+      "Titre",
+      "Message",
+      "Date"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_notifs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/actions",
+    "label": "Journal actions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Journal d'actions",
+    "h2": [],
+    "tableHeaders": [
+      "UTILISATEUR",
+      "ACTION",
+      "DATE"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_actions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/sms",
+    "label": "Envois SMS",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Liste des Log des connexions",
+    "h2": [],
+    "tableHeaders": [
+      "ELEVE",
+      "GSM",
+      "PARENT NOTIFIÉ",
+      "RAISON SMS",
+      "DATE",
+      "DETAILS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_sms.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/export_excel/eleves",
+    "label": "Export personnalisé",
+    "title": "Export Excel",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "site",
+      "niveau",
+      "promo",
+      "Nom Élève Filter Input",
+      "GSM Eleve Filter Input",
+      "Date Filter Input",
+      "Nationalité Filter Input",
+      "Addresse Filter Input",
+      "Addresse Filter Input",
+      "Nom Arabe Filter Input",
+      "Nom Arabe Filter Input",
+      "Eleve Filter Input",
+      "Eleve Filter Input",
+      "Massar Filter Input",
+      "Matricule Filter Input",
+      "Inscription Filter Input",
+      "Date Filter Input",
+      "Classe Filter Input",
+      "Niveau Filter Input",
+      "Promotion Filter Input"
+    ],
+    "actions": [
+      "Exporter les données",
+      "Reports",
+      "Filtrer",
+      "Filters"
+    ],
+    "tabs": [
+      "Filters"
+    ],
+    "screenshot": "p_jeancocteau_admin_export_excel_eleves.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions",
+    "label": "Suivi des inscriptions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Filtrer"
+    ],
+    "tableHeaders": [
+      "Matricule",
+      "Élève",
+      "Niveau",
+      "Classe",
+      "Ancien Établissement",
+      "Date D'entrée",
+      "Date D'inscription",
+      "Date Saisie",
+      "Etat",
+      "Commentaire",
+      "Action"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "promotion",
+      "cycle",
+      "niveau",
+      "type_ins",
+      "periode_ins",
+      "periode_enter",
+      "periode_saisie"
+    ],
+    "actions": [
+      "Rechercher",
+      "Filtrer",
+      "Actions",
+      "Appliquer",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_inscriptions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/request_inscriptions",
+    "label": "Demandes des inscriptions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "2 Demandes d'inscription pour la promotion 2026/2027",
+      "Filtrer"
+    ],
+    "tableHeaders": [
+      "Nom & Prénom",
+      "Site",
+      "Niveau",
+      "Adresse",
+      "Contact",
+      "Date de la demande",
+      "Actions"
+    ],
+    "rowCount": 2,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "site",
+      "niveau",
+      "niveau",
+      "sexe",
+      "nom",
+      "prenom",
+      "nomar",
+      "prenomar",
+      "jour",
+      "mois",
+      "annee",
+      "date_entree",
+      "date_ins",
+      "massar",
+      "matricule",
+      "email",
+      "tel"
+    ],
+    "actions": [
+      "Rechercher",
+      "Filtrer",
+      "Actions",
+      "Traiter",
+      "Appliquer",
+      "×",
+      "Supprimer",
+      "Supprimer la demande",
+      "Valider l’inscription"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_inscriptions_request_inscriptions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/request_reinscriptions",
+    "label": "Demandes de réinscriptions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Les Demandes de ré-inscription de la promotion 2026/2027"
+    ],
+    "tableHeaders": [
+      "Élève",
+      "Niveau",
+      "Papa",
+      "Maman",
+      "Date Naissance",
+      "Date Demande",
+      "Action"
+    ],
+    "rowCount": 2,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_inscriptions_request_reinscriptions.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/inscriptions/rapports",
+    "label": "Inscriptions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Date",
+      "Inscriptions",
+      "Task",
+      "Hours per Day",
+      "Task",
+      "Hours per Day",
+      "Task",
+      "Hours per Day"
+    ],
+    "rowCount": 39,
+    "filters": [
+      "nom",
+      "promotion",
+      "type_ins"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Listes inscriptions",
+      "×"
+    ],
+    "tabs": [
+      "Cycles",
+      "Niveaux"
+    ],
+    "screenshot": "p_jeancocteau_admin_inscriptions_rapports.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/departs/requests",
+    "label": "Départs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "155 Demandes de départs de la promotion 2025/2026 133 Départs validés",
+    "h2": [
+      "Filtrer"
+    ],
+    "tableHeaders": [
+      "Elève",
+      "Niveau",
+      "Classe",
+      "Motif",
+      "Date",
+      "Par"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "site",
+      "promotion",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Filtrer",
+      "Actions",
+      "Appliquer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_departs_requests.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/crm",
+    "label": "CRM",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "CRM - Base de prospects :",
+    "h2": [
+      "Total des prospects",
+      "Prospects Validés",
+      "Prospects en cours",
+      "Importer une base de prospects :",
+      "Choisir un fichier ( Télécharger un fichier modèle )"
+    ],
+    "tableHeaders": [
+      "PROSPECT",
+      "ENFANTS",
+      "DERNIÈRE ACTION",
+      "ETAT",
+      "SOURCE",
+      "DATE D'AJOUT",
+      "PAR",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "eleve_name",
+      "promotion",
+      "interset_status",
+      "niveau",
+      "periode",
+      "periode_action",
+      "DataTables_Table_0_length",
+      "template"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouveau prospect",
+      "Compte existant",
+      "Actions",
+      "Actions en masse",
+      "Passer les élèves",
+      "PDF",
+      "×",
+      "Supprimer",
+      "Importer les prospects",
+      "Imprimer PDF",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_crm.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks",
+    "label": "Trajets",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Trajets",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "promotion",
+      "DataTables_Table_0_length",
+      "titre",
+      "vehicule",
+      "responsables[]",
+      "Responsables",
+      "chauffeur",
+      "aide_chauffeur"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouveau trajet",
+      "Actions",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [
+      "12 Véhicules",
+      "12 Trajets",
+      "23 Voyages",
+      "374 Élèves affectés"
+    ],
+    "screenshot": "p_jeancocteau_admin_picks.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/borne",
+    "label": "Borne",
+    "title": "BOTI SCHOOL : Une nouvelle expérience Educative",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_picks_borne.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/notifications",
+    "label": "Notifications",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Nature",
+      "Message",
+      "Elève",
+      "Parent",
+      "Action"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "date",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_picks_notifications.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/picks/suivi_scolaire",
+    "label": "Suivi trajets",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Action",
+      "Date",
+      "Trajet",
+      "Élève(s)",
+      "Chauffeur / Assistant(e)"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "trajet_id",
+      "trajet_date",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_picks_suivi_scolaire.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/depenses",
+    "label": "Dépenses",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Dépenses",
+      "Rubrique",
+      "Montant",
+      "Promotion",
+      "Date de la saisie",
+      "Date de paiement",
+      "Fichiers",
+      "Prestataire",
+      "Mode Paiement",
+      "Actions"
+    ],
+    "rowCount": 25,
+    "filters": [
+      "nom",
+      "promotion",
+      "service",
+      "mode_payement",
+      "zone_recherche",
+      "periode",
+      "user",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Recherche",
+      "Colonnes à afficher▼",
+      "Exporter▼",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_depenses.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements",
+    "label": "Encaissements",
+    "title": "Historique d’encaissements",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "zone_recherche",
+      "promotion",
+      "site",
+      "classe[]",
+      "Tous des classes",
+      "service[]",
+      "Tous des services",
+      "mode",
+      "compte_bancaire",
+      "user",
+      "periode"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Recherche",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encaissements.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/avoirs",
+    "label": "Avoirs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encaissements_avoirs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/recouvrements",
+    "label": "Recouvrement",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "ACTION",
+      "ELEVE",
+      "PARENT",
+      "COLLABORATEUR",
+      "RÉSULTAT",
+      "DATE",
+      "REMARQUE"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "action",
+      "state",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encaissements_recouvrements.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/rapport_financiers",
+    "label": "Rapports financiers",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Etats & rapports financiers :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encaissements_rapport_financiers.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissements/discount_requests",
+    "label": "Demandes de remises",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "state"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_encaissements_discount_requests.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/vacations",
+    "label": "Vacations",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Suivi des vacations d’enseignants :",
+    "h2": [],
+    "tableHeaders": [
+      "Séance",
+      "Professeur",
+      "Mode de Paiement",
+      "Classe",
+      "Durée",
+      "Etat"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "enseignant",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "générer dépenses",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rh_vacations.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/wallet",
+    "label": "Student Wallet",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Transactions"
+    ],
+    "tableHeaders": [
+      "NOM",
+      "TYPE TRANSACTION",
+      "STATUS",
+      "MONTANT",
+      "DATE",
+      "ACTIONS"
+    ],
+    "rowCount": 4,
+    "filters": [
+      "nom",
+      "type",
+      "state",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_wallet.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/shop",
+    "label": "Boutique de l'école",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Boutique de l'école : Suivez vos commande"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "promotion",
+      "state",
+      "periode"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_shop.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rc",
+    "label": "Responsabilité Civile",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Accidents",
+    "h2": [],
+    "tableHeaders": [
+      "PERSONNE",
+      "TYPE",
+      "DATE",
+      "LIEU",
+      "ETAT",
+      "ACTION"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rc.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/infirmerie",
+    "label": "Infirmerie",
+    "title": "Liste des Incidents",
+    "pageHeading": "Incidents",
+    "h2": [],
+    "tableHeaders": [
+      "Référence",
+      "Personne concernée",
+      "Lieu",
+      "Date",
+      "Traitement",
+      "Retour à",
+      "État",
+      "Action"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "personne",
+      "action[]",
+      "Tous les états",
+      "periode",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Colonnes à afficher▼",
+      "Exporter▼",
+      "Annuler",
+      "OK"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_infirmerie.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/taches",
+    "label": "Gestion des tâches",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Suivi des projets & tâches :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "project",
+      "state"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_taches.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/categorisations",
+    "label": "Catégorisation d’élèves",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_categorisations.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/utilisateurs",
+    "label": "Utilisateurs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Gestion du personnel",
+    "h2": [],
+    "tableHeaders": [
+      "USER",
+      "GSM",
+      "FONCTIONS",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_utilisateurs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/archivages",
+    "label": "Archivages",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Archivages des Comptes",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "query"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_archivages.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/rh/collaborateurs",
+    "label": "Personnel",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Base des collaborateurs",
+    "h2": [],
+    "tableHeaders": [
+      "COLLABORATEUR",
+      "GSM",
+      "ACCÈS SYSTEME",
+      "MATRICULE",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Colonnes à afficher▼",
+      "Exporter▼",
+      "×",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_rh_collaborateurs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/programmation",
+    "label": "Programmation pédagogique",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Programmation des évaluations : Petite section"
+    ],
+    "tableHeaders": [
+      "UNITÉ",
+      "BASE",
+      "COEFFICIENT",
+      "CONTRÔLE CONTINU",
+      "ACTIVITÉ INTÉGRÉE",
+      "EXAMEN LOCAL",
+      "EXAMEN RÉGIONAL",
+      "EXAMEN NATIONAL",
+      "Anglais",
+      "Matière",
+      "Coefficient interne à l’école",
+      "Coefficient Massar",
+      "COLLATION",
+      "Matière",
+      "Coefficient interne à l’école",
+      "Coefficient Massar",
+      "Activités ritualisées d'apprentissage",
+      "Matière",
+      "Coefficient interne à l’école",
+      "Coefficient Massar",
+      "Les 5 sens",
+      "Matière",
+      "Coefficient interne à l’école",
+      "Coefficient Massar",
+      "Activité créatif",
+      "Matière",
+      "Coefficient interne à l’école",
+      "Coefficient Massar",
+      "Développement Sensori-moteur",
+      "Matière"
+    ],
+    "rowCount": 69,
+    "filters": [
+      "nom",
+      "p",
+      "n",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite",
+      "extrimite"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Nouvelle affectation",
+      "Actions",
+      "Enregister l'ordre",
+      "Enregistrer l’ordre",
+      "Enregistrer",
+      "Valider"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_programmation.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/matieres",
+    "label": "Matières",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 185,
+    "filters": [
+      "nom",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label",
+      "labelAr",
+      "massar_Order_cells",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_matieres.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/unites",
+    "label": "Unités",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Gestion des unités d'enseignement"
+    ],
+    "tableHeaders": [
+      "Intitulé",
+      "Intitulé(Arabe)",
+      "Intitulé(Massar)",
+      "Discipline",
+      "RTL",
+      "Couleurs EDT",
+      "Actif",
+      "Sauvegarder",
+      "SUPPRIMER cmqpswstn8.png Glissez-déposez une image ici ou cliquez",
+      "Matières scientifiques Matières parascolaire Matières sportives Ingénierie Matières littéraires Matières artistiques Extra Discipline"
+    ],
+    "rowCount": 92,
+    "filters": [
+      "nom",
+      "label",
+      "labelAr",
+      "massar_label",
+      "discipline",
+      "color",
+      "textColor",
+      "label",
+      "labelAr",
+      "massar_label",
+      "discipline",
+      "color",
+      "textColor",
+      "label",
+      "labelAr",
+      "massar_label",
+      "discipline",
+      "color",
+      "textColor",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "SUPPRIMER",
+      "Supprimer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_unites.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/niveaux",
+    "label": "Niveaux",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Gestion des niveaux d'enseignement :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 26,
+    "filters": [
+      "nom",
+      "label",
+      "labelar",
+      "next_niveaux[]",
+      "type_evaluation[]",
+      "label",
+      "labelar",
+      "next_niveaux[]",
+      "type_evaluation[]",
+      "label",
+      "labelar",
+      "next_niveaux[]",
+      "type_evaluation[]",
+      "label",
+      "labelar",
+      "next_niveaux[]",
+      "type_evaluation[]",
+      "label",
+      "labelar",
+      "next_niveaux[]"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_niveaux.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/salles",
+    "label": "Salles",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Base des salles :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "site",
+      "label",
+      "site",
+      "label",
+      "site",
+      "label",
+      "site"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Fermer",
+      "Recherche",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_salles.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/classe_groupes",
+    "label": "Groupes des classes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Groupes des classes",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Actions"
+    ],
+    "rowCount": 2,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_classe_groupes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/unites/disciplines",
+    "label": "Disciplines des unités",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Disciplines des unités",
+    "h2": [],
+    "tableHeaders": [
+      "Label",
+      "Status"
+    ],
+    "rowCount": 7,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Colonnes à afficher▼",
+      "Exporter▼",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_unites_disciplines.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences",
+    "label": "Matrice des compétences",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Matrice des compétences :",
+    "h2": [
+      "Matrice des compétences :"
+    ],
+    "tableHeaders": [
+      "Compétences",
+      "Rubrique",
+      "Semestres",
+      "Evaluations prévues",
+      "Actions"
+    ],
+    "rowCount": 20,
+    "filters": [
+      "nom",
+      "rubrique",
+      "niveaux_list[]",
+      "Tous les niveaux",
+      "unites_list[]",
+      "Toutes les Unités",
+      "s[]",
+      "new_title",
+      "new_title_arabe",
+      "rubrique",
+      "new_title",
+      "new_title_arabe",
+      "unites[]",
+      "niveaux[]",
+      "new_title",
+      "new_title_arabe",
+      "rubrique",
+      "new_title",
+      "new_title_arabe",
+      "unites[]"
+    ],
+    "actions": [
+      "Rechercher",
+      "Action",
+      "Recherche",
+      "Annuler",
+      "Enregistrer",
+      "Fermer",
+      "×"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_competences.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/competences/niveaux_maitrise",
+    "label": "Niveaux de maîtrise",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Points",
+      "Code",
+      "Niveau",
+      "Action"
+    ],
+    "rowCount": 5,
+    "filters": [
+      "nom",
+      "label",
+      "code",
+      "color",
+      "color",
+      "code",
+      "label",
+      "color",
+      "code",
+      "label",
+      "color",
+      "code",
+      "label",
+      "color",
+      "code",
+      "label",
+      "color",
+      "code",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Degré de maîtrise",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_competences_niveaux_maitrise.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences",
+    "label": "Matrice des compétences",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouvelle Competence"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_mgmt_team_comptences.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/niveaux",
+    "label": "Niveaux de maîtrise",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom",
+      "label",
+      "code",
+      "color"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Degré de maîtrise",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_mgmt_team_comptences_niveaux.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/mgmt_team_comptences/evaluation_types",
+    "label": "Nature d'evaluations",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Nature des évaluations:",
+    "h2": [],
+    "tableHeaders": [
+      "Icon",
+      "Label",
+      "Active",
+      "Sauvegarder"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "label",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Nouvelle nature",
+      "Supprimer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_mgmt_team_comptences_evaluation_types.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/encaissementtypes",
+    "label": "Services de l'école",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Paramétrage de la gestion financière :",
+    "h2": [],
+    "tableHeaders": [
+      "SERVICE",
+      "FRÉQUENCE",
+      "SITES",
+      "PRIX DE DÉPART"
+    ],
+    "rowCount": 8,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Enregister l'ordre"
+    ],
+    "tabs": [
+      "Services de l’école",
+      "Grille tarifaire",
+      "Remises",
+      "Motif des Remises"
+    ],
+    "screenshot": "p_jeancocteau_admin_encaissementtypes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/etablissements",
+    "label": "Etablissements",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "TITRE",
+      "N° AUTORISATION",
+      "VILLE",
+      "SITES/BÂTIMENTS"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [
+      "Établissements du groupe",
+      "Sites du groupe",
+      "Comptes bancaires"
+    ],
+    "screenshot": "p_jeancocteau_admin_etablissements.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/banques",
+    "label": "Banques",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Gestion des banques :",
+    "h2": [
+      "Titre",
+      "Action"
+    ],
+    "tableHeaders": [
+      "Titre",
+      "Action"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_banques.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_types",
+    "label": "Types de Taches",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Tâches - Gestion des types :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Actions"
+    ],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_ti_types.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/ti_etats",
+    "label": "Etats de Taches",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Tâches - Gestion des états",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Actions"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_ti_etats.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/periodes",
+    "label": "Périodes",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Gestion des périodes :",
+    "h2": [],
+    "tableHeaders": [
+      "Cycle",
+      "Période",
+      "Actions"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_periodes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/disciplinetypes",
+    "label": "Actions disciplinaires",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "TITRE",
+      "NATURE",
+      "COMMANTAIRE",
+      "TARGET",
+      "VALEUR",
+      "VALIDATION AUTOMATIQUE",
+      "ACTIONS"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher",
+      "+ Nouvelle action",
+      "Actions"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_disciplinetypes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_actions_nature",
+    "label": "Natures de la discipline",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Types natures ( actions disciplinaires ) :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Action"
+    ],
+    "rowCount": 4,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_type_actions_nature.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/cadeaux",
+    "label": "Cadeaux de discipline",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Sanctions et récompenses :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_cadeaux.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/transmission/rubriques",
+    "label": "Rubriques",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Rubriques"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouvelle rubrique"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_transmission_rubriques.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/transmission/indicateurs",
+    "label": "Indicateurs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [
+      "Indicateurs"
+    ],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Nouvel indicateur"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_transmission_indicateurs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/profiling",
+    "label": "Fiches de renseignements (Questionnaires)s",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Fiche renseignements",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 1,
+    "filters": [
+      "nom",
+      "niveau",
+      "state",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_profiling.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_suivi/particularite",
+    "label": "Particularités de l’élève",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Particularités de l’élève",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Icône",
+      "Action"
+    ],
+    "rowCount": 7,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_type_suivi_particularite.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/settings/documents",
+    "label": "Dossier des élèves",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Documents et Autorisations :",
+    "h2": [],
+    "tableHeaders": [
+      "TITRE",
+      "DESCRIPTION",
+      "NIVEAUX"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [
+      "Documents",
+      "Autorisations"
+    ],
+    "screenshot": "p_jeancocteau_admin_settings_documents.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/helpdesk/demandes-reclamations",
+    "label": "Demandes & réclamations",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "",
+    "h2": [],
+    "tableHeaders": [
+      "Demandes & réclamations",
+      "Rubrique",
+      "Durée de traitement",
+      "Ordre",
+      "Questions",
+      "Demande Interne",
+      "Actions"
+    ],
+    "rowCount": 3,
+    "filters": [
+      "nom",
+      "rubrique",
+      "label",
+      "responsable",
+      "affectations[]"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions",
+      "Enregistrer l'ordre",
+      "×",
+      "Supprimer",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_helpdesk_demandes_reclamations.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/type_suivi/rapports",
+    "label": "Suivi scolaire",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Actions de Suivi scolaire des élèves :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Icône",
+      "Action"
+    ],
+    "rowCount": 5,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Supprimer",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_type_suivi_rapports.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/depart_motifs",
+    "label": "Motifs departs",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Motif des departs :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Action"
+    ],
+    "rowCount": 7,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_depart_motifs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/appreciations_motifs",
+    "label": "Motifs d'appreciations",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Options des appreciations :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Unités",
+      "Cible(s)",
+      "Action"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length",
+      "label",
+      "unites[]",
+      "Tous les unités"
+    ],
+    "actions": [
+      "Rechercher",
+      "×",
+      "Fermer",
+      "Enregistrer"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_appreciations_motifs.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/chats_themes",
+    "label": "Thématiques de messages",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Thématique de messages",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Description",
+      "Etat",
+      "Actions"
+    ],
+    "rowCount": 6,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_chats_themes.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/holidays",
+    "label": "Jours fériés/vacances",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Jours féries et vacances :",
+    "h2": [],
+    "tableHeaders": [
+      "Titre",
+      "Période",
+      "Actions"
+    ],
+    "rowCount": 10,
+    "filters": [
+      "nom",
+      "DataTables_Table_0_length"
+    ],
+    "actions": [
+      "Rechercher"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_holidays.png"
+  },
+  {
+    "href": "/p/jeancocteau/admin/niveaux/planification",
+    "label": "Objectifs d'inscriptions",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "pageHeading": "Objectifs d'inscriptions par niveau :",
+    "h2": [],
+    "tableHeaders": [],
+    "rowCount": 0,
+    "filters": [
+      "nom"
+    ],
+    "actions": [
+      "Rechercher",
+      "Actions"
+    ],
+    "tabs": [],
+    "screenshot": "p_jeancocteau_admin_niveaux_planification.png"
+  }
+]

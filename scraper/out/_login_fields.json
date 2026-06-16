@@ -1,0 +1,30 @@
+[
+  {
+    "tag": "INPUT",
+    "type": "hidden",
+    "name": "cf_token",
+    "id": "",
+    "placeholder": ""
+  },
+  {
+    "tag": "INPUT",
+    "type": "text",
+    "name": "login",
+    "id": "user-name",
+    "placeholder": "Adresse email"
+  },
+  {
+    "tag": "INPUT",
+    "type": "hidden",
+    "name": "op",
+    "id": "",
+    "placeholder": ""
+  },
+  {
+    "tag": "INPUT",
+    "type": "password",
+    "name": "password",
+    "id": "user-password",
+    "placeholder": "Mot de passe"
+  }
+]

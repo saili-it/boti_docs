@@ -1,0 +1,103 @@
+[
+  {
+    "url": "https://boti.education/p/jeancocteau/admin/",
+    "title": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+    "headings": {
+      "h1": [
+        "Note interne",
+        "Dernières tâches",
+        "Avertissement des absences 37",
+        "GUENGUANE MANAR",
+        "STATI SONDOS",
+        "BAJDAD KENZA",
+        "CHAKIR MALAK",
+        "BENLMOUDDEN ZIYAD",
+        "AZMI ADAM",
+        "SLIMANI ABDERRAHMANE"
+      ],
+      "h2": [
+        "CE6 - Programme Examen Blanc n°1 - 10/06/2026",
+        "Fête de fin d'année du CE2, CM1 & CM2",
+        "Fête de fin d'année du CP & CE1",
+        "CE6 - Programme Examen Blanc n°1 - 10/06/2026",
+        "Fête de fin d'année du CE2, CM1 & CM2",
+        "Fête de fin d'année du CP & CE1",
+        "CE6 - Programme Examen Blanc n°1 - 10/06/2026"
+      ],
+      "h3": []
+    },
+    "nav": [
+      {
+        "text": "BOUIRIG MERIAME",
+        "href": "/p/jeancocteau/admin/users/3043"
+      },
+      {
+        "text": "Mon Profil",
+        "href": "/p/jeancocteau/admin/utilisateurs/view/3043"
+      },
+      {
+        "text": "Pointage",
+        "href": "/p/jeancocteau/admin/rh/pointage/history"
+      },
+      {
+        "text": "Mon Scan",
+        "href": "/p/jeancocteau/admin/rh/pointage/scan"
+      },
+      {
+        "text": "Se déconnecter",
+        "href": "/p/jeancocteau/login?logout"
+      }
+    ],
+    "forms": [
+      {
+        "action": "/p/jeancocteau/admin/eleves/filtre",
+        "method": "post",
+        "fields": [
+          {
+            "tag": "INPUT",
+            "type": "hidden",
+            "name": "cf_token",
+            "label": ""
+          },
+          {
+            "tag": "INPUT",
+            "type": "hidden",
+            "name": "op",
+            "label": ""
+          },
+          {
+            "tag": "INPUT",
+            "type": "text",
+            "name": "nom",
+            "label": "Trouver un élève"
+          },
+          {
+            "tag": "INPUT",
+            "type": "hidden",
+            "name": "op",
+            "label": ""
+          }
+        ]
+      }
+    ],
+    "tables": [],
+    "bodyText": "BOUIRIG MERIAME Mon Profil Pointage Mon Scan Se déconnecter Tableau de bord Communication Scolarité Suivi et rapports Suivi des inscriptions Transport Gestion financière Autres modules Paramétrage Il semble qu'il y a 7 élèves dont aucun des parents n’a installé l’application de la promotion 2025/2026 Il semble qu'il y a 1 élèves dont le code Massar n'est pas mentionné de la promotion 2025/2026 Il semble qu'il y a 7 élèves dont aucun des parents n’a installé l’application de la promotion 2025/2026 Il semble qu'il y a 1 élèves dont le code Massar n'est pas mentionné de la promotion 2025/2026 Il semble qu'il y a 7 élèves dont aucun des parents n’a installé l’application de la promotion 2025/2026 4 Messages non lus Devoirs à valider Ressources à valider Albums photo à valider Demandes non traitées Absences à valider Disciplines à valider 6 Evaluations à valider Objets Perdus à valider MANNOUCHE ABDELKRIM MANNOUCHE SAMI 1AC Blue Bonjour Je tiens à vous informer que j'ai déjà effectué le paiement des frais du mois juin. Ce ... 16 Jun 2026 à 17:57 Parent Arib Maman ARIB AYA CM1 Green Bjr aya arib sera absente aujourd'hui. Elle est malade 08 Apr 2026 à 08:48 Parent OUADOUDI HAMID OUADOUDI ALAE CE1 WHITE Objet : Demande d’attestation de scolarité Madame, Monsieur, Je soussigné, OUADOUDI HAMID, ... 30 Mar 2026 à 22:18 Parent BAHADDOU SAID BAHADDOU MOHAMED AMINE CM1 Red Bonjour, Prière de noter que Mohamed Amine est malade aujourd'hui le 25/11/25. Cordialement. 25 Nov 2025 à 10:47 Parent Note interne 09 Jun 2026 CE6 - Programme Examen Blanc n°1 - 10/06/2026 Lire plus 16 Jun 2026 Fête de fin d'année du CE2, CM1 & CM2 Lire plus 16 Jun 2026 Fête de fin d'année du CP & CE1 Lire plus 09 Jun 2026 CE6 - Programme Examen Blanc n°1 - 10/06/2026 Lire plus 16 Jun 2026 Fête de fin d'année du CE2, CM1 & CM2 Lire plus 16 Jun 2026 Fête de fin d'année du CP & CE1 Lire plus 09 Jun 2026 CE6 - Programme Examen Blanc n°1 - 10/06/2026 Lire plus Dernières tâches Aucune tâche. Avertissement des absences 37 GUENGUANE MANAR 1AC White STATI SONDOS CM2 White BAJDAD KENZA 1AC White CHAKIR MALAK 3AC Blue BENLMOUDDEN ZIYAD 1AC Green AZMI ADAM 3AC White SLIMANI ABDERRAHMANE 1AC Green ABOUHAIF YOUNESS 1AC Blue EL HASNAOUI FATIMA ZAHRA 1AC Green AZIZ MOHAMED AMINE CM2 White Consulter la liste Connexions sur l'application mobile Anniversaires 4 Anniversaire d'aujourd'hui : MANDOUR LINA TAMIM BAYANE LAHBIB NOUR KHABBAZ YASSER MANDOUR LINA TAMIM BAYANE LAHBIB NOUR KHABBAZ YASSER MANDOUR LINA TAMIM BAYA",
+    "screenshot": "p_jeancocteau_admin.png"
+  },
+  {
+    "url": "https://boti.education/p/jeancocteau/help",
+    "title": "Boti - Help",
+    "headings": {
+      "h1": [],
+      "h2": [],
+      "h3": [
+        "BOTI HELP – Votre portail d’assistance"
+      ]
+    },
+    "nav": [],
+    "forms": [],
+    "tables": [],
+    "bodyText": "BOTI HELP – Votre portail d’assistance Explorez les dernières mises à jour, suivez vos demandes en temps réel et bénéficiez d’une documentation complète pour une expérience optimale ! استكشف آخر التحديثات، تابع طلباتك في الوقت الفعلي واستفد من دليل المستخدم الشامل لتجربة مثالية ! Dernières tutoriaux : Gestion des absences et des retards 4 janv. 24 Boti School - Boti School - Gestion des absences et des retards Gestion d'objets perdus à l'école 8 janv. 24 Boti School - Gestion d'objets perdus à l'école Gestion des prospects CRM 11 sept. 23 Boti School - Gestion des prospects CRM Gestion des inscriptions 11 sept. 23 Boti School - Gestion des inscriptions Dernières fonctionnalités : Toutes Passer une commande de produits sur l’espace mobile Parent 22 Apr 25 Passer une commande de produits sur l’espace web des agents de commandes 22 Apr 25 Traiter les commandes reçues par les parents ou agents de commandes sur l’espace des responsables de boutique 22 Apr 25 Suivez-nous sur Instagram Consultez notre chaîne Youtube Contactez-nous sur Whatsapp",
+    "screenshot": "p_jeancocteau_help.png"
+  }
+]
