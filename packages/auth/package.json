@@ -1,0 +1,16 @@
+{
+  "name": "@boti/auth",
+  "version": "1.0.0",
+  "description": "Boti auth metier: authentication & authorization routes",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@boti/core": "1.0.0",
+    "fastify-plugin": "^4.5.1",
+    "zod": "^3.22.4"
+  }
+}

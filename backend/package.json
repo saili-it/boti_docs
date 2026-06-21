@@ -1,0 +1,39 @@
+{
+  "name": "boti-backend",
+  "version": "1.0.0",
+  "description": "Boti School Management Platform - Backend API",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "build": "echo 'No build needed for JavaScript'",
+    "start": "node src/index.js",
+    "prisma:generate": "npm run prisma:generate --workspace=@boti/core",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@boti/core",
+    "prisma:studio": "npm run prisma:studio --workspace=@boti/core",
+    "prisma:push": "npm run prisma:push --workspace=@boti/core",
+    "lint": "eslint src --ext .js",
+    "format": "prettier --write \"src/**/*.js\""
+  },
+  "keywords": [
+    "school",
+    "management",
+    "fastify",
+    "api"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@boti/auth": "1.0.0",
+    "@boti/core": "1.0.0",
+    "@fastify/cors": "^8.4.2",
+    "@fastify/helmet": "^11.1.1",
+    "@fastify/rate-limit": "^9.1.0",
+    "fastify": "^4.25.2",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "prettier": "^3.1.1"
+  }
+}

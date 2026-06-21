@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+/**
+ * Centralised, validated configuration.
+ * Reads from process.env (the app is responsible for loading dotenv before importing this).
+ */
+const schema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  HOST: z.string().default('0.0.0.0'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
+  CORS_ORIGIN: z.string().default('http://localhost:3001'),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
+});
+
+let cached = null;
+
+/** Parse and cache config. Throws a readable error if required env vars are missing. */
+export function loadConfig(env = process.env) {
+  if (cached) return cached;
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `  - ${i.path.join('.')}: ${i.message}`)
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  cached = parsed.data;
+  return cached;
+}
+
+export const config = new Proxy(
+  {},
+  {
+    get(_t, prop) {
+      return loadConfig()[prop];
+    },
+  }
+);
