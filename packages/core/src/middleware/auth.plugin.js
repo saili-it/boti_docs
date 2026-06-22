@@ -1,7 +1,11 @@
 import fp from 'fastify-plugin';
 import fastifyJwt from '@fastify/jwt';
 import { config } from '../config/index.js';
-import { roleHasPermission, permissionsForRole } from './rbac.js';
+import {
+  roleHasPermission,
+  permissionsForRole,
+  loadPermissions,
+} from '../services/rbac.service.js';
 import { UnauthorizedError, ForbiddenError } from '../errors/index.js';
 
 /**
@@ -17,6 +21,11 @@ async function authPlugin(fastify, opts) {
   fastify.register(fastifyJwt, {
     secret: opts.secret ?? config.JWT_SECRET,
     sign: { expiresIn: opts.expiresIn ?? config.JWT_EXPIRES_IN },
+  });
+
+  // Warm the role->permission cache from the database before serving requests.
+  fastify.addHook('onReady', async () => {
+    await loadPermissions();
   });
 
   // Issue a signed JWT. Keep the payload small: identity + role only.
@@ -37,10 +46,19 @@ async function authPlugin(fastify, opts) {
   // Usage: { preHandler: [fastify.authenticate, fastify.authorize('student:read')] }
   fastify.decorate('authorize', function authorize(...required) {
     return async function authorizeHandler(request) {
-      const role = request.user?.role;
-      if (!role) throw new UnauthorizedError('Not authenticated');
+      // No identity at all -> not authenticated.
+      if (!request.user?.sub) throw new UnauthorizedError('Not authenticated');
 
-      const missing = required.filter((p) => !roleHasPermission(role, p));
+      // Authenticated but no active école selected -> forbidden (pick one first),
+      // NOT 401, so the client doesn't mistake it for an expired token.
+      const role = request.user?.role;
+      const schoolId = request.user?.schoolId;
+      if (!role || !schoolId) {
+        throw new ForbiddenError('No établissement selected. Select one first.');
+      }
+
+      // Permissions are resolved for the role WITHIN the active école.
+      const missing = required.filter((p) => !roleHasPermission(schoolId, role, p));
       if (missing.length > 0) {
         throw new ForbiddenError(
           `Missing required permission(s): ${missing.join(', ')}`
@@ -54,7 +72,8 @@ async function authPlugin(fastify, opts) {
   fastify.addHook('onRequest', async (request) => {
     Object.defineProperty(request, 'permissions', {
       get() {
-        return request.user ? permissionsForRole(request.user.role) : [];
+        const { schoolId, role } = request.user || {};
+        return schoolId && role ? permissionsForRole(schoolId, role) : [];
       },
       configurable: true,
     });

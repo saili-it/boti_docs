@@ -1,0 +1,16 @@
+// A Groupe Scolaire: an organisation that owns one or more établissements.
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  code      String?  @unique // optional short identifier
+  address   String?
+  phone     String?
+  email     String?
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  schools School[]
+
+  @@map("groups")
+}

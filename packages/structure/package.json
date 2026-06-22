@@ -1,0 +1,15 @@
+{
+  "name": "@boti/structure",
+  "version": "1.0.0",
+  "description": "Boti structure metier: groups, schools, sites, classes",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@boti/core": "1.0.0",
+    "zod": "^3.22.4"
+  }
+}

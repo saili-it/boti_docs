@@ -4,7 +4,16 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { ZodError } from 'zod';
 import { config, authPlugin, AppError } from '@boti/core';
-import { authRoutes } from '@boti/auth';
+import { authRoutes, roleRoutes, userRoutes } from '@boti/auth';
+import {
+  groupRoutes,
+  schoolRoutes,
+  siteRoutes,
+  levelRoutes,
+  academicYearRoutes,
+  classRoutes,
+  employeeRoutes,
+} from '@boti/structure';
 
 /**
  * Build and wire the Fastify app WITHOUT starting it.
@@ -72,6 +81,17 @@ export async function buildApp(opts = {}) {
 
   // Metier modules
   await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(roleRoutes, { prefix: '/api/admin' });
+  await app.register(userRoutes, { prefix: '/api/users' });
+
+  // Structure: groups -> schools -> sites -> classes
+  await app.register(groupRoutes, { prefix: '/api/groups' });
+  await app.register(schoolRoutes, { prefix: '/api/schools' });
+  await app.register(siteRoutes, { prefix: '/api/sites' });
+  await app.register(levelRoutes, { prefix: '/api/levels' });
+  await app.register(academicYearRoutes, { prefix: '/api/academic-years' });
+  await app.register(classRoutes, { prefix: '/api/classes' });
+  await app.register(employeeRoutes, { prefix: '/api/employees' });
 
   return app;
 }

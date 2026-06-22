@@ -1,0 +1,581 @@
+{
+  "info": {
+    "name": "Boti School Management API",
+    "description": "Auth, RBAC (admin), and Structure (group -> school -> site -> level -> academic year -> class).\n\nSetup:\n0. Seed roles + bootstrap a starter admin:\n   npm run seed --workspace=@boti/core\n   npm run bootstrap --workspace=@boti/core\n   (prints login + ids — defaults: admin@boti.test / password123)\n\nUsage:\n1. Set the `baseUrl` variable (default http://localhost:3000).\n2. Run **Auth > Login** — it auto-saves the JWT to the `token` variable; every other request uses it via Bearer auth.\n3. Run the Structure requests top-to-bottom: each create saves its id (groupId, schoolId, siteId, levelId, academicYearId, classId) so the next requests chain automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "adminEmail", "value": "admin@boti.test" },
+    { "key": "adminPassword", "value": "password123" },
+    { "key": "schoolId", "value": "" },
+    { "key": "groupId", "value": "" },
+    { "key": "siteId", "value": "" },
+    { "key": "classId", "value": "" },
+    { "key": "roleId", "value": "" },
+    { "key": "levelId", "value": "" },
+    { "key": "academicYearId", "value": "" },
+    { "key": "employeeId", "value": "" },
+    { "key": "adminUserId", "value": "" },
+    { "key": "userId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health", "auth": { "type": "noauth" } }
+        },
+        {
+          "name": "API version",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1", "auth": { "type": "noauth" } }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// NOTE: register requires a valid existing schoolId. If you have none yet,",
+                  "// create the first admin+school via a seed/db instead. This request assumes",
+                  "// {{schoolId}} is set (e.g. after creating a school below as another admin).",
+                  "pm.test('status is 201 or 409 (already exists)', function () {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schoolId\": \"{{schoolId}}\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"firstName\": \"Admin\",\n  \"lastName\": \"User\",\n  \"role\": \"admin\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Login (saves token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.code === 200);",
+                  "const json = pm.response.json();",
+                  "if (json.token) {",
+                  "  pm.collectionVariables.set('token', json.token);",
+                  "  console.log('Saved token.');",
+                  "}",
+                  "if (json.user && json.user.schoolId) {",
+                  "  pm.collectionVariables.set('schoolId', json.user.schoolId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Me (current user)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "Admin - Roles & Permissions",
+      "item": [
+        {
+          "name": "List permission catalog",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/permissions" }
+        },
+        {
+          "name": "List roles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const roles = pm.response.json().roles || [];",
+                  "const teacher = roles.find(r => r.name === 'teacher');",
+                  "if (teacher) pm.collectionVariables.set('roleId', teacher.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/roles" }
+        },
+        {
+          "name": "Get role by id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/roles/{{roleId}}" }
+        },
+        {
+          "name": "Create custom role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('roleId', pm.response.json().role.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"librarian\",\n  \"label\": \"Librarian\",\n  \"permissions\": [\"student:read\", \"class:read\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/roles"
+          }
+        },
+        {
+          "name": "Set role permissions",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\"student:read\", \"class:read\", \"attendance:read\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/roles/{{roleId}}/permissions"
+          }
+        },
+        {
+          "name": "Delete role",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/admin/roles/{{roleId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Users (utilisateurs)",
+      "item": [
+        {
+          "name": "Create user (attach to employee, saves userId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('userId', pm.response.json().user.id);",
+                  "// Scoped to the active établissement. Requires {{employeeId}} (create an",
+                  "// employee first). One employee can have multiple users."
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"email\": \"karim@atlas.ma\",\n  \"password\": \"password123\",\n  \"firstName\": \"Karim\",\n  \"lastName\": \"Idrissi\",\n  \"role\": \"teacher\"\n}"
+            },
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        { "name": "List users", "request": { "method": "GET", "url": "{{baseUrl}}/api/users" } },
+        { "name": "Get user by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/users/{{userId}}" } },
+        {
+          "name": "Update user",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"role\": \"direction\",\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/api/users/{{userId}}"
+          }
+        },
+        { "name": "Delete user", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/users/{{userId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Groups",
+      "item": [
+        {
+          "name": "Create group (saves groupId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('groupId', pm.response.json().group.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Groupe Scolaire Atlas\",\n  \"code\": \"GSA\",\n  \"address\": \"Casablanca\",\n  \"phone\": \"+212600000000\",\n  \"email\": \"contact@atlas.ma\"\n}"
+            },
+            "url": "{{baseUrl}}/api/groups"
+          }
+        },
+        { "name": "List groups", "request": { "method": "GET", "url": "{{baseUrl}}/api/groups" } },
+        { "name": "Get group by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/groups/{{groupId}}" } },
+        {
+          "name": "Update group",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Groupe Scolaire Atlas (renamed)\"\n}" },
+            "url": "{{baseUrl}}/api/groups/{{groupId}}"
+          }
+        },
+        { "name": "Delete group", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/groups/{{groupId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Schools",
+      "item": [
+        {
+          "name": "Create school (saves schoolId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('schoolId', pm.response.json().school.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"name\": \"École Atlas Centre\",\n  \"address\": \"Quartier Centre\",\n  \"phone\": \"+212611111111\",\n  \"email\": \"centre@atlas.ma\"\n}"
+            },
+            "url": "{{baseUrl}}/api/schools"
+          }
+        },
+        { "name": "List schools", "request": { "method": "GET", "url": "{{baseUrl}}/api/schools" } },
+        {
+          "name": "List schools by group",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/schools?groupId={{groupId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "schools"],
+              "query": [{ "key": "groupId", "value": "{{groupId}}" }]
+            }
+          }
+        },
+        { "name": "Get school by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/schools/{{schoolId}}" } },
+        {
+          "name": "Update school",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"École Atlas Centre (renamed)\"\n}" },
+            "url": "{{baseUrl}}/api/schools/{{schoolId}}"
+          }
+        },
+        { "name": "Delete school", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/schools/{{schoolId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Sites",
+      "item": [
+        {
+          "name": "Create site (saves siteId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('siteId', pm.response.json().site.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schoolId\": \"{{schoolId}}\",\n  \"name\": \"Site Principal\",\n  \"address\": \"Bâtiment A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/sites"
+          }
+        },
+        { "name": "List sites", "request": { "method": "GET", "url": "{{baseUrl}}/api/sites" } },
+        {
+          "name": "List sites by school",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/sites?schoolId={{schoolId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "sites"],
+              "query": [{ "key": "schoolId", "value": "{{schoolId}}" }]
+            }
+          }
+        },
+        { "name": "Get site by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/sites/{{siteId}}" } },
+        {
+          "name": "Update site",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Site Principal (renamed)\"\n}" },
+            "url": "{{baseUrl}}/api/sites/{{siteId}}"
+          }
+        },
+        { "name": "Delete site", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/sites/{{siteId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Levels",
+      "item": [
+        {
+          "name": "Create level (saves levelId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('levelId', pm.response.json().level.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cycle\": \"Primaire\",\n  \"labelFr\": \"CP\",\n  \"labelAr\": \"تمهيدي\",\n  \"order\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/levels"
+          }
+        },
+        { "name": "List levels", "request": { "method": "GET", "url": "{{baseUrl}}/api/levels" } },
+        { "name": "Get level by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/levels/{{levelId}}" } },
+        {
+          "name": "Update level",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"labelFr\": \"CP (renamed)\",\n  \"order\": 1\n}" },
+            "url": "{{baseUrl}}/api/levels/{{levelId}}"
+          }
+        },
+        { "name": "Delete level", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/levels/{{levelId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Academic Years",
+      "item": [
+        {
+          "name": "Create academic year (saves academicYearId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('academicYearId', pm.response.json().academicYear.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schoolId\": \"{{schoolId}}\",\n  \"label\": \"2025/2026\",\n  \"startDate\": \"2025-09-01\",\n  \"endDate\": \"2026-06-30\",\n  \"isCurrent\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/academic-years"
+          }
+        },
+        { "name": "List academic years", "request": { "method": "GET", "url": "{{baseUrl}}/api/academic-years" } },
+        {
+          "name": "List by school",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/academic-years?schoolId={{schoolId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "academic-years"],
+              "query": [{ "key": "schoolId", "value": "{{schoolId}}" }]
+            }
+          }
+        },
+        { "name": "Get by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/academic-years/{{academicYearId}}" } },
+        {
+          "name": "Update academic year",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"label\": \"2025/2026 (current)\",\n  \"isCurrent\": true\n}" },
+            "url": "{{baseUrl}}/api/academic-years/{{academicYearId}}"
+          }
+        },
+        { "name": "Delete academic year", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/academic-years/{{academicYearId}}" } }
+      ]
+    },
+    {
+      "name": "Structure - Classes",
+      "item": [
+        {
+          "name": "Create class (saves classId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('classId', pm.response.json().class.id);",
+                  "// Requires {{levelId}} and {{academicYearId}}. Run the Levels and",
+                  "// Academic Years create requests first (or `npm run bootstrap`)."
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"schoolId\": \"{{schoolId}}\",\n  \"levelId\": \"{{levelId}}\",\n  \"academicYearId\": \"{{academicYearId}}\",\n  \"siteId\": \"{{siteId}}\",\n  \"section\": \"RED\",\n  \"displayName\": \"CP RED\",\n  \"capacity\": 30\n}"
+            },
+            "url": "{{baseUrl}}/api/classes"
+          }
+        },
+        { "name": "List classes", "request": { "method": "GET", "url": "{{baseUrl}}/api/classes" } },
+        {
+          "name": "List classes (filtered)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/classes?schoolId={{schoolId}}&siteId={{siteId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "classes"],
+              "query": [
+                { "key": "schoolId", "value": "{{schoolId}}" },
+                { "key": "siteId", "value": "{{siteId}}" },
+                { "key": "academicYearId", "value": "{{academicYearId}}", "disabled": true },
+                { "key": "levelId", "value": "{{levelId}}", "disabled": true }
+              ]
+            }
+          }
+        },
+        { "name": "Get class by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/classes/{{classId}}" } },
+        {
+          "name": "Update class",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"capacity\": 25,\n  \"displayName\": \"CP RED (25)\"\n}" },
+            "url": "{{baseUrl}}/api/classes/{{classId}}"
+          }
+        },
+        { "name": "Delete class", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/classes/{{classId}}" } }
+      ]
+    },
+    {
+      "name": "People - Employees",
+      "item": [
+        {
+          "name": "Create employee (saves employeeId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('employeeId', pm.response.json().employee.id);",
+                  "// Scoped to the active établissement (select-school first). schoolId is",
+                  "// taken from the token. Optionally link a login account via userId."
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Sophie\",\n  \"lastName\": \"Bennani\",\n  \"jobTitle\": \"Professeur de maths\",\n  \"type\": \"teacher\",\n  \"email\": \"sophie@atlas.ma\",\n  \"phone\": \"+212622222222\",\n  \"hireDate\": \"2024-09-01\"\n}"
+            },
+            "url": "{{baseUrl}}/api/employees"
+          }
+        },
+        { "name": "List employees", "request": { "method": "GET", "url": "{{baseUrl}}/api/employees" } },
+        { "name": "Get employee by id", "request": { "method": "GET", "url": "{{baseUrl}}/api/employees/{{employeeId}}" } },
+        {
+          "name": "Update employee",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"jobTitle\": \"Coordinatrice pédagogique\",\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/api/employees/{{employeeId}}"
+          }
+        },
+        {
+          "name": "Link a login account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Links this employee to an existing User account (1:1). Set {{adminUserId}}",
+                  "// or another user id. Role/access live on that user, not the employee."
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{adminUserId}}\"\n}" },
+            "url": "{{baseUrl}}/api/employees/{{employeeId}}"
+          }
+        },
+        { "name": "Delete employee", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/employees/{{employeeId}}" } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+// An établissement (school). Belongs to a group; can have more than one site.
+model School {
+  id        String   @id @default(cuid())
+  groupId   String
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group         Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sites         Site[]
+  academicYears AcademicYear[]
+  users           User[]
+  memberships     UserSchool[]
+  employees       Employee[]
+  rolePermissions RolePermission[]
+  students        Student[]
+  classes         Class[]
+
+  @@index([groupId])
+  @@map("schools")
+}

@@ -1,0 +1,89 @@
+// ============================================================================
+// Enrollments & Attendance
+// ============================================================================
+
+model Enrollment {
+  id             String   @id @default(cuid())
+  studentId      String
+  classId        String
+  academicYearId String
+  status         String // "active", "inactive", "archived"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class        Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, classId, academicYearId])
+  @@map("enrollments")
+}
+
+model Attendance {
+  id        String   @id @default(cuid())
+  classId   String
+  studentId String
+  date      DateTime
+  status    String // "present", "absent", "late", "justified"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, studentId, date])
+  @@map("attendances")
+}
+
+// ============================================================================
+// Academic Records
+// ============================================================================
+
+model Subject {
+  id          String   @id @default(cuid())
+  name        String
+  coefficient Float    @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  evaluations Evaluation[]
+
+  @@map("subjects")
+}
+
+model Evaluation {
+  id        String   @id @default(cuid())
+  classId   String
+  periodId  String
+  subjectId String
+  teacherId String?
+  type      String // "exam", "test", "quiz"
+  maxScore  Float    @default(20)
+  status    String   @default("draft") // "draft", "pending", "validated", "locked"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class   Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  period  Period   @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  subject Subject  @relation(fields: [subjectId], references: [id])
+  teacher Teacher? @relation(fields: [teacherId], references: [id])
+  grades  Grade[]
+
+  @@map("evaluations")
+}
+
+model Grade {
+  id           String   @id @default(cuid())
+  evaluationId String
+  studentId    String
+  score        Float?
+  comment      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([evaluationId, studentId])
+  @@map("grades")
+}

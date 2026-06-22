@@ -1,0 +1,94 @@
+// ============================================================================
+// People
+// ============================================================================
+
+model User {
+  id        String   @id @default(cuid())
+  schoolId  String // home/default établissement (kept for back-compat & default)
+  email     String   @unique
+  password  String // hashed
+  firstName String
+  lastName  String
+  phone      String?
+  role       String // default/home role; per-école role lives in UserSchool
+  isActive   Boolean  @default(true)
+  employeeId String? // the person this login belongs to (an emp may have many users)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employee    Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  memberships UserSchool[]
+  teacher     Teacher?
+  parent      Parent?
+  tasks       Task[]
+
+  @@index([employeeId])
+  @@map("users")
+}
+
+// A user's membership in an établissement, with the role they hold THERE.
+// This is the source of truth for which écoles a user can access and what they
+// can do in each (permissions resolve from `role` within the active école).
+model UserSchool {
+  id        String   @id @default(cuid())
+  userId    String
+  schoolId  String
+  role      String // role for THIS école ("direction", "teacher", ...)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, schoolId])
+  @@index([userId])
+  @@index([schoolId])
+  @@map("user_schools")
+}
+
+model Teacher {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evaluations Evaluation[]
+
+  @@map("teachers")
+}
+
+model Parent {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students Student[]
+
+  @@map("parents")
+}
+
+model Student {
+  id          String   @id @default(cuid())
+  schoolId    String
+  parentId    String?
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime
+  masarCode   String?
+  gender      String?
+  photo       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  parent      Parent?      @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  enrollments Enrollment[]
+  attendances Attendance[]
+  grades      Grade[]
+
+  @@map("students")
+}

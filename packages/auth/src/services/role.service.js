@@ -1,0 +1,128 @@
+import {
+  prisma,
+  PERMISSION_CATALOG,
+  isValidPermission,
+  refreshPermissions,
+  BadRequestError,
+  NotFoundError,
+  ConflictError,
+} from '@boti/core';
+
+/**
+ * Roles are global (names/labels), but their PERMISSIONS are per-établissement.
+ * Every method takes `scope` = the active école; permissions are read/written
+ * for that école only.
+ */
+
+/** Shape a role + its permissions in the given école. */
+function toPublicRole(role, scope) {
+  return {
+    id: role.id,
+    name: role.name,
+    label: role.label,
+    isSystem: role.isSystem,
+    permissions: role.permissions
+      .filter((p) => p.schoolId === scope)
+      .map((p) => p.permission),
+  };
+}
+
+const includeForScope = (scope) => ({
+  permissions: { where: { schoolId: scope }, select: { permission: true, schoolId: true } },
+});
+
+export const roleService = {
+  /** The code-defined permission catalog (drives the admin UI grid). */
+  catalog() {
+    return PERMISSION_CATALOG;
+  },
+
+  /** All roles with their permission sets IN THE ACTIVE ÉCOLE. */
+  async list(scope) {
+    const roles = await prisma.role.findMany({
+      include: includeForScope(scope),
+      orderBy: { name: 'asc' },
+    });
+    return roles.map((r) => toPublicRole(r, scope));
+  },
+
+  async getById(scope, id) {
+    const role = await prisma.role.findUnique({
+      where: { id },
+      include: includeForScope(scope),
+    });
+    if (!role) throw new NotFoundError('Role not found');
+    return toPublicRole(role, scope);
+  },
+
+  /**
+   * Create a custom (global) role, seeding its permissions for the active école.
+   */
+  async create(scope, { name, label, permissions = [] }) {
+    if (await prisma.role.findUnique({ where: { name } })) {
+      throw new ConflictError('A role with this name already exists');
+    }
+    validatePermissions(permissions);
+
+    const role = await prisma.role.create({
+      data: {
+        name,
+        label,
+        isSystem: false,
+        permissions: {
+          create: permissions.map((p) => ({ permission: p, schoolId: scope })),
+        },
+      },
+      include: includeForScope(scope),
+    });
+    await refreshPermissions();
+    return toPublicRole(role, scope);
+  },
+
+  /** Replace a role's permission set FOR THE ACTIVE ÉCOLE. */
+  async setPermissions(scope, id, permissions) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw new NotFoundError('Role not found');
+    validatePermissions(permissions);
+    if (permissions.includes('*') && !role.isSystem) {
+      throw new BadRequestError('The "*" wildcard can only be granted to a system role');
+    }
+
+    const unique = [...new Set(permissions)];
+    await prisma.$transaction([
+      prisma.rolePermission.deleteMany({ where: { roleId: id, schoolId: scope } }),
+      prisma.rolePermission.createMany({
+        data: unique.map((permission) => ({ roleId: id, schoolId: scope, permission })),
+        skipDuplicates: true,
+      }),
+    ]);
+
+    await refreshPermissions();
+    return this.getById(scope, id);
+  },
+
+  /** Delete a custom role (global). System roles are protected. */
+  async remove(id) {
+    const role = await prisma.role.findUnique({ where: { id } });
+    if (!role) throw new NotFoundError('Role not found');
+    if (role.isSystem) {
+      throw new BadRequestError('System roles cannot be deleted');
+    }
+    const inUse = await prisma.user.count({ where: { role: role.name } });
+    if (inUse > 0) {
+      throw new ConflictError(
+        `Role is assigned to ${inUse} user(s) and cannot be deleted`
+      );
+    }
+    await prisma.role.delete({ where: { id } });
+    await refreshPermissions();
+  },
+};
+
+/** Reject any permission not in the code catalog (or the "*" wildcard). */
+function validatePermissions(permissions) {
+  const invalid = permissions.filter((p) => !isValidPermission(p));
+  if (invalid.length > 0) {
+    throw new BadRequestError(`Unknown permission(s): ${invalid.join(', ')}`, { invalid });
+  }
+}

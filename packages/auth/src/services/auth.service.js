@@ -1,0 +1,108 @@
+import {
+  prisma,
+  hashPassword,
+  verifyPassword,
+  ConflictError,
+  UnauthorizedError,
+  ForbiddenError,
+  NotFoundError,
+} from '@boti/core';
+
+/** Fields safe to return to clients (never expose the password hash). */
+const PUBLIC_USER_SELECT = {
+  id: true,
+  schoolId: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  phone: true,
+  role: true,
+  isActive: true,
+  createdAt: true,
+};
+
+/** Shape a membership (with its school) for the école switcher. */
+function toMembership(m) {
+  return {
+    schoolId: m.schoolId,
+    role: m.role,
+    school: m.school
+      ? { id: m.school.id, name: m.school.name, groupId: m.school.groupId }
+      : undefined,
+  };
+}
+
+export const authService = {
+  /** Create a new user with a hashed password (+ a home-école membership). */
+  async register(input) {
+    const existing = await prisma.user.findUnique({
+      where: { email: input.email },
+    });
+    if (existing) {
+      throw new ConflictError('A user with this email already exists');
+    }
+
+    const password = await hashPassword(input.password);
+    const user = await prisma.user.create({
+      data: {
+        ...input,
+        password,
+        // Mirror the home école/role as the user's first membership.
+        memberships: {
+          create: { schoolId: input.schoolId, role: input.role ?? 'parent' },
+        },
+      },
+      select: PUBLIC_USER_SELECT,
+    });
+    return user;
+  },
+
+  /** Validate credentials; returns the public user (no école selected yet). */
+  async validateCredentials(email, plainPassword) {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedError('Invalid email or password');
+    }
+    const ok = await verifyPassword(plainPassword, user.password);
+    if (!ok) {
+      throw new UnauthorizedError('Invalid email or password');
+    }
+    const { password, ...safe } = user;
+    return safe;
+  },
+
+  /** The écoles this user may enter (the switcher's options). */
+  async listMemberships(userId) {
+    const rows = await prisma.userSchool.findMany({
+      where: { userId },
+      include: { school: { select: { id: true, name: true, groupId: true } } },
+      orderBy: { school: { name: 'asc' } },
+    });
+    return rows.map(toMembership);
+  },
+
+  /**
+   * Resolve the user's role in a given école. Throws if they have no
+   * membership there (i.e. not allowed to enter it).
+   */
+  async resolveMembership(userId, schoolId) {
+    const m = await prisma.userSchool.findUnique({
+      where: { userId_schoolId: { userId, schoolId } },
+      include: { school: { select: { id: true, name: true, groupId: true } } },
+    });
+    if (!m) {
+      throw new ForbiddenError('You do not have access to this établissement');
+    }
+    return toMembership(m);
+  },
+
+  /** Load the current user's public profile by id. */
+  async getById(id) {
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: PUBLIC_USER_SELECT,
+    });
+    if (!user) throw new NotFoundError('User not found');
+    return user;
+  },
+};

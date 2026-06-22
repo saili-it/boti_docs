@@ -12,11 +12,17 @@
     "./config": "./src/config/index.js",
     "./errors": "./src/errors/index.js"
   },
+  "prisma": {
+    "schema": "prisma/schema"
+  },
   "scripts": {
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:studio": "prisma studio",
+    "seed": "node prisma/scripts/seed.js",
+    "bootstrap": "node prisma/scripts/bootstrap.js",
+    "backfill:memberships": "node prisma/scripts/backfill-memberships.js",
     "postinstall": "prisma generate"
   },
   "dependencies": {

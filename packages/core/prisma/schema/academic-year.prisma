@@ -1,0 +1,34 @@
+model AcademicYear {
+  id        String   @id @default(cuid())
+  schoolId  String
+  label     String // "2025/2026"
+  startDate DateTime
+  endDate   DateTime
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classes     Class[]
+  enrollments Enrollment[]
+  periods     Period[]
+
+  @@map("academic_years")
+}
+
+model Period {
+  id             String   @id @default(cuid())
+  academicYearId String
+  type           String // "Semestre" or "Trimestre"
+  label          String // "Semestre 1", "Trimestre 1", etc.
+  startDate      DateTime
+  endDate        DateTime
+  order          Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  evaluations  Evaluation[]
+
+  @@map("periods")
+}

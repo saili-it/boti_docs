@@ -1,0 +1,14 @@
+model Level {
+  id          String   @id @default(cuid())
+  cycle       String // "Préscolaire", "Primaire", "Collège", "Lycée"
+  labelFr     String
+  labelAr     String?
+  labelMassar String?
+  order       Int // For sorting
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  classes Class[]
+
+  @@map("levels")
+}

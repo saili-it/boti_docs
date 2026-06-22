@@ -1,0 +1,24 @@
+// An employee (staff member) of an établissement — an HR record for a person.
+// Roles/permissions are NOT on the employee; they live on the optionally-linked
+// User account (and its per-école memberships). An employee may exist without
+// a login account.
+model Employee {
+  id         String    @id @default(cuid())
+  schoolId   String // the établissement this employee belongs to
+  firstName  String
+  lastName   String
+  email      String?
+  phone      String?
+  jobTitle   String? // free-text role/title, e.g. "Professeur de maths"
+  type       String    @default("staff") // "teacher", "admin", "support", "staff", ...
+  hireDate   DateTime?
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  users  User[] // one employee can have several login accounts
+
+  @@index([schoolId])
+  @@map("employees")
+}

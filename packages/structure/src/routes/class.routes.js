@@ -1,0 +1,37 @@
+import { createClassSchema, updateClassSchema, listClassQuery } from '../schemas/class.schema.js';
+import { classService } from '../services/class.service.js';
+import { activeSchoolId } from '../lib/scope.js';
+
+/** CRUD for Classes — scoped to the active établissement. */
+export default async function classRoutes(fastify) {
+  const canRead = { preHandler: [fastify.authenticate, fastify.authorize('class:read')] };
+  const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('class:write')] };
+
+  fastify.get('/', canRead, async (request) => {
+    const scope = activeSchoolId(request);
+    const query = listClassQuery.parse(request.query);
+    return { classes: await classService.list(scope, query) };
+  });
+
+  fastify.get('/:id', canRead, async (request) => ({
+    class: await classService.getById(activeSchoolId(request), request.params.id),
+  }));
+
+  fastify.post('/', canWrite, async (request, reply) => {
+    const scope = activeSchoolId(request);
+    const body = createClassSchema.parse(request.body);
+    const created = await classService.create(scope, body);
+    return reply.code(201).send({ class: created });
+  });
+
+  fastify.put('/:id', canWrite, async (request) => {
+    const scope = activeSchoolId(request);
+    const body = updateClassSchema.parse(request.body);
+    return { class: await classService.update(scope, request.params.id, body) };
+  });
+
+  fastify.delete('/:id', canWrite, async (request, reply) => {
+    await classService.remove(activeSchoolId(request), request.params.id);
+    return reply.code(204).send();
+  });
+}

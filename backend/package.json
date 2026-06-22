@@ -26,6 +26,7 @@
   "dependencies": {
     "@boti/auth": "1.0.0",
     "@boti/core": "1.0.0",
+    "@boti/structure": "1.0.0",
     "@fastify/cors": "^8.4.2",
     "@fastify/helmet": "^11.1.1",
     "@fastify/rate-limit": "^9.1.0",

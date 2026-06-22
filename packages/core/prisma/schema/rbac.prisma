@@ -1,0 +1,39 @@
+// ============================================================================
+// Access Control (RBAC)
+// ============================================================================
+
+// A role groups a set of permissions. System roles (isSystem) are seeded from
+// code and cannot be deleted; admins may create additional custom roles.
+// User.role references Role.name (kept as a string for a lightweight migration).
+model Role {
+  id        String   @id @default(cuid())
+  name      String   @unique // "admin", "direction", "teacher", ... or custom
+  label     String // Display name, e.g. "Direction"
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+// One permission grant for a role IN A SPECIFIC ÉTABLISSEMENT. The same role
+// (e.g. "teacher") can hold different permissions per école. The permission
+// string itself comes from the code catalog; this table records who holds what
+// where.
+model RolePermission {
+  id         String   @id @default(cuid())
+  roleId     String
+  schoolId   String
+  permission String // "<resource>:<action>", or "*" for all
+  createdAt  DateTime @default(now())
+
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, schoolId, permission])
+  @@index([roleId])
+  @@index([schoolId])
+  @@map("role_permissions")
+}

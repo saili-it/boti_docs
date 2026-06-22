@@ -1,8 +1,19 @@
-export { default as authPlugin } from './plugin.js';
-export { hashPassword, verifyPassword } from './password.js';
+// Barrel for the auth domain. Implementation lives in the layered folders:
+//   middleware/auth.plugin.js  — the Fastify auth plugin
+//   services/password.service.js — password hashing
+//   services/rbac.service.js     — roles, permissions, runtime cache
+export { default as authPlugin } from '../middleware/auth.plugin.js';
+export { hashPassword, verifyPassword } from '../services/password.service.js';
 export {
   ROLES,
-  ROLE_PERMISSIONS,
+  ROLE_LABELS,
+  PERMISSION_CATALOG,
+  ALL_PERMISSIONS,
+  DEFAULT_ROLE_PERMISSIONS,
+  isValidPermission,
   permissionsForRole,
   roleHasPermission,
-} from './rbac.js';
+  loadPermissions,
+  refreshPermissions,
+  isLoaded,
+} from '../services/rbac.service.js';
