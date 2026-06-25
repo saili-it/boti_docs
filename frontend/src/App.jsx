@@ -1,13 +1,21 @@
 import { Routes, Route, Navigate } from 'react-router';
 import LoginPage from '@/features/auth/LoginPage';
 import SelectSchoolPage from '@/features/auth/SelectSchoolPage';
+import ProfilePage from '@/features/auth/ProfilePage';
 import DashboardPage from '@/features/dashboard/DashboardPage';
 import GroupsPage from '@/features/structure/GroupsPage';
-import SchoolsPage from '@/features/structure/SchoolsPage';
-import SitesPage from '@/features/structure/SitesPage';
+import EtablissementPage from '@/features/structure/EtablissementPage';
+import TarificationPage from '@/features/finance/TarificationPage';
+import PlanificationPage from '@/features/structure/PlanificationPage';
 import LevelsPage from '@/features/structure/LevelsPage';
 import AcademicYearsPage from '@/features/structure/AcademicYearsPage';
 import ClassesPage from '@/features/structure/ClassesPage';
+import StudentsPage from '@/features/schooling/StudentsPage';
+import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
+import InscriptionsPage from '@/features/schooling/InscriptionsPage';
+import ReinscriptionPage from '@/features/schooling/ReinscriptionPage';
+import AffectationPage from '@/features/schooling/AffectationPage';
+import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
 import EmployeesPage from '@/features/people/EmployeesPage';
 import UsersPage from '@/features/settings/UsersPage';
 import RolesPage from '@/features/settings/RolesPage';
@@ -37,23 +45,34 @@ function App() {
       >
         {/* Operational, per-établissement pages */}
         <Route path="/" element={<DashboardPage />} />
-        <Route path="/levels" element={<LevelsPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
+        <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
+        <Route path="/inscriptions" element={<InscriptionsPage />} />
+        <Route path="/reinscription" element={<ReinscriptionPage />} />
+        <Route path="/students" element={<StudentsPage />} />
         <Route path="/classes" element={<ClassesPage />} />
+        <Route path="/affectation" element={<AffectationPage />} />
+        <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
 
         {/* Settings: org & access configuration (each a full-width page) */}
         <Route path="/settings" element={<Navigate to="/settings/groups" replace />} />
         <Route path="/settings/groups" element={<GroupsPage />} />
-        <Route path="/settings/schools" element={<SchoolsPage />} />
-        <Route path="/settings/sites" element={<SitesPage />} />
+        <Route path="/settings/etablissement" element={<EtablissementPage />} />
+        <Route path="/settings/niveaux" element={<LevelsPage />} />
+        <Route path="/settings/tarification" element={<TarificationPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
+        <Route path="/settings/planification" element={<PlanificationPage />} />
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/roles" element={<RolesPage />} />
 
         {/* Redirect old top-level paths into Settings */}
         <Route path="/groups" element={<Navigate to="/settings/groups" replace />} />
-        <Route path="/schools" element={<Navigate to="/settings/schools" replace />} />
-        <Route path="/sites" element={<Navigate to="/settings/sites" replace />} />
+        <Route path="/schools" element={<Navigate to="/settings/etablissement" replace />} />
+        <Route path="/sites" element={<Navigate to="/settings/etablissement" replace />} />
+        <Route path="/settings/schools" element={<Navigate to="/settings/etablissement" replace />} />
+        <Route path="/settings/sites" element={<Navigate to="/settings/etablissement" replace />} />
         <Route path="/academic-years" element={<Navigate to="/settings/academic-years" replace />} />
         <Route path="/roles" element={<Navigate to="/settings/roles" replace />} />
       </Route>

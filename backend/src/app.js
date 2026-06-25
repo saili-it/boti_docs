@@ -9,11 +9,23 @@ import {
   groupRoutes,
   schoolRoutes,
   siteRoutes,
+  bankAccountRoutes,
   levelRoutes,
   academicYearRoutes,
-  classRoutes,
-  employeeRoutes,
+  planificationRoutes,
+  periodRoutes,
+  financeRoutes,
 } from '@boti/structure';
+import {
+  classRoutes,
+  studentRoutes,
+  enrollmentRoutes,
+  generationRoutes,
+  inscriptionRoutes,
+  preinscriptionRoutes,
+  reinscriptionRoutes,
+} from '@boti/schooling';
+import { employeeRoutes } from '@boti/hr';
 
 /**
  * Build and wire the Fastify app WITHOUT starting it.
@@ -84,13 +96,28 @@ export async function buildApp(opts = {}) {
   await app.register(roleRoutes, { prefix: '/api/admin' });
   await app.register(userRoutes, { prefix: '/api/users' });
 
-  // Structure: groups -> schools -> sites -> classes
+  // Structure: groups -> schools -> sites -> levels -> academic years
   await app.register(groupRoutes, { prefix: '/api/groups' });
   await app.register(schoolRoutes, { prefix: '/api/schools' });
   await app.register(siteRoutes, { prefix: '/api/sites' });
+  await app.register(bankAccountRoutes, { prefix: '/api/bank-accounts' });
   await app.register(levelRoutes, { prefix: '/api/levels' });
   await app.register(academicYearRoutes, { prefix: '/api/academic-years' });
+  await app.register(planificationRoutes, { prefix: '/api/planification' });
+  await app.register(periodRoutes, { prefix: '/api/periods' });
+  await app.register(financeRoutes, { prefix: '/api/finance' });
+
+  // Schooling: admissions (préinscription -> inscription -> validation), then
+  // students, enrollments, classes, class generation.
+  await app.register(preinscriptionRoutes, { prefix: '/api/preinscriptions' });
+  await app.register(inscriptionRoutes, { prefix: '/api/inscriptions' });
+  await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
+  await app.register(studentRoutes, { prefix: '/api/students' });
+  await app.register(enrollmentRoutes, { prefix: '/api/enrollments' });
   await app.register(classRoutes, { prefix: '/api/classes' });
+  await app.register(generationRoutes, { prefix: '/api/class-generation' });
+
+  // HR: staff records
   await app.register(employeeRoutes, { prefix: '/api/employees' });
 
   return app;

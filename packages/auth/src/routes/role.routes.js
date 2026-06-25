@@ -1,13 +1,6 @@
-import { ForbiddenError } from '@boti/core';
+import { activeSchoolId } from '@boti/core';
 import { createRoleSchema, setPermissionsSchema } from '../schemas/role.schema.js';
 import { roleService } from '../services/role.service.js';
-
-/** The active établissement from the token (école must be selected). */
-function activeSchoolId(request) {
-  const schoolId = request.user?.schoolId;
-  if (!schoolId) throw new ForbiddenError('No établissement selected. Select one first.');
-  return schoolId;
-}
 
 /**
  * Admin role-management routes. Permissions are edited PER ÉTABLISSEMENT — all

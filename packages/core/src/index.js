@@ -31,3 +31,6 @@ export {
   refreshPermissions,
   isLoaded,
 } from './auth/index.js';
+
+// Request scope helpers (active établissement, membership context)
+export { activeSchoolId, userContext } from './scope/index.js';

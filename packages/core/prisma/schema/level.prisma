@@ -1,14 +1,33 @@
 model Level {
   id          String   @id @default(cuid())
   cycle       String // "Préscolaire", "Primaire", "Collège", "Lycée"
+  code        String? // short code, e.g. "tps", "ps", "01"
   labelFr     String
   labelAr     String?
   labelMassar String?
   order       Int // For sorting
+  // The niveau a student moves to when they PASS (used by réinscription). A
+  // self-relation so promotion can branch / cross cycles (GS -> CP, CE6 -> 1AC).
+  nextLevelId   String?
+  admissionTest Boolean  @default(false) // requires an admission test
+  // Type d'évaluation (e.g. "Contrôle Continu", "Activité Intégrée"). Placeholder
+  // for now — the Scolarité module will manage how these drive grading.
+  evaluationTypes String[] @default([])
+  // Frais mensuel d'étude (scolarité) for this niveau — the Grille tarifaire.
+  monthlyTuition  Float    @default(0)
+  isActive      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  classes Class[]
+  nextLevel Level?  @relation("LevelProgression", fields: [nextLevelId], references: [id], onDelete: SetNull)
+  prevLevels Level[] @relation("LevelProgression")
+
+  classes         Class[]
+  enrollments     Enrollment[]
+  inscriptions    Inscription[]
+  preinscriptions Preinscription[]
+  enrollmentObjectives EnrollmentObjective[]
+  grilleTarifs    GrilleTarif[]
 
   @@map("levels")
 }

@@ -1,0 +1,122 @@
+import {
+  prisma,
+  NotFoundError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+} from '@boti/core';
+
+const INCLUDE = {
+  level: { select: { id: true, labelFr: true } },
+  academicYear: { select: { id: true, label: true } },
+  inscription: { select: { id: true, status: true } },
+};
+
+/**
+ * Préinscriptions — the optional front door. Accepting one creates an Inscription
+ * (which then goes through the validation gate). Scoped to the active école.
+ */
+export const preinscriptionService = {
+  async list(scope, { status, academicYearId } = {}) {
+    return prisma.preinscription.findMany({
+      where: {
+        schoolId: scope,
+        ...(status ? { status } : {}),
+        ...(academicYearId ? { academicYearId } : {}),
+      },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      include: INCLUDE,
+    });
+  },
+
+  async getById(scope, id) {
+    const pre = await prisma.preinscription.findUnique({ where: { id }, include: INCLUDE });
+    if (!pre) throw new NotFoundError('Préinscription not found');
+    if (pre.schoolId !== scope) {
+      throw new ForbiddenError('Préinscription belongs to another établissement');
+    }
+    return pre;
+  },
+
+  async create(scope, data) {
+    const { academicYearId, levelId } = data;
+    await assertYear(scope, academicYearId);
+    if (levelId) await assertLevel(levelId);
+    return prisma.preinscription.create({
+      data: { ...data, schoolId: scope, status: 'pending' },
+      include: INCLUDE,
+    });
+  },
+
+  async update(scope, id, data) {
+    const pre = await this.getById(scope, id);
+    if (pre.status !== 'pending') {
+      throw new ConflictError('Only a pending préinscription can be edited');
+    }
+    if (data.academicYearId) await assertYear(scope, data.academicYearId);
+    if (data.levelId) await assertLevel(data.levelId);
+    return prisma.preinscription.update({ where: { id }, data, include: INCLUDE });
+  },
+
+  /**
+   * Accept → create an Inscription (pending_validation) from this application,
+   * and mark the préinscription accepted. The target niveau is required here.
+   */
+  async accept(scope, id, levelId) {
+    const pre = await this.getById(scope, id);
+    if (pre.status !== 'pending') {
+      throw new ConflictError(`Préinscription is already ${pre.status}`);
+    }
+    await assertLevel(levelId);
+
+    return prisma.$transaction(async (tx) => {
+      const inscription = await tx.inscription.create({
+        data: {
+          schoolId: scope,
+          academicYearId: pre.academicYearId,
+          levelId,
+          firstName: pre.firstName,
+          lastName: pre.lastName,
+          contactName: pre.contactName,
+          contactPhone: pre.contactPhone,
+          contactEmail: pre.contactEmail,
+          notes: pre.notes,
+          status: 'pending_validation',
+          preinscriptionId: pre.id,
+        },
+      });
+      await tx.preinscription.update({ where: { id }, data: { status: 'accepted' } });
+      return inscription;
+    });
+  },
+
+  async reject(scope, id) {
+    const pre = await this.getById(scope, id);
+    if (pre.status !== 'pending') {
+      throw new ConflictError(`Préinscription is already ${pre.status}`);
+    }
+    return prisma.preinscription.update({
+      where: { id },
+      data: { status: 'rejected' },
+      include: INCLUDE,
+    });
+  },
+
+  async remove(scope, id) {
+    await this.getById(scope, id);
+    await prisma.preinscription.delete({ where: { id } });
+  },
+};
+
+async function assertYear(scope, academicYearId) {
+  const year = await prisma.academicYear.findUnique({ where: { id: academicYearId } });
+  if (!year) throw new BadRequestError('Referenced academic year does not exist');
+  if (year.schoolId !== scope) {
+    throw new BadRequestError('Academic year does not belong to this établissement');
+  }
+}
+
+async function assertLevel(levelId) {
+  const level = await prisma.level.findUnique({ where: { id: levelId } });
+  if (!level) throw new BadRequestError('Referenced level does not exist');
+}

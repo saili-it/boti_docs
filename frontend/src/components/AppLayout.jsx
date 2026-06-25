@@ -8,12 +8,19 @@ import {
   Settings,
   Building2,
   School,
-  MapPin,
   CalendarDays,
   UserCog,
   ShieldCheck,
   ChevronDown,
   LogOut,
+  Baby,
+  ClipboardList,
+  Wand2,
+  FileText,
+  UserCheck,
+  RefreshCw,
+  UserCircle,
+  ReceiptText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -23,17 +30,24 @@ import { useAuthStore } from '@/stores/auth.store';
 // Top-level operational nav. Shown if the user holds the read permission.
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/levels', label: 'Levels', icon: Layers, perm: 'level:read' },
+  { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
+  { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
+  { to: '/reinscription', label: 'Réinscription', icon: RefreshCw, perm: 'enrollment:write' },
+  { to: '/students', label: 'Students', icon: Baby, perm: 'student:read' },
   { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
+  { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
+  { to: '/class-generation', label: 'Class generation', icon: Wand2, perm: 'class:write' },
   { to: '/employees', label: 'Employees', icon: Users, perm: 'employee:read' },
 ];
 
 // Settings is a collapsible group of sub-items.
 const SETTINGS = [
   { to: '/settings/groups', label: 'Groups', icon: Building2, perm: 'group:read' },
-  { to: '/settings/schools', label: 'Établissements', icon: School, perm: 'school:read' },
-  { to: '/settings/sites', label: 'Sites', icon: MapPin, perm: 'site:read' },
+  { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
+  { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
+  { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
   { to: '/settings/academic-years', label: 'Academic Years', icon: CalendarDays, perm: 'academicYear:read' },
+  { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
   { to: '/settings/users', label: 'Users', icon: UserCog, perm: 'user:read' },
   { to: '/settings/roles', label: 'Roles & Access', icon: ShieldCheck, perm: 'role:read' },
 ];
@@ -112,12 +126,13 @@ export default function AppLayout() {
           )}
         </nav>
 
-        <div className="border-t p-3">
-          <div className="px-2 pb-2 text-xs text-gray-500">
-            <div className="font-medium text-gray-700 truncate">
-              {user ? `${user.firstName} ${user.lastName}` : ''}
-            </div>
-          </div>
+        <div className="border-t p-3 space-y-2">
+          <NavLink to="/profile" className={linkClass}>
+            <UserCircle className="h-4 w-4" />
+            <span className="truncate">
+              {user ? `${user.firstName} ${user.lastName}` : 'Profile'}
+            </span>
+          </NavLink>
           <Button variant="outline" size="sm" className="w-full" onClick={onLogout}>
             <LogOut className="h-4 w-4" /> Sign out
           </Button>

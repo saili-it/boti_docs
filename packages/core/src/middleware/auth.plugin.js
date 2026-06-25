@@ -49,6 +49,11 @@ async function authPlugin(fastify, opts) {
       // No identity at all -> not authenticated.
       if (!request.user?.sub) throw new UnauthorizedError('Not authenticated');
 
+      // ADMIN: manages the whole group (all établissements). Can act even with no
+      // école selected (e.g. to create the first établissement). Carried in the
+      // token as `isAdmin` (User.role === 'admin').
+      if (request.user?.isAdmin) return;
+
       // Authenticated but no active école selected -> forbidden (pick one first),
       // NOT 401, so the client doesn't mistake it for an expired token.
       const role = request.user?.role;
@@ -72,7 +77,9 @@ async function authPlugin(fastify, opts) {
   fastify.addHook('onRequest', async (request) => {
     Object.defineProperty(request, 'permissions', {
       get() {
-        const { schoolId, role } = request.user || {};
+        const { schoolId, role, isAdmin } = request.user || {};
+        // Admin holds the wildcard regardless of selected école.
+        if (isAdmin) return ['*'];
         return schoolId && role ? permissionsForRole(schoolId, role) : [];
       },
       configurable: true,

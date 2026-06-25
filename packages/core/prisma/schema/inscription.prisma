@@ -1,0 +1,89 @@
+// ============================================================================
+// Inscriptions (admissions for NEW students) — see docs/modules/module_03_*.md
+// ============================================================================
+
+// An Inscription is an admission request that waits "en attente de validation".
+// Two kinds (`type`):
+//   - "new"           — a NEW student: applicant data is held here; on validation
+//                       the real Student (+ niveau-level Enrollment) is created.
+//   - "reinscription" — an EXISTING student continuing into another année: the
+//                       student is linked from the start; on validation only the
+//                       new-année Enrollment is created (no new Student).
+// Promotion (next niveau vs repeat) is supplied as the target `levelId`; the
+// future notes/bulletins module will decide it. This entity does not infer it.
+model Inscription {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  levelId        String // target niveau
+
+  type String @default("new") // "new" | "reinscription"
+
+  // Applicant data — used by "new" (becomes the Student on validation). For a
+  // réinscription these mirror the existing student (kept for display/consistency).
+  firstName    String
+  lastName     String
+  dateOfBirth  DateTime?
+  gender       String?
+  masarCode    String?
+  contactName  String?
+  contactPhone String?
+  contactEmail String?
+  notes        String?
+
+  // pending_validation -> validated | rejected
+  status String @default("pending_validation")
+
+  // Optional origin: a préinscription this came from.
+  preinscriptionId String? @unique
+
+  // For "new": set ON validation. For "reinscription": studentId set at creation.
+  studentId    String?
+  enrollmentId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear  AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level         Level          @relation(fields: [levelId], references: [id])
+  preinscription Preinscription? @relation(fields: [preinscriptionId], references: [id], onDelete: SetNull)
+  student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  enrollment    Enrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  // A student has at most one inscription per année (blocks double re-enrollment).
+  @@unique([studentId, academicYearId])
+  @@index([schoolId, status])
+  @@index([academicYearId, levelId])
+  @@map("inscriptions")
+}
+
+// An optional front-door application. Lighter than an Inscription; on accept it
+// produces an Inscription (which then goes through the validation gate).
+model Preinscription {
+  id             String  @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  levelId        String? // desired niveau (optional at this stage)
+
+  firstName    String
+  lastName     String
+  contactName  String?
+  contactPhone String?
+  contactEmail String?
+  notes        String?
+
+  // pending -> accepted | rejected | converted
+  status String @default("pending")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level        Level?        @relation(fields: [levelId], references: [id])
+  inscription  Inscription? // set when accepted -> an Inscription is created
+
+  @@index([schoolId, status])
+  @@map("preinscriptions")
+}

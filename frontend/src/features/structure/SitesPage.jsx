@@ -1,32 +1,77 @@
 import ResourcePage from '@/components/resource/ResourcePage';
-import { sitesResource } from '@/lib/resources';
-// schoolId is implied by the active établissement — not part of the form.
+import { Badge } from '@/components/ui/badge';
+import { sitesResource, schoolsResource } from '@/lib/resources';
+// A site is linked to an établissement (chosen here, group-level Paramétrage).
 import { siteSchema as schema } from './structure.schemas';
 
-const fields = [
-  { name: 'name', label: 'Name', type: 'text', required: true },
-  { name: 'address', label: 'Address', type: 'text' },
-];
-
 const columns = [
-  { key: 'name', label: 'Name' },
-  { key: 'address', label: 'Address', render: (r) => r.address ?? '—' },
-  { key: 'classes', label: 'Classes', render: (r) => r._count?.classes ?? 0 },
+  { key: 'name', label: 'Titre' },
+  { key: 'school', label: 'Établissement', render: (r) => r.school?.name ?? '—' },
+  { key: 'gsm', label: 'GSM', render: (r) => r.gsm || '-----' },
+  { key: 'email', label: 'Email', render: (r) => r.email || '-----' },
+  { key: 'description', label: 'Description', render: (r) => r.description || '—' },
+  { key: 'classes', label: 'Classes', render: (r) => `${r._count?.classes ?? 0} Classes` },
+  {
+    key: 'isActive',
+    label: 'État',
+    render: (r) =>
+      r.isActive === false ? (
+        <Badge variant="muted">Inactif</Badge>
+      ) : (
+        <Badge variant="success">Actif</Badge>
+      ),
+  },
 ];
 
 export default function SitesPage() {
+  const { data: schools } = schoolsResource.useList();
+
+  const fields = [
+    {
+      name: 'schoolId',
+      label: 'Établissement',
+      type: 'select',
+      required: true,
+      options: (schools || []).map((s) => ({ value: s.id, label: s.name })),
+    },
+    { name: 'name', label: 'Titre', type: 'text', required: true },
+    { name: 'gsm', label: 'GSM', type: 'text' },
+    { name: 'email', label: 'Email', type: 'text' },
+    { name: 'description', label: 'Description', type: 'text' },
+    { name: 'address', label: 'Address', type: 'text' },
+    { name: 'isActive', label: 'Actif', type: 'checkbox' },
+  ];
+
   return (
     <ResourcePage
-      title="Sites"
-      description="Physical sites of the current établissement."
+      title="Sites du groupe"
+      description="Sites across the group's établissements. Each site is linked to one établissement."
       resource={sitesResource}
       schema={schema}
       columns={columns}
       fields={fields}
+      searchable={(r) => `${r.name} ${r.school?.name ?? ''} ${r.description ?? ''}`}
       writePerm="site:write"
-      emptyValues={{ name: '', address: '' }}
-      toFormValues={(r) => ({ id: r.id, name: r.name, address: r.address ?? '' })}
-      toPayload={(v) => ({ name: v.name, address: v.address || null })}
+      emptyValues={{ schoolId: '', name: '', gsm: '', email: '', description: '', address: '', isActive: true }}
+      toFormValues={(r) => ({
+        id: r.id,
+        schoolId: r.school?.id ?? r.schoolId ?? '',
+        name: r.name,
+        gsm: r.gsm ?? '',
+        email: r.email ?? '',
+        description: r.description ?? '',
+        address: r.address ?? '',
+        isActive: r.isActive !== false,
+      })}
+      toPayload={(v) => ({
+        schoolId: v.schoolId,
+        name: v.name,
+        gsm: v.gsm || null,
+        email: v.email || null,
+        description: v.description || null,
+        address: v.address || null,
+        isActive: Boolean(v.isActive),
+      })}
     />
   );
 }

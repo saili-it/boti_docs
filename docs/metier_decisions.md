@@ -81,4 +81,39 @@ schools do not define their own from scratch.
 - Re-inscription flow (carry-over vs fresh) → revisit in Inscriptions module.
 
 ---
+
+## Code packages — `@boti/*` mapping (DECIDED, refactored 2026-06-23)
+
+> How the domain above maps onto npm-workspace packages under `packages/`. The Prisma
+> schema stays **centralised in `@boti/core`** (`packages/core/prisma/schema/*.prisma`) —
+> only application code (routes/services/schemas) is split per package. Each metier package
+> depends only on `@boti/core`.
+
+| Package | Owns (code) | Notes |
+|---|---|---|
+| `@boti/core` | DB (Prisma client), config, errors, auth/JWT, RBAC, **scope helpers** (`activeSchoolId`, `userContext`) | Foundation; every package references it. Holds the full Prisma schema. |
+| `@boti/auth` | users, roles, memberships | Identity & RBAC. |
+| `@boti/structure` | groups, schools, sites, **levels**, academic years | The org/calendar skeleton. `level` kept here as **reference data**. |
+| `@boti/schooling` | **classes** → (future) enrollment, attendance, evaluation, grades | Operational academic graph; anchored on `Class`. |
+| `@boti/hr` | **employees** → (future) contracts, payroll | Staff records (HR domain). |
+
+### Decisions
+- **Employee → `@boti/hr` (not `structure`):** an employee is an HR record (a *person*), not
+  part of the org tree (*places*). The only coupling is `Employee.schoolId → School`, an FK,
+  not a code dependency.
+- **Class → `@boti/schooling` (not `structure`):** `Class` is the hub of the academic graph
+  (enrollment/attendance/evaluation all hang off it). Seeded the module now so future
+  scolarité work lands here.
+- **Level stays in `structure` as reference data:** global, near-static, unscoped catalog
+  (the Massar level ladder). Different lifecycle from `Class`; do **not** force them together.
+  → When `Subject` work begins, promote `Level` + `Subject` into a `@boti/reference` package.
+- **`AcademicYear` stays in `structure`:** calendar scaffolding (like `Site`); `schooling`
+  imports it. Same pattern as importing `Level` and the `core` scope helpers.
+- **Scope helpers centralised in `@boti/core`:** `activeSchoolId` / `userContext` previously
+  duplicated in 4 places (structure, hr, and inline in two auth routes) → single source of truth.
+
+**Open / revisit later:**
+- `@boti/reference` package for `Level` + `Subject` — create when subject CRUD is built.
+
+---
 *(modules 2–8 to follow as we discuss them)*

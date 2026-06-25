@@ -1,0 +1,84 @@
+// ============================================================================
+// Tarification — financial configuration (école-scoped). See the 4 tabs:
+// Services de l'école · Grille tarifaire · Remises · Motif des Remises.
+// ============================================================================
+
+// Tab 1 — a service the school charges for (Frais inscription, Scolarité,
+// Transport, Cantine, Fourniture…). The catalog of fee types.
+model Service {
+  id          String   @id @default(cuid())
+  schoolId    String
+  name        String
+  description String?
+  frequency   String   @default("mensuel") // "unique" | "mensuel" | "annuel" — billing frequency
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  tarifs GrilleTarif[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("services")
+}
+
+// Tab 2 — Grille tarifaire: the price of a service for a niveau, with whether it
+// is obligatoire or optionnel FOR THAT NIVEAU. (e.g. CP: transport optionnel 500.)
+model GrilleTarif {
+  id          String   @id @default(cuid())
+  schoolId    String
+  serviceId   String
+  levelId     String
+  price       Float    @default(0)
+  obligatoire Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  level   Level   @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  // One price line per (service, niveau) within an école.
+  @@unique([serviceId, levelId])
+  @@index([schoolId, levelId])
+  @@map("grille_tarifs")
+}
+
+// Tab 4 — Motif des Remises: the reasons a discount can be granted (Fratrie,
+// Bourse, Personnel…). A lookup referenced by discounts.
+model DiscountReason {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  discounts Discount[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("discount_reasons")
+}
+
+// Tab 3 — Remises: a discount (percentage or fixed amount), optionally tied to a
+// motif. Applied to fees later in billing.
+model Discount {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String
+  type      String   @default("percent") // "percent" | "fixed"
+  value     Float    @default(0) // % when percent, DH when fixed
+  reasonId  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  reason DiscountReason? @relation(fields: [reasonId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@map("discounts")
+}

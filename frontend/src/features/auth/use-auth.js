@@ -9,7 +9,7 @@ export function useLogin() {
     mutationFn: async (credentials) => {
       const { token, user, memberships } = await authApi.login(credentials);
       setLogin({ token, user, memberships });
-      return { memberships };
+      return { user, memberships };
     },
   });
 }

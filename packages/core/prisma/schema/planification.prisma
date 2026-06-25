@@ -1,0 +1,26 @@
+// Planification — enrollment objectives per niveau for an année scolaire.
+// The admin sets next-year TARGETS (manual): how many classes, average per class,
+// and target headcount. The "actuals" side (current enrollments/classes) is
+// computed, not stored. See docs/modules/module_01_foundation.md §5.4.
+model EnrollmentObjective {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  levelId        String
+
+  targetClasses     Int @default(0) // Classes ciblées
+  targetAvgPerClass Int @default(0) // Moyenne par classe
+  targetHeadcount   Int @default(0) // Effectif cible
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level        Level        @relation(fields: [levelId], references: [id])
+
+  // One objective row per (école, année, niveau).
+  @@unique([schoolId, academicYearId, levelId])
+  @@index([academicYearId])
+  @@map("enrollment_objectives")
+}

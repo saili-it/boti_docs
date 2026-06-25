@@ -35,15 +35,18 @@ export const schoolService = {
   async getById(ctx, id) {
     const school = await prisma.school.findUnique({ where: { id }, include: INCLUDE });
     if (!school) throw new NotFoundError('School not found');
-    if (!ctx.isAdmin) {
-      const member = await prisma.userSchool.findUnique({
-        where: { userId_schoolId: { userId: ctx.userId, schoolId: id } },
-      });
-      if (!member) throw new ForbiddenError('You do not have access to this établissement');
-    }
+    if (ctx.isAdmin) return school;
+    const member = await prisma.userSchool.findUnique({
+      where: { userId_schoolId: { userId: ctx.userId, schoolId: id } },
+    });
+    if (!member) throw new ForbiddenError('You do not have access to this établissement');
     return school;
   },
 
+  /**
+   * Create a school. The creator is auto-enrolled as a member (with role
+   * 'direction' for non-admins) so they can immediately enter it.
+   */
   /**
    * Create a school. The creator is auto-enrolled as a member (with role
    * 'direction' for non-admins) so they can immediately enter it.
@@ -56,7 +59,11 @@ export const schoolService = {
     await prisma.userSchool.upsert({
       where: { userId_schoolId: { userId: ctx.userId, schoolId: school.id } },
       update: {},
-      create: { userId: ctx.userId, schoolId: school.id, role: ctx.isAdmin ? 'admin' : 'direction' },
+      create: {
+        userId: ctx.userId,
+        schoolId: school.id,
+        role: ctx.isAdmin ? 'admin' : 'direction',
+      },
     });
 
     // Seed the default role->permission set for this new établissement.
@@ -72,18 +79,59 @@ export const schoolService = {
     return prisma.school.update({ where: { id }, data, include: INCLUDE });
   },
 
-  async remove(ctx, id) {
+  /**
+   * Delete an établissement. By default this is BLOCKED if it has any dependent
+   * data — the error carries a breakdown so the UI can warn. Passing `force`
+   * deletes the school AND everything under it (DB cascades wipe sites, classes,
+   * students, users, etc.). A deliberate, confirmed action.
+   */
+  async remove(ctx, id, { force = false } = {}) {
     await this.getById(ctx, id);
-    const sites = await prisma.site.count({ where: { schoolId: id } });
-    const classes = await prisma.class.count({ where: { schoolId: id } });
-    if (sites > 0 || classes > 0) {
+
+    const counts = await countDependents(id);
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+
+    if (total > 0 && !force) {
       throw new ConflictError(
-        `School has ${sites} site(s) and ${classes} class(es) and cannot be deleted`
+        'Établissement has related data and cannot be deleted without confirmation',
+        counts
       );
     }
+
     await prisma.school.delete({ where: { id } });
+    // Role-permission rows for this école are gone (cascade) — refresh the cache.
+    await refreshPermissions();
   },
 };
+
+/**
+ * Count the data that would be DESTROYED by deleting a school (drives the
+ * warning). Users are intentionally excluded: they are detached (schoolId set
+ * to null), not deleted, so they would not be lost.
+ */
+async function countDependents(schoolId) {
+  const [sites, classes, academicYears, students, employees, inscriptions, preinscriptions, bankAccounts] =
+    await Promise.all([
+      prisma.site.count({ where: { schoolId } }),
+      prisma.class.count({ where: { schoolId } }),
+      prisma.academicYear.count({ where: { schoolId } }),
+      prisma.student.count({ where: { schoolId } }),
+      prisma.employee.count({ where: { schoolId } }),
+      prisma.inscription.count({ where: { schoolId } }),
+      prisma.preinscription.count({ where: { schoolId } }),
+      prisma.bankAccount.count({ where: { schoolId } }),
+    ]);
+  return {
+    sites,
+    classes,
+    academicYears,
+    students,
+    employees,
+    inscriptions,
+    preinscriptions,
+    bankAccounts,
+  };
+}
 
 async function assertGroupExists(groupId) {
   const group = await prisma.group.findUnique({ where: { id: groupId } });

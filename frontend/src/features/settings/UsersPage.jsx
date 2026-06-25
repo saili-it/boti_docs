@@ -5,13 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { employeesResource, usersResource } from '@/lib/resources';
 import { userSchema as schema } from './settings.schemas';
-import { useRoles } from './roles.api';
 import UserMembershipsDialog from './UserMembershipsDialog';
 
 const columns = [
   { key: 'name', label: 'Name', render: (r) => `${r.firstName} ${r.lastName}` },
   { key: 'email', label: 'Email' },
-  { key: 'role', label: 'Role', render: (r) => <Badge variant="secondary">{r.role}</Badge> },
   {
     key: 'employee',
     label: 'Employee',
@@ -27,7 +25,6 @@ const columns = [
 
 export default function UsersPage() {
   const { data: employees } = employeesResource.useList();
-  const { data: roles } = useRoles();
   const [accessFor, setAccessFor] = useState(null);
 
   const rowActions = (row) => (
@@ -55,13 +52,6 @@ export default function UsersPage() {
     { name: 'lastName', label: 'Last name', type: 'text', required: true },
     { name: 'email', label: 'Email', type: 'text', required: true },
     { name: 'password', label: 'Password (leave blank to keep)', type: 'text' },
-    {
-      name: 'role',
-      label: 'Default role',
-      type: 'select',
-      required: true,
-      options: (roles || []).map((r) => ({ value: r.name, label: r.label })),
-    },
     { name: 'phone', label: 'Phone', type: 'text' },
     { name: 'isActive', label: 'Active', type: 'checkbox' },
   ];
@@ -70,21 +60,21 @@ export default function UsersPage() {
     <>
     <ResourcePage
       title="Users"
-      description="Login accounts (utilisateurs). Use the key icon to manage which établissements a user can access and their role in each."
+      description="Login accounts (utilisateurs). After creating a user, assign their role per établissement. The key icon manages that access anytime."
       resource={usersResource}
       schema={schema}
       columns={columns}
       fields={fields}
       rowActions={rowActions}
-      searchable={(r) => `${r.firstName} ${r.lastName} ${r.email} ${r.role}`}
+      searchable={(r) => `${r.firstName} ${r.lastName} ${r.email}`}
       writePerm="user:write"
+      onCreated={(user) => setAccessFor(user)}
       emptyValues={{
         employeeId: '',
         firstName: '',
         lastName: '',
         email: '',
         password: '',
-        role: 'parent',
         phone: '',
         isActive: true,
       }}
@@ -95,7 +85,6 @@ export default function UsersPage() {
         lastName: r.lastName,
         email: r.email,
         password: '',
-        role: r.role,
         phone: r.phone ?? '',
         isActive: Boolean(r.isActive),
       })}
@@ -105,7 +94,6 @@ export default function UsersPage() {
           firstName: v.firstName,
           lastName: v.lastName,
           email: v.email,
-          role: v.role,
           phone: v.phone || null,
           isActive: Boolean(v.isActive),
         };

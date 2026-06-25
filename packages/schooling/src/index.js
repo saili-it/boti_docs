@@ -1,0 +1,56 @@
+// Classes
+export { default as classRoutes } from './routes/class.routes.js';
+export { classService } from './services/class.service.js';
+export {
+  createClassSchema,
+  updateClassSchema,
+  listClassQuery,
+} from './schemas/class.schema.js';
+
+// Students (Élèves)
+export { default as studentRoutes } from './routes/student.routes.js';
+export { studentService } from './services/student.service.js';
+export {
+  createStudentSchema,
+  updateStudentSchema,
+  listStudentQuery,
+} from './schemas/student.schema.js';
+
+// Enrollments (Inscriptions — niveau level, affectation separate)
+export { default as enrollmentRoutes } from './routes/enrollment.routes.js';
+export { enrollmentService } from './services/enrollment.service.js';
+export {
+  createEnrollmentSchema,
+  updateEnrollmentSchema,
+  affectEnrollmentSchema,
+  listEnrollmentQuery,
+} from './schemas/enrollment.schema.js';
+
+// Class generation (bulk affectation)
+export { default as generationRoutes } from './routes/generation.routes.js';
+export { generationService } from './services/generation.service.js';
+export { previewGenerationSchema, generateClassesSchema } from './schemas/generation.schema.js';
+
+// Inscriptions (admissions for new students; validation gate)
+export { default as inscriptionRoutes } from './routes/inscription.routes.js';
+export { inscriptionService } from './services/inscription.service.js';
+export {
+  createInscriptionSchema,
+  updateInscriptionSchema,
+  listInscriptionQuery,
+} from './schemas/inscription.schema.js';
+
+// Préinscriptions (optional front door)
+export { default as preinscriptionRoutes } from './routes/preinscription.routes.js';
+export { preinscriptionService } from './services/preinscription.service.js';
+export {
+  createPreinscriptionSchema,
+  updatePreinscriptionSchema,
+  acceptPreinscriptionSchema,
+  listPreinscriptionQuery,
+} from './schemas/preinscription.schema.js';
+
+// Réinscriptions (re-enroll existing students into another année)
+export { default as reinscriptionRoutes } from './routes/reinscription.routes.js';
+export { reinscriptionService } from './services/reinscription.service.js';
+export { cohortQuery, createReinscriptionsSchema } from './schemas/reinscription.schema.js';

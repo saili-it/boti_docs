@@ -5,6 +5,7 @@ import {
   academicYearsResource,
   sitesResource,
 } from '@/lib/resources';
+import { useAuthStore } from '@/stores/auth.store';
 // schoolId is implied by the active établissement. Level/year/site are within it.
 import { classSchema as schema } from './structure.schemas';
 
@@ -18,10 +19,14 @@ const columns = [
 ];
 
 export default function ClassesPage() {
-  // These lists are already scoped to the active école by the backend.
+  const activeSchoolId = useAuthStore((s) => s.activeSchoolId);
+  // Levels are global; academic years are token-scoped. Sites are group-level
+  // now, so filter them to the active établissement (a class belongs to it).
   const { data: levels } = levelsResource.useList();
   const { data: years } = academicYearsResource.useList();
-  const { data: sites } = sitesResource.useList();
+  const { data: sites } = sitesResource.useList(
+    activeSchoolId ? { schoolId: activeSchoolId } : undefined
+  );
 
   const fields = [
     {

@@ -1,0 +1,178 @@
+import { prisma, BadRequestError, ForbiddenError, NotFoundError } from '@boti/core';
+
+/**
+ * Bulk affectation ("génération des classes"). For a niveau + année, takes the
+ * enrolled students and distributes them across sections, creating/reusing the
+ * Class rows and setting each enrollment's classId in one transaction.
+ *
+ * This is where *inscription* becomes *affectation* (module_01 §5.2).
+ */
+export const generationService = {
+  /** Show what a generation would act on, without changing anything. */
+  async preview(scope, { levelId, academicYearId }) {
+    const { level, year } = await assertLevelAndYear(scope, levelId, academicYearId);
+
+    const [unassigned, assigned, existingClasses] = await Promise.all([
+      prisma.enrollment.count({
+        where: { levelId, academicYearId, classId: null, student: { schoolId: scope } },
+      }),
+      prisma.enrollment.count({
+        where: {
+          levelId,
+          academicYearId,
+          classId: { not: null },
+          student: { schoolId: scope },
+        },
+      }),
+      prisma.class.findMany({
+        where: { schoolId: scope, levelId, academicYearId },
+        select: { id: true, section: true, displayName: true, capacity: true },
+        orderBy: { section: 'asc' },
+      }),
+    ]);
+
+    return {
+      level: { id: level.id, labelFr: level.labelFr },
+      academicYear: { id: year.id, label: year.label },
+      unassignedCount: unassigned,
+      assignedCount: assigned,
+      existingClasses,
+    };
+  },
+
+  /** Run the distribution. Returns the created/updated classes + affected count. */
+  async generate(scope, input) {
+    const { levelId, academicYearId, sections, mode, assignments, includeAssigned } = input;
+    const { level } = await assertLevelAndYear(scope, levelId, academicYearId);
+
+    // Validate any provided sites belong to the école.
+    const siteIds = [...new Set(sections.map((s) => s.siteId).filter(Boolean))];
+    if (siteIds.length) {
+      const ok = await prisma.site.count({ where: { id: { in: siteIds }, schoolId: scope } });
+      if (ok !== siteIds.length) {
+        throw new BadRequestError('One or more sites do not belong to this établissement');
+      }
+    }
+
+    // Pull the enrollments to distribute.
+    const enrollments = await prisma.enrollment.findMany({
+      where: {
+        levelId,
+        academicYearId,
+        student: { schoolId: scope },
+        ...(includeAssigned ? {} : { classId: null }),
+      },
+      orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
+      select: { id: true },
+    });
+    if (enrollments.length === 0) {
+      throw new BadRequestError('No enrollments to distribute for this niveau / année');
+    }
+
+    // Build the section -> enrollmentIds plan.
+    const plan = buildPlan({ enrollments, sections, mode, assignments });
+
+    // Capacity guard (only for sections that declare a capacity).
+    for (const s of sections) {
+      const count = plan.get(s.section)?.length ?? 0;
+      if (s.capacity != null && count > s.capacity) {
+        throw new BadRequestError(
+          `Section "${s.section}" would hold ${count} students, exceeding capacity ${s.capacity}`
+        );
+      }
+    }
+
+    // One transaction: upsert each Class, then point its enrollments at it.
+    const result = await prisma.$transaction(async (tx) => {
+      const classes = [];
+      let affected = 0;
+
+      for (const s of sections) {
+        const ids = plan.get(s.section) ?? [];
+        const cls = await upsertClass(tx, {
+          scope,
+          levelId,
+          academicYearId,
+          section: s.section,
+          displayName: s.displayName ?? `${level.labelFr} ${s.section}`,
+          capacity: s.capacity,
+          siteId: s.siteId ?? null,
+        });
+        if (ids.length) {
+          const upd = await tx.enrollment.updateMany({
+            where: { id: { in: ids } },
+            data: { classId: cls.id },
+          });
+          affected += upd.count;
+        }
+        classes.push({ ...cls, assignedCount: ids.length });
+      }
+
+      return { affected, classes };
+    });
+
+    return result;
+  },
+};
+
+/** Distribute enrollments into sections per the chosen mode. */
+function buildPlan({ enrollments, sections, mode, assignments }) {
+  const plan = new Map(sections.map((s) => [s.section, []]));
+
+  if (mode === 'manual') {
+    const known = new Set(enrollments.map((e) => e.id));
+    for (const a of assignments) {
+      if (!known.has(a.enrollmentId)) {
+        throw new BadRequestError(
+          `Enrollment ${a.enrollmentId} is not an eligible (unassigned) enrollment for this niveau`
+        );
+      }
+      plan.get(a.section).push(a.enrollmentId);
+    }
+    return plan;
+  }
+
+  // balanced: round-robin across sections for an even split.
+  const labels = sections.map((s) => s.section);
+  enrollments.forEach((e, i) => {
+    plan.get(labels[i % labels.length]).push(e.id);
+  });
+  return plan;
+}
+
+/** Create the Class for (école, niveau, année, section, site) or reuse if it exists. */
+async function upsertClass(tx, { scope, levelId, academicYearId, section, displayName, capacity, siteId }) {
+  const existing = await tx.class.findFirst({
+    where: { schoolId: scope, levelId, academicYearId, section, siteId },
+  });
+  if (existing) {
+    return tx.class.update({
+      where: { id: existing.id },
+      data: { displayName, ...(capacity != null ? { capacity } : {}) },
+    });
+  }
+  return tx.class.create({
+    data: {
+      schoolId: scope,
+      levelId,
+      academicYearId,
+      section,
+      displayName,
+      siteId,
+      ...(capacity != null ? { capacity } : {}),
+    },
+  });
+}
+
+async function assertLevelAndYear(scope, levelId, academicYearId) {
+  const [level, year] = await Promise.all([
+    prisma.level.findUnique({ where: { id: levelId } }),
+    prisma.academicYear.findUnique({ where: { id: academicYearId } }),
+  ]);
+  if (!level) throw new NotFoundError('Level not found');
+  if (!year) throw new NotFoundError('Academic year not found');
+  if (year.schoolId !== scope) {
+    throw new ForbiddenError('Academic year belongs to another établissement');
+  }
+  return { level, year };
+}

@@ -10,6 +10,7 @@ import { useSelectSchool } from './use-auth';
 export default function SelectSchoolPage() {
   const navigate = useNavigate();
   const memberships = useAuthStore((s) => s.memberships);
+  const isPlatformAdmin = useAuthStore((s) => s.isAdminLike);
   const logout = useAuthStore((s) => s.logout);
   const select = useSelectSchool();
 
@@ -35,8 +36,19 @@ export default function SelectSchoolPage() {
         {memberships.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-gray-500">
-              You don’t have access to any établissement yet. Ask an administrator
-              to add you.
+              {isPlatformAdmin() ? (
+                <div className="space-y-3">
+                  <p>No établissement exists yet.</p>
+                  <Button onClick={() => navigate('/settings/etablissement', { replace: true })}>
+                    <Building2 className="h-4 w-4" /> Create the first établissement
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  You don’t have access to any établissement yet. Ask an administrator
+                  to add you.
+                </>
+              )}
             </CardContent>
           </Card>
         ) : (

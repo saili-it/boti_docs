@@ -26,18 +26,19 @@ export default async function authRoutes(fastify) {
     const user = await authService.validateCredentials(email, password);
     const memberships = await authService.listMemberships(user.id);
 
-    const token = fastify.signToken({ sub: user.id });
+    // An ADMIN (User.role 'admin') manages the whole group (all établissements)
+    // and can act even with no école selected (e.g. create the first one). Carry
+    // isAdmin in the token so authorization can honour it école-independently.
+    const isAdmin = user.role === 'admin';
+    const base = { sub: user.id, ...(isAdmin ? { isAdmin: true } : {}) };
+    const token = fastify.signToken(base);
 
     // Convenience: if the user can only enter one école, pre-select it so the
     // client can skip the picker.
     let activeToken = null;
     if (memberships.length === 1) {
       const m = memberships[0];
-      activeToken = fastify.signToken({
-        sub: user.id,
-        schoolId: m.schoolId,
-        role: m.role,
-      });
+      activeToken = fastify.signToken({ ...base, schoolId: m.schoolId, role: m.role });
     }
 
     return reply.send({ token, activeToken, user, memberships });
@@ -54,6 +55,7 @@ export default async function authRoutes(fastify) {
 
       const token = fastify.signToken({
         sub: request.user.sub,
+        ...(request.user.isAdmin ? { isAdmin: true } : {}),
         schoolId: m.schoolId,
         role: m.role,
       });

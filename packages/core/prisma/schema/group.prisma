@@ -1,4 +1,5 @@
-// A Groupe Scolaire: an organisation that owns one or more établissements.
+// A Groupe Scolaire: the organisation that owns the établissements. The app
+// manages a single group with multiple établissements.
 model Group {
   id        String   @id @default(cuid())
   name      String

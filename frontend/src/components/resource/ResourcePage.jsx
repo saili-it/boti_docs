@@ -36,7 +36,16 @@ export default function ResourcePage({
   toPayload = (v) => v,
   listParams,
   rowActions,
+  // Optional: extra header buttons rendered next to "New" (page-level actions).
+  actions,
+  // Set false to hide the create ("New") buttons (e.g. auto-managed resources).
+  allowCreate = true,
   searchable,
+  // Optional: override the delete flow. Receives the row; should perform the
+  // delete itself and return true if the row was handled (skip default delete).
+  onDelete,
+  // Optional: called with the newly created item after a successful create.
+  onCreated,
 }) {
   const can = useAuthStore((s) => s.can);
   const canWrite = !writePerm || can(writePerm);
@@ -81,8 +90,11 @@ export default function ResourcePage({
         await update.mutateAsync({ id: editing.id, ...payload });
         toast.success(`${singular} updated`);
       } else {
-        await create.mutateAsync(payload);
+        const created = await create.mutateAsync(payload);
         toast.success(`${singular} created`);
+        close();
+        if (onCreated) onCreated(created);
+        return;
       }
       close();
     } catch (e) {
@@ -93,6 +105,12 @@ export default function ResourcePage({
   const onConfirmDelete = async () => {
     const row = confirming;
     try {
+      // If the page provides a custom delete flow, defer to it.
+      if (onDelete) {
+        await onDelete(row);
+        setConfirming(null);
+        return;
+      }
       await remove.mutateAsync(row.id);
       toast.success(`${singular} deleted`);
       setConfirming(null);
@@ -120,11 +138,14 @@ export default function ResourcePage({
           </h1>
           {description && <p className="text-sm text-gray-500">{description}</p>}
         </div>
-        {canWrite && (
-          <Button onClick={openNew} className="shrink-0">
-            <Plus className="h-4 w-4" /> New {singular}
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {actions}
+          {canWrite && allowCreate && (
+            <Button onClick={openNew}>
+              <Plus className="h-4 w-4" /> New {singular}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Search */}
@@ -181,7 +202,7 @@ export default function ResourcePage({
                     <div className="flex flex-col items-center text-center text-muted-foreground">
                       <Inbox className="h-8 w-8 mb-2 opacity-50" />
                       <p className="text-sm">No {title.toLowerCase()} yet.</p>
-                      {canWrite && (
+                      {canWrite && allowCreate && (
                         <Button variant="outline" size="sm" className="mt-3" onClick={openNew}>
                           <Plus className="h-4 w-4" /> Create your first {singular.toLowerCase()}
                         </Button>

@@ -40,9 +40,7 @@ export const groupService = {
     await this.getById(id);
     const schools = await prisma.school.count({ where: { groupId: id } });
     if (schools > 0) {
-      throw new ConflictError(
-        `Group has ${schools} school(s) and cannot be deleted`
-      );
+      throw new ConflictError(`Group has ${schools} school(s) and cannot be deleted`);
     }
     await prisma.group.delete({ where: { id } });
   },

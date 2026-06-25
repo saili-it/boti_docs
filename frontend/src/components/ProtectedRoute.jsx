@@ -9,12 +9,15 @@ import { useAuthStore } from '@/stores/auth.store';
 export default function ProtectedRoute({ children }) {
   const token = useAuthStore((s) => s.token);
   const activeSchoolId = useAuthStore((s) => s.activeSchoolId);
+  const isAdminLike = useAuthStore((s) => s.isAdminLike);
   const location = useLocation();
 
   if (!token) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
-  if (!activeSchoolId) {
+  // An owner or group admin can enter the app without an active école — they
+  // manage the platform/group (e.g. créate an établissement) independently of one.
+  if (!activeSchoolId && !isAdminLike()) {
     return <Navigate to="/select-school" replace />;
   }
   return children;

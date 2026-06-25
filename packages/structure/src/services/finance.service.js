@@ -1,0 +1,234 @@
+import { prisma, NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '@boti/core';
+
+/* ------------------------------------------------------------------ helpers */
+function makeCrud(model, label) {
+  return {
+    async list(scope) {
+      return prisma[model].findMany({ where: { schoolId: scope }, orderBy: { name: 'asc' } });
+    },
+    async getById(scope, id) {
+      const row = await prisma[model].findUnique({ where: { id } });
+      if (!row) throw new NotFoundError(`${label} not found`);
+      if (row.schoolId !== scope) throw new ForbiddenError(`${label} belongs to another établissement`);
+      return row;
+    },
+    async create(scope, data) {
+      try {
+        return await prisma[model].create({ data: { ...data, schoolId: scope } });
+      } catch (e) {
+        throw mapDup(e, label);
+      }
+    },
+    async update(scope, id, data) {
+      await this.getById(scope, id);
+      const { schoolId, ...rest } = data;
+      try {
+        return await prisma[model].update({ where: { id }, data: rest });
+      } catch (e) {
+        throw mapDup(e, label);
+      }
+    },
+    async remove(scope, id) {
+      await this.getById(scope, id);
+      await prisma[model].delete({ where: { id } });
+    },
+  };
+}
+function mapDup(e, label) {
+  if (e?.code === 'P2002') return new ConflictError(`A ${label.toLowerCase()} with this name already exists`);
+  return e;
+}
+
+/* ----------------------------------------------------- Tab 1: Services ----- */
+const serviceCrud = makeCrud('service', 'Service');
+
+export const serviceService = {
+  ...serviceCrud,
+
+  /** List services with a count of their tarif (niveau) lines. */
+  async list(scope) {
+    return prisma.service.findMany({
+      where: { schoolId: scope },
+      orderBy: { name: 'asc' },
+      include: { _count: { select: { tarifs: true } } },
+    });
+  },
+
+  /** A service WITH its per-niveau tarif lines (for the combined editor). */
+  async getWithTarifs(scope, id) {
+    const svc = await serviceCrud.getById(scope, id);
+    const tarifs = await prisma.grilleTarif.findMany({ where: { schoolId: scope, serviceId: id } });
+    return { ...svc, tarifs };
+  },
+
+  /**
+   * Create a service AND its niveau price lines in one step. `tarifs` is a list
+   * of { levelId, price, obligatoire } — the niveaux this service applies to.
+   */
+  async createWithTarifs(scope, { tarifs = [], ...data }) {
+    const svc = await serviceCrud.create(scope, data);
+    await syncTarifs(scope, svc.id, tarifs);
+    return this.getWithTarifs(scope, svc.id);
+  },
+
+  /** Update a service and REPLACE its tarif lines with the given set. */
+  async updateWithTarifs(scope, id, { tarifs, ...data }) {
+    await serviceCrud.update(scope, id, data);
+    if (tarifs) await syncTarifs(scope, id, tarifs);
+    return this.getWithTarifs(scope, id);
+  },
+};
+
+/** Upsert the given tarif lines for a service; remove lines no longer present. */
+async function syncTarifs(scope, serviceId, tarifs) {
+  const keep = new Set(tarifs.map((t) => t.levelId));
+  const existing = await prisma.grilleTarif.findMany({ where: { schoolId: scope, serviceId } });
+  // delete lines for niveaux that were unchecked
+  const toDelete = existing.filter((e) => !keep.has(e.levelId)).map((e) => e.id);
+  if (toDelete.length) await prisma.grilleTarif.deleteMany({ where: { id: { in: toDelete } } });
+  // upsert each provided line
+  for (const t of tarifs) {
+    await prisma.grilleTarif.upsert({
+      where: { serviceId_levelId: { serviceId, levelId: t.levelId } },
+      update: { price: t.price ?? 0, obligatoire: t.obligatoire ?? true },
+      create: {
+        schoolId: scope,
+        serviceId,
+        levelId: t.levelId,
+        price: t.price ?? 0,
+        obligatoire: t.obligatoire ?? true,
+      },
+    });
+  }
+}
+
+/* ------------------------------------------------ Tab 4: Discount reasons -- */
+export const discountReasonService = makeCrud('discountReason', 'Motif');
+
+/* ------------------------------------------------------ Tab 3: Discounts --- */
+export const discountService = {
+  async list(scope) {
+    return prisma.discount.findMany({
+      where: { schoolId: scope },
+      orderBy: { name: 'asc' },
+      include: { reason: { select: { id: true, name: true } } },
+    });
+  },
+  async getById(scope, id) {
+    const d = await prisma.discount.findUnique({ where: { id }, include: { reason: true } });
+    if (!d) throw new NotFoundError('Discount not found');
+    if (d.schoolId !== scope) throw new ForbiddenError('Discount belongs to another établissement');
+    return d;
+  },
+  async create(scope, data) {
+    if (data.reasonId) await assertReason(scope, data.reasonId);
+    return prisma.discount.create({ data: { ...data, schoolId: scope }, include: { reason: true } });
+  },
+  async update(scope, id, data) {
+    await this.getById(scope, id);
+    const { schoolId, ...rest } = data;
+    if (rest.reasonId) await assertReason(scope, rest.reasonId);
+    return prisma.discount.update({ where: { id }, data: rest, include: { reason: true } });
+  },
+  async remove(scope, id) {
+    await this.getById(scope, id);
+    await prisma.discount.delete({ where: { id } });
+  },
+};
+async function assertReason(scope, reasonId) {
+  const r = await prisma.discountReason.findUnique({ where: { id: reasonId } });
+  if (!r || r.schoolId !== scope) throw new BadRequestError('Referenced motif does not exist');
+}
+
+/* -------------------------------------------- Tab 2: Grille tarifaire ------ */
+// The Grille tarifaire is the MONTHLY TUITION (frais mensuel d'étude) per niveau,
+// stored on Level.monthlyTuition. (Service prices live on GrilleTarif, edited in
+// the Services tab.)
+export const tuitionService = {
+  /** Monthly tuition for every active niveau. */
+  async list() {
+    const levels = await prisma.level.findMany({
+      where: { isActive: true },
+      orderBy: { order: 'asc' },
+      select: { id: true, labelFr: true, cycle: true, monthlyTuition: true },
+    });
+    return levels.map((l) => ({
+      levelId: l.id,
+      labelFr: l.labelFr,
+      cycle: l.cycle,
+      monthlyTuition: l.monthlyTuition ?? 0,
+    }));
+  },
+
+  /** Set the monthly tuition for one niveau. */
+  async save(scope, { levelId, monthlyTuition }) {
+    const level = await prisma.level.findUnique({ where: { id: levelId } });
+    if (!level) throw new BadRequestError('Referenced niveau does not exist');
+    return prisma.level.update({
+      where: { id: levelId },
+      data: { monthlyTuition: Math.max(0, Number(monthlyTuition) || 0) },
+      select: { id: true, labelFr: true, monthlyTuition: true },
+    });
+  },
+};
+
+export const grilleTarifService = {
+  /** The grid: per niveau, the price lines (service × price + obligatoire). */
+  async grid(scope, { levelId } = {}) {
+    const [levels, services, tarifs] = await Promise.all([
+      prisma.level.findMany({
+        where: { isActive: true },
+        orderBy: { order: 'asc' },
+        select: { id: true, labelFr: true, cycle: true },
+      }),
+      prisma.service.findMany({ where: { schoolId: scope, isActive: true }, orderBy: { name: 'asc' } }),
+      prisma.grilleTarif.findMany({ where: { schoolId: scope, ...(levelId ? { levelId } : {}) } }),
+    ]);
+    const byKey = Object.fromEntries(tarifs.map((t) => [`${t.levelId}:${t.serviceId}`, t]));
+    const targetLevels = levelId ? levels.filter((l) => l.id === levelId) : levels;
+
+    return {
+      services,
+      rows: targetLevels.map((lvl) => ({
+        level: lvl,
+        lines: services.map((s) => {
+          const t = byKey[`${lvl.id}:${s.id}`];
+          return {
+            serviceId: s.id,
+            serviceName: s.name,
+            price: t?.price ?? 0,
+            obligatoire: t?.obligatoire ?? true,
+            set: Boolean(t),
+          };
+        }),
+      })),
+    };
+  },
+
+  /** Save (upsert) one price line for (niveau, service). */
+  async saveLine(scope, { levelId, serviceId, price, obligatoire }) {
+    const [level, service] = await Promise.all([
+      prisma.level.findUnique({ where: { id: levelId } }),
+      prisma.service.findUnique({ where: { id: serviceId } }),
+    ]);
+    if (!level) throw new BadRequestError('Referenced niveau does not exist');
+    if (!service || service.schoolId !== scope) {
+      throw new BadRequestError('Referenced service does not exist');
+    }
+    return prisma.grilleTarif.upsert({
+      where: { serviceId_levelId: { serviceId, levelId } },
+      update: { price, obligatoire },
+      create: { schoolId: scope, serviceId, levelId, price, obligatoire },
+    });
+  },
+
+  /** Remove a price line (service no longer charged for that niveau). */
+  async removeLine(scope, { levelId, serviceId }) {
+    const t = await prisma.grilleTarif.findUnique({
+      where: { serviceId_levelId: { serviceId, levelId } },
+    });
+    if (t && t.schoolId === scope) {
+      await prisma.grilleTarif.delete({ where: { id: t.id } });
+    }
+  },
+};

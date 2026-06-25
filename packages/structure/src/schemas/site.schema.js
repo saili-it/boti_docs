@@ -1,10 +1,14 @@
 import { z } from 'zod';
 
 export const createSiteSchema = z.object({
-  // schoolId comes from the active établissement (token), not the client.
-  schoolId: z.string().min(1).optional(),
+  // The établissement this site is linked to (chosen by the admin in Paramétrage).
+  schoolId: z.string().min(1),
   name: z.string().min(1).max(120),
   address: z.string().max(255).optional().nullable(),
+  gsm: z.string().max(40).optional().nullable(),
+  email: z.string().email().optional().nullable().or(z.literal('')),
+  description: z.string().max(500).optional().nullable(),
+  isActive: z.boolean().optional(),
 });
 
 export const updateSiteSchema = createSiteSchema.partial().refine(

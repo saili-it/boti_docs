@@ -1,10 +1,14 @@
 model Site {
-  id        String   @id @default(cuid())
-  schoolId  String
-  name      String
-  address   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  schoolId    String
+  name        String
+  address     String?
+  gsm         String? // phone / GSM
+  email       String?
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   classes Class[]

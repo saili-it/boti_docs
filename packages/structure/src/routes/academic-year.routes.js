@@ -1,9 +1,9 @@
+import { activeSchoolId } from '@boti/core';
 import {
   createAcademicYearSchema,
   updateAcademicYearSchema,
 } from '../schemas/academic-year.schema.js';
 import { academicYearService } from '../services/academic-year.service.js';
-import { activeSchoolId } from '../lib/scope.js';
 
 /** CRUD for Academic Years — scoped to the active établissement. */
 export default async function academicYearRoutes(fastify) {

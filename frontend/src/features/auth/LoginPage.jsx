@@ -23,19 +23,22 @@ export default function LoginPage() {
 
   const onSubmit = (values) => {
     login.mutate(values, {
-      onSuccess: async ({ memberships }) => {
-        if (memberships.length === 0) {
-          // No école to enter — stay; the picker will show the empty state.
-          navigate('/select-school', { replace: true });
-        } else if (memberships.length === 1) {
+      onSuccess: async ({ user, memberships }) => {
+        const isAdmin = user?.role === 'admin';
+        if (memberships.length === 1) {
           // Single école — select it automatically and go straight in.
           await selectSchool.mutateAsync(memberships[0].schoolId);
           navigate(from, { replace: true });
+        } else if (memberships.length === 0 && isAdmin) {
+          // Admin with no école yet — go straight in to manage the group
+          // (e.g. create the first établissement in Paramétrage).
+          navigate('/settings/etablissement', { replace: true });
         } else {
-          // Multiple écoles — let the user choose.
+          // 0 écoles (non-admin) or multiple — show the picker.
           navigate('/select-school', { replace: true });
         }
       },
+
     });
   };
 

@@ -59,14 +59,33 @@ export const useAuthStore = create(
       isAuthenticated: () => Boolean(get().token),
       hasActiveSchool: () => Boolean(get().activeSchoolId),
 
-      /** Does the current user hold a permission (honours the "*" wildcard)? */
+      /** An admin (User.role 'admin') manages the whole group, école-independent. */
+      isAdminLike: () => get().user?.role === 'admin',
+
+      /**
+       * Does the current user hold a permission (honours the "*" wildcard)?
+       * An admin can do anything, even before selecting an école.
+       */
       can: (permission) => {
+        if (get().user?.role === 'admin') return true;
         const perms = get().permissions || [];
         return perms.includes('*') || perms.includes(permission);
       },
     }),
     {
       name: 'boti-auth',
+      // Bump when the token/session shape changes so old persisted sessions are
+      // discarded on load (forces a fresh login with up-to-date token claims).
+      version: 2,
+      migrate: () => ({
+        // Drop any pre-v2 session entirely (its token may carry stale claims).
+        token: null,
+        user: null,
+        memberships: [],
+        activeSchoolId: null,
+        role: null,
+        permissions: [],
+      }),
       partialize: (s) => ({
         token: s.token,
         user: s.user,

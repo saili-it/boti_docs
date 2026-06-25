@@ -1,17 +1,8 @@
-import { ForbiddenError } from '@boti/core';
+import { activeSchoolId } from '@boti/core';
 import { createUserSchema, updateUserSchema } from '../schemas/user.schema.js';
 import { userService } from '../services/user.service.js';
 import { membershipService, adminContext } from '../services/membership.service.js';
 import { addMembershipSchema, updateMembershipSchema } from '../schemas/membership.schema.js';
-
-/** The active établissement from the token (école must be selected). */
-function activeSchoolId(request) {
-  const schoolId = request.user?.schoolId;
-  if (!schoolId) {
-    throw new ForbiddenError('No établissement selected. Select one first.');
-  }
-  return schoolId;
-}
 
 /** CRUD for utilisateurs (login accounts), scoped to the active établissement. */
 export default async function userRoutes(fastify) {

@@ -8,19 +8,26 @@ model AcademicYear {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  classes     Class[]
-  enrollments Enrollment[]
-  periods     Period[]
+  school          School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classes         Class[]
+  enrollments     Enrollment[]
+  periods         Period[]
+  inscriptions    Inscription[]
+  preinscriptions Preinscription[]
+  enrollmentObjectives EnrollmentObjective[]
 
+  // A label ("2025/2026") is unique per établissement — enables safe auto-create.
+  @@unique([schoolId, label])
   @@map("academic_years")
 }
 
+// Concrete period rows per année (so evaluations can FK to them). These are
+// GENERATED from the SemesterTemplate — not entered per année by hand.
 model Period {
   id             String   @id @default(cuid())
   academicYearId String
-  type           String // "Semestre" or "Trimestre"
-  label          String // "Semestre 1", "Trimestre 1", etc.
+  type           String   @default("Semestre") // "Semestre" (S1/S2)
+  label          String // "Semestre 1", "Semestre 2"
   startDate      DateTime
   endDate        DateTime
   order          Int
@@ -30,5 +37,30 @@ model Period {
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
   evaluations  Evaluation[]
 
+  // One row per (année, order) — enables idempotent regeneration from the template.
+  @@unique([academicYearId, order])
+  @@index([academicYearId])
   @@map("periods")
+}
+
+// The semester schedule defined ONCE per établissement (jour+mois pattern for
+// S1 and S2). Every année derives its concrete Period rows from this template,
+// so the calendar is hands-off — no per-année setup. See module_01 §D.
+model SemesterTemplate {
+  id          String   @id @default(cuid())
+  schoolId    String   @unique
+  s1StartDay   Int @default(1)
+  s1StartMonth Int @default(9) // September
+  s1EndDay     Int @default(31)
+  s1EndMonth   Int @default(1) // January (wraps into next year)
+  s2StartDay   Int @default(1)
+  s2StartMonth Int @default(2) // February
+  s2EndDay     Int @default(30)
+  s2EndMonth   Int @default(6) // June
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("semester_templates")
 }

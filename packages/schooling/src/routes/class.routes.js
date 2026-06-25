@@ -1,6 +1,6 @@
+import { activeSchoolId } from '@boti/core';
 import { createClassSchema, updateClassSchema, listClassQuery } from '../schemas/class.schema.js';
 import { classService } from '../services/class.service.js';
-import { activeSchoolId } from '../lib/scope.js';
 
 /** CRUD for Classes — scoped to the active établissement. */
 export default async function classRoutes(fastify) {

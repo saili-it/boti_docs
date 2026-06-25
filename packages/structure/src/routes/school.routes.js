@@ -3,8 +3,8 @@ import {
   updateSchoolSchema,
   listSchoolQuery,
 } from '../schemas/school.schema.js';
+import { userContext } from '@boti/core';
 import { schoolService } from '../services/school.service.js';
-import { userContext } from '../lib/scope.js';
 
 /**
  * CRUD for Schools (établissements). Access is membership-based: admins see all,
@@ -35,7 +35,9 @@ export default async function schoolRoutes(fastify) {
   });
 
   fastify.delete('/:id', canWrite, async (request, reply) => {
-    await schoolService.remove(userContext(request), request.params.id);
+    // ?force=true cascade-deletes the école and all its data (confirmed in UI).
+    const force = request.query?.force === 'true' || request.query?.force === true;
+    await schoolService.remove(userContext(request), request.params.id, { force });
     return reply.code(204).send();
   });
 }

@@ -18,6 +18,12 @@ export const sitesResource = createResource({
   itemKey: 'site',
 });
 
+export const bankAccountsResource = createResource({
+  path: '/bank-accounts',
+  listKey: 'bankAccounts',
+  itemKey: 'bankAccount',
+});
+
 export const levelsResource = createResource({
   path: '/levels',
   listKey: 'levels',
@@ -46,4 +52,28 @@ export const usersResource = createResource({
   path: '/users',
   listKey: 'users',
   itemKey: 'user',
+});
+
+export const studentsResource = createResource({
+  path: '/students',
+  listKey: 'students',
+  itemKey: 'student',
+});
+
+export const enrollmentsResource = createResource({
+  path: '/enrollments',
+  listKey: 'enrollments',
+  itemKey: 'enrollment',
+});
+
+export const inscriptionsResource = createResource({
+  path: '/inscriptions',
+  listKey: 'inscriptions',
+  itemKey: 'inscription',
+});
+
+export const preinscriptionsResource = createResource({
+  path: '/preinscriptions',
+  listKey: 'preinscriptions',
+  itemKey: 'preinscription',
 });

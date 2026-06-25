@@ -1,14 +1,16 @@
 // An établissement (school). Belongs to a group; can have more than one site.
 model School {
-  id        String   @id @default(cuid())
-  groupId   String
-  name      String
-  address   String?
-  phone     String?
-  email     String?
-  logo      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(cuid())
+  groupId       String
+  name          String
+  nAutorisation String? // n° d'autorisation
+  ville         String? // city
+  address       String?
+  phone         String?
+  email         String?
+  logo          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   group         Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
   sites         Site[]
@@ -19,7 +21,32 @@ model School {
   rolePermissions RolePermission[]
   students        Student[]
   classes         Class[]
+  inscriptions    Inscription[]
+  preinscriptions Preinscription[]
+  bankAccounts    BankAccount[]
+  enrollmentObjectives EnrollmentObjective[]
+  semesterTemplate     SemesterTemplate?
+  services        Service[]
+  grilleTarifs    GrilleTarif[]
+  discountReasons DiscountReason[]
+  discounts       Discount[]
 
   @@index([groupId])
   @@map("schools")
+}
+
+// A bank account belonging to an établissement (Comptes bancaires).
+model BankAccount {
+  id        String   @id @default(cuid())
+  schoolId  String
+  banque    String // bank name
+  agence    String? // branch
+  rib       String // RIB / account number
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("bank_accounts")
 }

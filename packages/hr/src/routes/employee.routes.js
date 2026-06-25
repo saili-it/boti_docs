@@ -1,6 +1,6 @@
+import { activeSchoolId } from '@boti/core';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/employee.schema.js';
 import { employeeService } from '../services/employee.service.js';
-import { activeSchoolId } from '../lib/scope.js';
 
 /** CRUD for Employees — scoped to the active établissement. */
 export default async function employeeRoutes(fastify) {

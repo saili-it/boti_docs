@@ -2,20 +2,30 @@
 // Enrollments & Attendance
 // ============================================================================
 
+// An enrollment registers a student into a NIVEAU for an année scolaire.
+// Affectation (which section/class) is a SEPARATE, later step — so `classId`
+// is NULLABLE: an enrolled-but-unassigned student is a valid state, not an error.
+// See docs/modules/module_01_foundation.md §C-critical.
 model Enrollment {
   id             String   @id @default(cuid())
   studentId      String
-  classId        String
+  levelId        String // the niveau the student is enrolled in (set at inscription)
+  classId        String? // the section — NULL until affectation (class generation)
   academicYearId String
-  status         String // "active", "inactive", "archived"
+  status         String   @default("active") // "active", "inactive", "archived"
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  class        Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  level        Level        @relation(fields: [levelId], references: [id])
+  class        Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  inscription  Inscription? // the inscription this enrollment was created from (if any)
 
-  @@unique([studentId, classId, academicYearId])
+  // A student is enrolled at most once per niveau per année.
+  @@unique([studentId, levelId, academicYearId])
+  @@index([levelId, academicYearId])
+  @@index([classId])
   @@map("enrollments")
 }
 
