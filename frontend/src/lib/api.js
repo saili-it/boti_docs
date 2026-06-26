@@ -1,7 +1,7 @@
 /**
  * Tiny fetch wrapper for the Boti API.
  *
- * - Prefixes requests with VITE_API_BASE_URL (e.g. http://localhost:3000/api).
+ * - Prefixes requests with VITE_API_BASE_URL (e.g. http://localhost:3003/api).
  * - Attaches the Bearer token from the auth store, if present.
  * - Parses JSON and throws a typed ApiError on non-2xx so callers / react-query
  *   can handle failures uniformly.

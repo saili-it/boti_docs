@@ -8,21 +8,36 @@
  * Idempotent: re-running updates the admin password and leaves existing rows.
  * Run with: npm run bootstrap --workspace=@boti/core
  *
- * Configure via env (optional):
- *   ADMIN_EMAIL (default admin@boti.test)
- *   ADMIN_PASSWORD (default password123)
+ * Configure via env:
+ *   ADMIN_EMAIL    (default admin@boti.test)
+ *   ADMIN_PASSWORD (REQUIRED in production; auto-generated & printed otherwise)
  */
+import { randomBytes } from 'node:crypto';
 import { config as loadEnv } from 'dotenv';
 loadEnv();
 
-const { prisma, hashPassword } = await import('../../src/index.js');
+const { prisma, hashPassword, ROLES } = await import('../../src/index.js');
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@boti.test';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'password123';
+
+// Never ship a known default password. In production it MUST be provided; in
+// dev we generate a strong random one and print it once below so there is no
+// hardcoded credential in source or in the database.
+let generatedPassword = false;
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'ADMIN_PASSWORD must be set in production. Refusing to create an admin with a default password.'
+    );
+  }
+  ADMIN_PASSWORD = randomBytes(12).toString('base64url');
+  generatedPassword = true;
+}
 
 async function bootstrap() {
   // Ensure roles exist (admin role must be present before assigning it).
-  const adminRole = await prisma.role.findUnique({ where: { name: 'admin' } });
+  const adminRole = await prisma.role.findUnique({ where: { name: ROLES.ADMIN } });
   if (!adminRole) {
     throw new Error(
       'No "admin" role found. Run `npm run seed --workspace=@boti/core` first.'
@@ -49,14 +64,14 @@ async function bootstrap() {
   const password = await hashPassword(ADMIN_PASSWORD);
   const admin = await prisma.user.upsert({
     where: { email: ADMIN_EMAIL },
-    update: { password, role: 'admin', isActive: true, schoolId: school.id },
+    update: { password, role: ROLES.ADMIN, isActive: true, schoolId: school.id },
     create: {
       schoolId: school.id,
       email: ADMIN_EMAIL,
       password,
       firstName: 'Admin',
       lastName: 'User',
-      role: 'admin',
+      role: ROLES.ADMIN,
     },
   });
 
@@ -64,8 +79,8 @@ async function bootstrap() {
   for (const s of [school, school2]) {
     await prisma.userSchool.upsert({
       where: { userId_schoolId: { userId: admin.id, schoolId: s.id } },
-      update: { role: 'admin' },
-      create: { userId: admin.id, schoolId: s.id, role: 'admin' },
+      update: { role: ROLES.ADMIN },
+      create: { userId: admin.id, schoolId: s.id, role: ROLES.ADMIN },
     });
   }
 
@@ -102,7 +117,13 @@ async function bootstrap() {
   console.log('Bootstrap complete:\n');
   console.log('  Login with:');
   console.log(`    email:    ${ADMIN_EMAIL}`);
-  console.log(`    password: ${ADMIN_PASSWORD}\n`);
+  console.log(`    password: ${ADMIN_PASSWORD}`);
+  if (generatedPassword) {
+    console.log(
+      '    (auto-generated — save it now; set ADMIN_PASSWORD to choose your own)'
+    );
+  }
+  console.log('');
   console.log('  Admin is a member of 2 écoles (switchable):');
   console.log(`    schoolId (Centre): ${school.id}`);
   console.log(`    schoolId (Nord):   ${school2.id}\n`);

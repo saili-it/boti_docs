@@ -6,6 +6,7 @@ import {
   ForbiddenError,
   DEFAULT_ROLE_PERMISSIONS,
   refreshPermissions,
+  ROLES,
 } from '@boti/core';
 
 const INCLUDE = {
@@ -62,7 +63,7 @@ export const schoolService = {
       create: {
         userId: ctx.userId,
         schoolId: school.id,
-        role: ctx.isAdmin ? 'admin' : 'direction',
+        role: ctx.isAdmin ? ROLES.ADMIN : ROLES.DIRECTION,
       },
     });
 

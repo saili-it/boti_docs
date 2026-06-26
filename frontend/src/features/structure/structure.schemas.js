@@ -37,19 +37,6 @@ export const bankAccountSchema = z.object({
   rib: z.string().min(1, 'RIB is required'),
 });
 
-export const levelSchema = z.object({
-  cycle: z.string().min(1, 'Cycle is required'),
-  code: z.string().optional(),
-  labelFr: z.string().min(1, 'Label (FR) is required'),
-  labelAr: z.string().optional(),
-  order: z.number({ invalid_type_error: 'Order is required' }).int().min(0),
-  nextLevelId: z.string().optional(),
-  admissionTest: z.boolean().optional(),
-  // The form holds this as comma-separated text; toPayload converts to an array.
-  evaluationTypes: z.string().optional(),
-  isActive: z.boolean().optional(),
-});
-
 export const academicYearSchema = z.object({
   label: z.string().min(1, 'Label is required'),
   startDate: z.string().min(1, 'Start date is required'),

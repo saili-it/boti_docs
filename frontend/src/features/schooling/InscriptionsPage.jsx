@@ -20,6 +20,7 @@ import {
   levelsResource,
   academicYearsResource,
 } from '@/lib/resources';
+import { formatDate as fmt } from '@/lib/utils';
 import { useValidateInscription, useRejectInscription } from './schooling.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
@@ -201,7 +202,6 @@ function InscriptionDialog({ inscription, open, onClose }) {
   const create = inscriptionsResource.useCreate();
   const update = inscriptionsResource.useUpdate();
 
-  const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
   const [form, setForm] = useState(() => ({
     firstName: inscription?.firstName ?? '',
     lastName: inscription?.lastName ?? '',

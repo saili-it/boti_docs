@@ -4,11 +4,10 @@ import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { academicYearsResource } from '@/lib/resources';
+import { formatDate as fmt } from '@/lib/utils';
 // schoolId is implied by the active établissement.
 import { academicYearSchema as schema } from './structure.schemas';
 import PeriodsDialog from './PeriodsDialog';
-
-const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 // Compute the current année's label (start 01/09) to also tag "next" in the list.
 function currentLabel() {

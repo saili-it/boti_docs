@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Receipt } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Pencil, Trash2, Receipt, Filter, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +14,7 @@ import { levelsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import { Select } from '@/components/ui/select';
-import { servicesResource, useServiceDetail } from './finance.api';
+import { servicesResource, useServiceDetail, useGrille } from './finance.api';
 
 const FREQUENCIES = [
   { value: 'unique', label: 'Unique (une fois)' },
@@ -22,6 +22,7 @@ const FREQUENCIES = [
   { value: 'annuel', label: 'Annuel' },
 ];
 const freqLabel = (f) => FREQUENCIES.find((x) => x.value === f)?.label ?? f;
+const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
 /**
  * Tab 1 — Services de l'école. Creating a service also sets its per-niveau prices
@@ -116,6 +117,9 @@ export default function ServicesTab() {
         </Card>
       )}
 
+      {/* Detailed, filterable view: every tarif line (service × niveau). */}
+      <TarifLines services={services} />
+
       {editing && (
         <ServiceDialog
           serviceId={editing === 'new' ? null : editing.id}
@@ -123,6 +127,159 @@ export default function ServicesTab() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Detailed grille view: one row per configured tarif line, showing the service,
+ * the niveau, the price, whether it's obligatoire, and the billing frequency.
+ * Filterable by niveau and by service, plus free-text search.
+ */
+function TarifLines({ services }) {
+  const { data: levels } = levelsResource.useList();
+  const [levelId, setLevelId] = useState('');
+  const [serviceId, setServiceId] = useState('');
+  const [search, setSearch] = useState('');
+
+  // Server-side filter by niveau (the /grille endpoint supports it); service &
+  // search are applied client-side over the returned matrix.
+  const { data: grille, isLoading } = useGrille(levelId || undefined);
+
+  // Frequency per service (the grid doesn't carry it; join from the list).
+  const freqById = useMemo(
+    () => Object.fromEntries((services || []).map((s) => [s.id, s.frequency])),
+    [services]
+  );
+
+  // Flatten the matrix to one row per SET line.
+  const allLines = useMemo(() => {
+    const out = [];
+    for (const row of grille?.rows ?? []) {
+      for (const line of row.lines) {
+        if (!line.set) continue; // only niveaux this service actually applies to
+        out.push({
+          key: `${row.level.id}:${line.serviceId}`,
+          levelId: row.level.id,
+          levelLabel: row.level.labelFr,
+          cycle: row.level.cycle,
+          serviceId: line.serviceId,
+          serviceName: line.serviceName,
+          price: line.price,
+          obligatoire: line.obligatoire,
+          frequency: freqById[line.serviceId],
+        });
+      }
+    }
+    return out;
+  }, [grille, freqById]);
+
+  const lines = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allLines.filter((l) => {
+      if (serviceId && l.serviceId !== serviceId) return false;
+      if (q && !`${l.serviceName} ${l.levelLabel} ${l.cycle}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allLines, serviceId, search]);
+
+  const total = useMemo(() => lines.reduce((s, l) => s + (Number(l.price) || 0), 0), [lines]);
+  const hasFilter = levelId || serviceId || search.trim();
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 pt-6">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+            <Filter className="h-4 w-4" /> Détail des tarifs
+          </div>
+          <div className="ml-auto flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Niveau</Label>
+              <Select value={levelId} onChange={(e) => setLevelId(e.target.value)} className="w-44">
+                <option value="">Tous les niveaux</option>
+                {(levels || []).map((l) => (
+                  <option key={l.id} value={l.id}>{l.labelFr} ({l.cycle})</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Service</Label>
+              <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="w-44">
+                <option value="">Tous les services</option>
+                {(services || []).map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Recherche</Label>
+              <Input
+                className="w-44"
+                placeholder="Service, niveau…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            {hasFilter && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => { setLevelId(''); setServiceId(''); setSearch(''); }}
+              >
+                <X className="h-4 w-4" /> Réinitialiser
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Chargement…</p>
+        ) : !lines.length ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {hasFilter ? 'Aucun tarif ne correspond aux filtres.' : 'Aucun tarif configuré. Ajoutez un service avec ses niveaux.'}
+          </p>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Service</TableHead>
+                  <TableHead>Niveau</TableHead>
+                  <TableHead>Cycle</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Fréquence</TableHead>
+                  <TableHead className="text-right">Prix</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {lines.map((l) => (
+                  <TableRow key={l.key}>
+                    <TableCell className="font-medium">{l.serviceName}</TableCell>
+                    <TableCell>{l.levelLabel}</TableCell>
+                    <TableCell><Badge variant="muted">{l.cycle}</Badge></TableCell>
+                    <TableCell>
+                      {l.obligatoire
+                        ? <Badge variant="secondary">Obligatoire</Badge>
+                        : <Badge variant="warning">Optionnel</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs text-muted-foreground">{freqLabel(l.frequency)}</span>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">{money(l.price)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex items-center justify-between border-t pt-3 text-sm">
+              <span className="text-muted-foreground">{lines.length} ligne(s)</span>
+              <span className="font-medium">Total affiché : {money(total)}</span>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

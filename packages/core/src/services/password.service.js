@@ -1,10 +1,9 @@
 import bcrypt from 'bcryptjs';
-
-const ROUNDS = 10;
+import { config } from '../config/index.js';
 
 /** Hash a plaintext password. */
 export function hashPassword(plain) {
-  return bcrypt.hash(plain, ROUNDS);
+  return bcrypt.hash(plain, config.BCRYPT_ROUNDS);
 }
 
 /** Compare a plaintext password against a stored hash. */

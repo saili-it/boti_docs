@@ -1,0 +1,68 @@
+erDiagram
+    Group ||--o{ School : "has"
+    School ||--o{ Site : "has"
+    School ||--o{ AcademicYear : "has"
+    School ||--o{ BankAccount : "has"
+    School ||--o{ User : "home school (nullable)"
+    School ||--o{ UserSchool : "memberships"
+    School ||--o{ Employee : "employs"
+    School ||--o{ Student : "enrolls"
+    School ||--o{ Classe : "has"
+    School ||--o{ Inscription : "receives"
+    School ||--o{ Preinscription : "receives"
+    School ||--o{ EnrollmentObjective : "plans"
+    School ||--o| SemesterTemplate : "defines (1:1)"
+    School ||--o{ RolePermission : "scopes"
+    School ||--o{ Service : "offers"
+    School ||--o{ GrilleTarif : "prices"
+    School ||--o{ DiscountReason : "defines"
+    School ||--o{ Discount : "defines"
+
+    AcademicYear ||--o{ Classe : "has"
+    AcademicYear ||--o{ Enrollment : "has"
+    AcademicYear ||--o{ Period : "has (generated)"
+    AcademicYear ||--o{ Inscription : "has"
+    AcademicYear ||--o{ Preinscription : "has"
+    AcademicYear ||--o{ EnrollmentObjective : "has"
+
+    Level ||--o{ Classe : "typed as"
+    Level ||--o{ Enrollment : "enrolls into"
+    Level ||--o{ Inscription : "targets"
+    Level ||--o{ Preinscription : "desires"
+    Level ||--o{ EnrollmentObjective : "targets"
+    Level ||--o{ GrilleTarif : "priced in"
+    Level ||--o| Level : "nextLevel (self, progression)"
+
+    Site ||--o{ Classe : "hosts (nullable)"
+    Classe ||--o{ Enrollment : "section of"
+    Classe ||--o{ Attendance : "records"
+    Classe ||--o{ Evaluation : "holds"
+
+    Student ||--o{ Enrollment : "has"
+    Student ||--o{ Attendance : "marked"
+    Student ||--o{ Grade : "scored"
+    Student ||--o{ Inscription : "applies via"
+    Parent ||--o{ Student : "guardian of"
+
+    Enrollment ||--o| Inscription : "created from (1:1)"
+
+    User ||--o{ UserSchool : "member via"
+    User ||--o| Teacher : "is (1:1)"
+    User ||--o| Parent : "is (1:1)"
+    User ||--o{ Task : "owns"
+    Employee ||--o{ User : "login accounts"
+
+    Role ||--o{ RolePermission : "granted"
+
+    Teacher ||--o{ Evaluation : "authors"
+    Subject ||--o{ Evaluation : "subject of"
+    Period ||--o{ Evaluation : "during"
+    Evaluation ||--o{ Grade : "produces"
+
+    Inscription ||--o| Preinscription : "from (1:1)"
+    Preinscription ||--o| Inscription : "converts to"
+
+    Service ||--o{ GrilleTarif : "priced as"
+    DiscountReason ||--o{ Discount : "reason for"
+
+    ChatThread ||--o{ Message : "contains"

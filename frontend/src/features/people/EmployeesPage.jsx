@@ -4,13 +4,12 @@ import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { employeesResource } from '@/lib/resources';
+import { formatDate as fmt } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { employeeSchema as schema, EMPLOYEE_TYPES as TYPES } from './people.schemas';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
 
 // schoolId is implied by the active établissement.
-
-const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 const columns = [
   { key: 'name', label: 'Name', render: (r) => `${r.firstName} ${r.lastName}` },

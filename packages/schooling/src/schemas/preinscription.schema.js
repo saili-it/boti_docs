@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-const PREINSCRIPTION_STATUSES = ['pending', 'accepted', 'rejected', 'converted'];
+// Single source of truth for préinscription statuses: named values + derived list.
+export const PREINSCRIPTION_STATUS = {
+  PENDING: 'pending',
+  ACCEPTED: 'accepted',
+  REJECTED: 'rejected',
+  CONVERTED: 'converted',
+};
+const PREINSCRIPTION_STATUSES = Object.values(PREINSCRIPTION_STATUS);
 
 // An optional front-door application. Light data; levelId optional at this stage.
 export const createPreinscriptionSchema = z.object({

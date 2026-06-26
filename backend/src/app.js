@@ -43,7 +43,10 @@ export async function buildApp(opts = {}) {
     origin: config.CORS_ORIGIN,
     credentials: true,
   });
-  await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    max: config.RATE_LIMIT_MAX,
+    timeWindow: config.RATE_LIMIT_WINDOW,
+  });
 
   // Core auth (JWT + authenticate/authorize decorators), available app-wide
   await app.register(authPlugin);

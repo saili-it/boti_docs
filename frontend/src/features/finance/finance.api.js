@@ -13,6 +13,19 @@ export function useServiceDetail(id) {
     queryFn: async () => (await api.get(`/finance/services/${id}`)).service,
   });
 }
+
+/**
+ * The full price matrix (service × niveau): every level with one line per
+ * service (price + obligatoire + whether it's actually set). Optionally scoped
+ * to a single niveau. Used by the Services tab's detailed/filterable view.
+ */
+export function useGrille(levelId) {
+  const qs = levelId ? `?levelId=${encodeURIComponent(levelId)}` : '';
+  return useQuery({
+    queryKey: ['/finance/grille', levelId ?? 'all'],
+    queryFn: () => api.get(`/finance/grille${qs}`),
+  });
+}
 export const reasonsResource = createResource({ path: '/finance/discount-reasons', listKey: 'reasons', itemKey: 'reason' });
 export const discountsResource = createResource({ path: '/finance/discounts', listKey: 'discounts', itemKey: 'discount' });
 

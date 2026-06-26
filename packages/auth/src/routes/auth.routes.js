@@ -1,3 +1,4 @@
+import { ROLES } from '@boti/core';
 import { registerSchema, loginSchema, selectSchoolSchema } from '../schemas/auth.schema.js';
 import { authService } from '../services/auth.service.js';
 
@@ -29,7 +30,7 @@ export default async function authRoutes(fastify) {
     // An ADMIN (User.role 'admin') manages the whole group (all établissements)
     // and can act even with no école selected (e.g. create the first one). Carry
     // isAdmin in the token so authorization can honour it école-independently.
-    const isAdmin = user.role === 'admin';
+    const isAdmin = user.role === ROLES.ADMIN;
     const base = { sub: user.id, ...(isAdmin ? { isAdmin: true } : {}) };
     const token = fastify.signToken(base);
 

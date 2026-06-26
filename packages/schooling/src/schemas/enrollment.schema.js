@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-const ENROLLMENT_STATUSES = ['active', 'inactive', 'archived'];
+// Single source of truth for enrollment statuses: named values + derived list.
+export const ENROLLMENT_STATUS = {
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  ARCHIVED: 'archived',
+};
+const ENROLLMENT_STATUSES = Object.values(ENROLLMENT_STATUS);
 
 // Inscription: register a student into a NIVEAU for an année. No class here —
 // affectation is a separate step (see module_01_foundation.md §C-critical).

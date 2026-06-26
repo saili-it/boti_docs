@@ -29,7 +29,6 @@ export {
   roleHasPermission,
   loadPermissions,
   refreshPermissions,
-  isLoaded,
 } from './auth/index.js';
 
 // Request scope helpers (active établissement, membership context)

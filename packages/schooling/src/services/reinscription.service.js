@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ForbiddenError,
 } from '@boti/core';
+import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
 
 /**
  * Réinscription = re-enrolling EXISTING students into another année. It produces
@@ -107,7 +108,7 @@ export const reinscriptionService = {
             schoolId: scope,
             academicYearId: toYearId,
             levelId: item.levelId,
-            type: 'reinscription',
+            type: INSCRIPTION_TYPE.REINSCRIPTION,
             studentId: s.id,
             // Mirror identity for display/consistency.
             firstName: s.firstName,
@@ -115,7 +116,7 @@ export const reinscriptionService = {
             dateOfBirth: s.dateOfBirth,
             gender: s.gender,
             masarCode: s.masarCode,
-            status: 'pending_validation',
+            status: INSCRIPTION_STATUS.PENDING,
           },
         });
         created += 1;

@@ -22,7 +22,6 @@
     "prisma:studio": "prisma studio",
     "seed": "node prisma/scripts/seed.js",
     "bootstrap": "node prisma/scripts/bootstrap.js",
-    "bootstrap:tenancy": "node prisma/scripts/bootstrap-tenancy.js",
     "backfill:memberships": "node prisma/scripts/backfill-memberships.js",
     "postinstall": "prisma generate"
   },

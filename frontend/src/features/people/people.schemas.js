@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-/** Employee types (shared by the schema and the form's type select). */
+/**
+ * Employee types (shared by the schema and the form's type select).
+ * Keep in sync with the backend source of truth: packages/hr/src/schemas/employee.schema.js.
+ */
 export const EMPLOYEE_TYPES = ['teacher', 'admin', 'support', 'staff'];
 
 export const employeeSchema = z.object({

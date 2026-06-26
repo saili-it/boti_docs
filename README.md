@@ -227,7 +227,8 @@ npm run seed --workspace=@boti/core
 
 # Bootstrap a starter Group + School + admin user (+ a few Levels & a current
 # AcademicYear) so you can log in and exercise the API immediately.
-# Prints the login + useful ids. Defaults: admin@boti.test / password123
+# Prints the login + useful ids. Email defaults to admin@boti.test; the password
+# is taken from ADMIN_PASSWORD, or auto-generated and printed once (required in production).
 npm run bootstrap --workspace=@boti/core
 ```
 
@@ -307,9 +308,11 @@ npm run bootstrap --workspace=@boti/core
 ```
 
 It creates a starter Group + School + admin user (and a few Levels + a current
-AcademicYear), then prints the login and useful ids. Defaults are
-`admin@boti.test` / `password123` — override with `ADMIN_EMAIL` / `ADMIN_PASSWORD`
-env vars. It's idempotent, so re-running is safe.
+AcademicYear), then prints the login and useful ids. The email defaults to
+`admin@boti.test` (override with `ADMIN_EMAIL`); the password comes from
+`ADMIN_PASSWORD`, or is auto-generated and printed once if unset (it is **required**
+in production — bootstrap refuses to run there without it). It's idempotent, so
+re-running is safe.
 
 ---
 
@@ -357,7 +360,7 @@ A ready-to-import collection lives at
    (`groupId`, `schoolId`, `siteId`, `classId`) so the next requests chain.
 
 > Login needs an admin user — run `npm run bootstrap --workspace=@boti/core`
-> first (defaults `admin@boti.test` / `password123`). `Create class` needs a
+> first (email `admin@boti.test`; use the password it prints). `Create class` needs a
 > `levelId` and `academicYearId`: either run the **Levels** and **Academic Years**
 > create requests first, or use the ids the bootstrap script printed.
 

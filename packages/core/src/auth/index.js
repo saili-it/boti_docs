@@ -15,5 +15,4 @@ export {
   roleHasPermission,
   loadPermissions,
   refreshPermissions,
-  isLoaded,
 } from '../services/rbac.service.js';

@@ -5,6 +5,9 @@ import {
   ConflictError,
   ForbiddenError,
 } from '@boti/core';
+import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
+import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
+import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
 
 const INCLUDE = {
   level: { select: { id: true, labelFr: true, cycle: true } },
@@ -54,7 +57,7 @@ export const inscriptionService = {
         academicYearId,
         schoolId: scope,
         preinscriptionId: preinscriptionId ?? null,
-        status: 'pending_validation',
+        status: INSCRIPTION_STATUS.PENDING,
       },
       include: INCLUDE,
     });
@@ -62,7 +65,7 @@ export const inscriptionService = {
 
   async update(scope, id, data) {
     const ins = await this.getById(scope, id);
-    if (ins.status !== 'pending_validation') {
+    if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError('Only a pending inscription can be edited');
     }
     // If level/year are being changed, re-validate them.
@@ -84,17 +87,17 @@ export const inscriptionService = {
    */
   async validate(scope, id) {
     const ins = await this.getById(scope, id);
-    if (ins.status !== 'pending_validation') {
+    if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Inscription is already ${ins.status}`);
     }
-    if (ins.type === 'reinscription' && !ins.studentId) {
+    if (ins.type === INSCRIPTION_TYPE.REINSCRIPTION && !ins.studentId) {
       throw new ConflictError('Réinscription is missing its student link');
     }
 
     return prisma.$transaction(async (tx) => {
       // For a new student, create them now; for a réinscription, reuse the link.
       let studentId = ins.studentId;
-      if (ins.type !== 'reinscription') {
+      if (ins.type !== INSCRIPTION_TYPE.REINSCRIPTION) {
         const student = await tx.student.create({
           data: {
             schoolId: scope,
@@ -114,13 +117,17 @@ export const inscriptionService = {
           levelId: ins.levelId,
           academicYearId: ins.academicYearId,
           classId: null,
-          status: 'active',
+          status: ENROLLMENT_STATUS.ACTIVE,
         },
       });
 
       const updated = await tx.inscription.update({
         where: { id },
-        data: { status: 'validated', studentId, enrollmentId: enrollment.id },
+        data: {
+          status: INSCRIPTION_STATUS.VALIDATED,
+          studentId,
+          enrollmentId: enrollment.id,
+        },
         include: INCLUDE,
       });
 
@@ -128,7 +135,7 @@ export const inscriptionService = {
       if (ins.preinscriptionId) {
         await tx.preinscription.update({
           where: { id: ins.preinscriptionId },
-          data: { status: 'converted' },
+          data: { status: PREINSCRIPTION_STATUS.CONVERTED },
         });
       }
 
@@ -138,19 +145,19 @@ export const inscriptionService = {
 
   async reject(scope, id) {
     const ins = await this.getById(scope, id);
-    if (ins.status !== 'pending_validation') {
+    if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Inscription is already ${ins.status}`);
     }
     return prisma.inscription.update({
       where: { id },
-      data: { status: 'rejected' },
+      data: { status: INSCRIPTION_STATUS.REJECTED },
       include: INCLUDE,
     });
   },
 
   async remove(scope, id) {
     const ins = await this.getById(scope, id);
-    if (ins.status === 'validated') {
+    if (ins.status === INSCRIPTION_STATUS.VALIDATED) {
       throw new ConflictError(
         'A validated inscription cannot be deleted; manage the student/enrollment instead'
       );

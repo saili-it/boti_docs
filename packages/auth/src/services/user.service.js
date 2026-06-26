@@ -6,6 +6,7 @@ import {
   NotFoundError,
   BadRequestError,
   ForbiddenError,
+  ROLES,
 } from '@boti/core';
 
 /** Never expose the password hash. */
@@ -64,7 +65,7 @@ export const userService = {
     }
 
     const password = await hashPassword(data.password);
-    const role = data.role ?? 'parent';
+    const role = data.role ?? ROLES.PARENT;
     const homeSchoolId = employee ? employee.schoolId : scope;
 
     return prisma.user.create({

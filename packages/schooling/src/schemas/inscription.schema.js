@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-const INSCRIPTION_STATUSES = ['pending_validation', 'validated', 'rejected'];
+// Single source of truth for inscription statuses: named values + derived list.
+export const INSCRIPTION_STATUS = {
+  PENDING: 'pending_validation',
+  VALIDATED: 'validated',
+  REJECTED: 'rejected',
+};
+const INSCRIPTION_STATUSES = Object.values(INSCRIPTION_STATUS);
+
+// Inscription `type` discriminator.
+export const INSCRIPTION_TYPE = { NEW: 'new', REINSCRIPTION: 'reinscription' };
 
 // Create a NEW inscription (en attente de validation). Minimal applicant data;
 // the rest is completed later. No student exists yet — created on validation.
@@ -28,7 +37,7 @@ export const updateInscriptionSchema = createInscriptionSchema
 
 export const listInscriptionQuery = z.object({
   status: z.enum(INSCRIPTION_STATUSES).optional(),
-  type: z.enum(['new', 'reinscription']).optional(),
+  type: z.enum(Object.values(INSCRIPTION_TYPE)).optional(),
   levelId: z.string().min(1).optional(),
   academicYearId: z.string().min(1).optional(),
 });

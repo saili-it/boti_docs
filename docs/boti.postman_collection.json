@@ -9,7 +9,7 @@
     "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "baseUrl", "value": "http://localhost:3003" },
     { "key": "token", "value": "" },
     { "key": "adminEmail", "value": "admin@boti.test" },
     { "key": "adminPassword", "value": "password123" },

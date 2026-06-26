@@ -12,9 +12,3 @@ export const studentSchema = z.object({
   gender: z.enum(GENDERS).optional().or(z.literal('')),
   parentId: z.string().optional(),
 });
-
-export const enrollmentSchema = z.object({
-  studentId: z.string().min(1, 'Student is required'),
-  levelId: z.string().min(1, 'Level is required'),
-  academicYearId: z.string().min(1, 'Academic year is required'),
-});

@@ -6,6 +6,7 @@ import {
   UnauthorizedError,
   ForbiddenError,
   NotFoundError,
+  ROLES,
 } from '@boti/core';
 
 /** Fields safe to return to clients (never expose the password hash). */
@@ -49,7 +50,7 @@ export const authService = {
         password,
         // Mirror the home école/role as the user's first membership.
         memberships: {
-          create: { schoolId: input.schoolId, role: input.role ?? 'parent' },
+          create: { schoolId: input.schoolId, role: input.role ?? ROLES.PARENT },
         },
       },
       select: PUBLIC_USER_SELECT,

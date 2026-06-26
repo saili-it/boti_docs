@@ -5,6 +5,8 @@ import {
   ConflictError,
   ForbiddenError,
 } from '@boti/core';
+import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
+import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
 
 const INCLUDE = {
   level: { select: { id: true, labelFr: true } },
@@ -43,14 +45,14 @@ export const preinscriptionService = {
     await assertYear(scope, academicYearId);
     if (levelId) await assertLevel(levelId);
     return prisma.preinscription.create({
-      data: { ...data, schoolId: scope, status: 'pending' },
+      data: { ...data, schoolId: scope, status: PREINSCRIPTION_STATUS.PENDING },
       include: INCLUDE,
     });
   },
 
   async update(scope, id, data) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== 'pending') {
+    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
       throw new ConflictError('Only a pending préinscription can be edited');
     }
     if (data.academicYearId) await assertYear(scope, data.academicYearId);
@@ -64,7 +66,7 @@ export const preinscriptionService = {
    */
   async accept(scope, id, levelId) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== 'pending') {
+    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Préinscription is already ${pre.status}`);
     }
     await assertLevel(levelId);
@@ -81,23 +83,26 @@ export const preinscriptionService = {
           contactPhone: pre.contactPhone,
           contactEmail: pre.contactEmail,
           notes: pre.notes,
-          status: 'pending_validation',
+          status: INSCRIPTION_STATUS.PENDING,
           preinscriptionId: pre.id,
         },
       });
-      await tx.preinscription.update({ where: { id }, data: { status: 'accepted' } });
+      await tx.preinscription.update({
+        where: { id },
+        data: { status: PREINSCRIPTION_STATUS.ACCEPTED },
+      });
       return inscription;
     });
   },
 
   async reject(scope, id) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== 'pending') {
+    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Préinscription is already ${pre.status}`);
     }
     return prisma.preinscription.update({
       where: { id },
-      data: { status: 'rejected' },
+      data: { status: PREINSCRIPTION_STATUS.REJECTED },
       include: INCLUDE,
     });
   },

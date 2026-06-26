@@ -1,11 +1,10 @@
 import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
 import { studentsResource } from '@/lib/resources';
+import { formatDate as fmt } from '@/lib/utils';
 import { studentSchema as schema, GENDERS } from './schooling.schemas';
 
 // schoolId is implied by the active établissement.
-
-const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
 const columns = [
   { key: 'name', label: 'Name', render: (r) => `${r.firstName} ${r.lastName}` },
