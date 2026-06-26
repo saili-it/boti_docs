@@ -46,6 +46,7 @@ const SETTINGS = [
   { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
   { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
   { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
+  { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
   { to: '/settings/academic-years', label: 'Academic Years', icon: CalendarDays, perm: 'academicYear:read' },
   { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
   { to: '/settings/users', label: 'Users', icon: UserCog, perm: 'user:read' },

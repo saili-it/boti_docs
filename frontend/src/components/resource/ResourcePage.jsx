@@ -40,6 +40,8 @@ export default function ResourcePage({
   actions,
   // Set false to hide the create ("New") buttons (e.g. auto-managed resources).
   allowCreate = true,
+  // Set true to hide the built-in delete button (page provides its own via rowActions).
+  hideDelete = false,
   searchable,
   // Optional: override the delete flow. Receives the row; should perform the
   // delete itself and return true if the row was handled (skip default delete).
@@ -244,14 +246,16 @@ export default function ResourcePage({
                               >
                                 <Pencil className="h-4 w-4" />
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Delete"
-                                onClick={() => setConfirming(row)}
-                              >
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
+                              {!hideDelete && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Delete"
+                                  onClick={() => setConfirming(row)}
+                                >
+                                  <Trash2 className="h-4 w-4 text-destructive" />
+                                </Button>
+                              )}
                             </>
                           )}
                         </div>

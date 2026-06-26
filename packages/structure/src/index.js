@@ -2,6 +2,9 @@ export { default as groupRoutes } from './routes/group.routes.js';
 export { groupService } from './services/group.service.js';
 export { createGroupSchema, updateGroupSchema } from './schemas/group.schema.js';
 
+export { default as documentTypeRoutes } from './routes/document-type.routes.js';
+export { documentTypeService } from './services/document-type.service.js';
+
 export { default as schoolRoutes } from './routes/school.routes.js';
 export { schoolService } from './services/school.service.js';
 export { createSchoolSchema, updateSchoolSchema } from './schemas/school.schema.js';

@@ -1,0 +1,45 @@
+// ============================================================================
+// Inscription documents — the pièces (acte de naissance, photo, etc.) collected
+// on a dossier before the élève is created. Document TYPES are configured per
+// école in Paramètres; each uploaded file lives in MinIO (key stored here).
+// ============================================================================
+
+// A configurable document type for an école (e.g. "Acte de naissance").
+model DocumentType {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String
+  required  Boolean  @default(true) // obligatoire pour finaliser le dossier
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  documents InscriptionDocument[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("document_types")
+}
+
+// An uploaded document on an inscription, for a given type. The file itself is
+// in MinIO under `objectKey`; we keep the original filename + content type.
+model InscriptionDocument {
+  id             String   @id @default(cuid())
+  inscriptionId  String
+  documentTypeId String
+  objectKey      String // MinIO object key
+  fileName       String
+  contentType    String?
+  size           Int?
+  uploadedAt     DateTime @default(now())
+
+  inscription  Inscription  @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  documentType DocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
+
+  // One file per (inscription, type) — re-upload replaces it.
+  @@unique([inscriptionId, documentTypeId])
+  @@index([inscriptionId])
+  @@map("inscription_documents")
+}

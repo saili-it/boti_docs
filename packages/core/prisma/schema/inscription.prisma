@@ -23,15 +23,26 @@ model Inscription {
   // réinscription these mirror the existing student (kept for display/consistency).
   firstName    String
   lastName     String
+  firstNameAr  String? // Prénom en arabe
+  lastNameAr   String? // Nom en arabe
   dateOfBirth  DateTime?
+  birthPlace   String? // Lieu de naissance
   gender       String?
   masarCode    String?
+  matricule    String? // Matricule interne
+  previousSchool String? // Ancien établissement
+  frenchLanguage Boolean @default(false) // Langue Française
+  address      String? // Adresse
+  inscriptionDate DateTime? // Date d'inscription
+  entryDate    DateTime? // Date d'entrée
   contactName  String?
   contactPhone String?
   contactEmail String?
   notes        String?
 
-  // pending_validation -> validated | rejected
+  // pending_validation -> validated (facture generated) -> [paid+signed] -> completed
+  // | rejected. The dossier lives here until the facture is fully paid + signed,
+  // at which point the Student is created and the inscription is "completed".
   status String @default("pending_validation")
 
   // Optional origin: a préinscription this came from.
@@ -51,11 +62,36 @@ model Inscription {
   student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
   enrollment    Enrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
 
+  // Services chosen for this inscription (obligatoires auto + chosen optionnels).
+  services      InscriptionService[]
+  // The facture ("commande") generated on validation, if any.
+  facture       Facture?
+  // Uploaded pièces (acte de naissance, photo…) collected on the dossier.
+  documents     InscriptionDocument[]
+
   // A student has at most one inscription per année (blocks double re-enrollment).
   @@unique([studentId, academicYearId])
   @@index([schoolId, status])
   @@index([academicYearId, levelId])
   @@map("inscriptions")
+}
+
+// A service selected for an inscription (the basket the facture is built from).
+// Obligatoire services for the niveau are added automatically; optionnels are
+// the ones the user ticked (transport, cantine…).
+model InscriptionService {
+  id            String  @id @default(cuid())
+  inscriptionId String
+  serviceId     String
+  obligatoire   Boolean @default(false) // captured at selection time (for display)
+  createdAt     DateTime @default(now())
+
+  inscription Inscription @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([inscriptionId, serviceId])
+  @@index([inscriptionId])
+  @@map("inscription_services")
 }
 
 // An optional front-door application. Lighter than an Inscription; on accept it

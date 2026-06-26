@@ -1,4 +1,5 @@
-import { prisma, NotFoundError, ForbiddenError } from '@boti/core';
+import { prisma, NotFoundError, ForbiddenError, BadRequestError } from '@boti/core';
+import { EMPLOYEE_STATUS } from '../schemas/employee.schema.js';
 
 // Show how many login accounts an employee has (an employee may have several).
 const INCLUDE = {
@@ -12,9 +13,10 @@ const INCLUDE = {
  * Roles live on the User, never on the employee.
  */
 export const employeeService = {
-  async list(scope) {
+  async list(scope, { status } = {}) {
+    const statusFilter = status ? { status } : { status: EMPLOYEE_STATUS.ACTIVE };
     return prisma.employee.findMany({
-      where: { schoolId: scope },
+      where: { schoolId: scope, ...statusFilter },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       include: INCLUDE,
     });
@@ -39,8 +41,35 @@ export const employeeService = {
     return prisma.employee.update({ where: { id }, data: rest, include: INCLUDE });
   },
 
-  async remove(scope, id) {
+  /** Archive an employee (soft, reversible) with a motif. */
+  async archive(scope, id, reason) {
+    const emp = await this.getById(scope, id);
+    if (emp.status === EMPLOYEE_STATUS.ARCHIVED) {
+      throw new BadRequestError('Employee is already archived');
+    }
+    return prisma.employee.update({
+      where: { id },
+      data: { status: EMPLOYEE_STATUS.ARCHIVED, archiveReason: reason ?? null, archivedAt: new Date() },
+      include: INCLUDE,
+    });
+  },
+
+  /** Restore an archived employee to active. */
+  async restore(scope, id) {
     await this.getById(scope, id);
+    return prisma.employee.update({
+      where: { id },
+      data: { status: EMPLOYEE_STATUS.ACTIVE, archiveReason: null, archivedAt: null },
+      include: INCLUDE,
+    });
+  },
+
+  /** Hard delete — removes the employee permanently. The reason is for audit. */
+  async remove(scope, id, reason) {
+    const emp = await this.getById(scope, id);
+    console.info(
+      `[employee:delete] ${emp.firstName} ${emp.lastName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+    );
     await prisma.employee.delete({ where: { id } });
   },
 };

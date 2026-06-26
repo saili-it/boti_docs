@@ -54,3 +54,12 @@ export {
 export { default as reinscriptionRoutes } from './routes/reinscription.routes.js';
 export { reinscriptionService } from './services/reinscription.service.js';
 export { cohortQuery, createReinscriptionsSchema } from './schemas/reinscription.schema.js';
+
+// Billing — the inscription dossier's facture / payments / signature (Reçu).
+export { default as billingRoutes } from './routes/billing.routes.js';
+export { billingService } from './services/billing.service.js';
+
+// Inscription documents (uploaded pièces in MinIO) + file serving / photo upload.
+export { default as documentRoutes } from './routes/document.routes.js';
+export { documentService } from './services/document.service.js';
+export { default as fileRoutes } from './routes/file.routes.js';

@@ -6,20 +6,31 @@ import {
   ForbiddenError,
 } from '@boti/core';
 import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
-import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
+import { FACTURE_STATUS } from '../schemas/billing.schema.js';
+import { nextSequence } from './sequence.service.js';
 
 const INCLUDE = {
   level: { select: { id: true, labelFr: true, cycle: true } },
   academicYear: { select: { id: true, label: true } },
   student: { select: { id: true, firstName: true, lastName: true } },
   enrollment: { select: { id: true, classId: true } },
+  services: { include: { service: { select: { id: true, name: true } } } },
+  facture: {
+    include: {
+      lines: true,
+      payments: { orderBy: { paidAt: 'asc' } },
+      receipt: true,
+    },
+  },
 };
 
 /**
- * Inscriptions are applications for NEW students. They hold applicant data until
- * VALIDATION, which atomically creates the Student + niveau-level Enrollment.
- * Scoped to the active établissement (`scope`). See module_03 plan.
+ * Inscriptions are admission dossiers for NEW students. Lifecycle:
+ *   pending_validation -> validated (a Facture/"commande" is generated from the
+ *   chosen services) -> [parent pays installments + facture signed] -> completed
+ *   (the Student is created + enrolled). | rejected.
+ * Scoped to the active établissement (`scope`).
  */
 export const inscriptionService = {
   async list(scope, { status, type, levelId, academicYearId } = {}) {
@@ -46,11 +57,15 @@ export const inscriptionService = {
   },
 
   async create(scope, data) {
-    const { levelId, academicYearId, preinscriptionId, ...rest } = data;
+    const { levelId, academicYearId, preinscriptionId, serviceIds, ...rest } = data;
     await assertLevelAndYear(scope, levelId, academicYearId);
     if (preinscriptionId) await assertPreinscriptionInScope(scope, preinscriptionId);
 
-    return prisma.inscription.create({
+    // Resolve the services to attach: obligatoire services for the niveau (auto)
+    // + the chosen optionnels. Validated against the niveau's grille.
+    const lines = await resolveServiceSelection(scope, levelId, serviceIds ?? []);
+
+    const created = await prisma.inscription.create({
       data: {
         ...rest,
         levelId,
@@ -58,9 +73,13 @@ export const inscriptionService = {
         schoolId: scope,
         preinscriptionId: preinscriptionId ?? null,
         status: INSCRIPTION_STATUS.PENDING,
+        services: {
+          create: lines.map((l) => ({ serviceId: l.serviceId, obligatoire: l.obligatoire })),
+        },
       },
       include: INCLUDE,
     });
+    return created;
   },
 
   async update(scope, id, data) {
@@ -68,77 +87,88 @@ export const inscriptionService = {
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError('Only a pending inscription can be edited');
     }
-    // If level/year are being changed, re-validate them.
-    if (data.levelId || data.academicYearId) {
+    const { serviceIds, ...rest } = data;
+    if (rest.levelId || rest.academicYearId) {
       await assertLevelAndYear(
         scope,
-        data.levelId ?? ins.levelId,
-        data.academicYearId ?? ins.academicYearId
+        rest.levelId ?? ins.levelId,
+        rest.academicYearId ?? ins.academicYearId
       );
     }
-    return prisma.inscription.update({ where: { id }, data, include: INCLUDE });
+
+    return prisma.$transaction(async (tx) => {
+      // Replace the service selection if provided (re-resolving obligatoires for
+      // the possibly-changed niveau).
+      if (serviceIds) {
+        const levelId = rest.levelId ?? ins.levelId;
+        const lines = await resolveServiceSelection(scope, levelId, serviceIds, tx);
+        await tx.inscriptionService.deleteMany({ where: { inscriptionId: id } });
+        await tx.inscriptionService.createMany({
+          data: lines.map((l) => ({ inscriptionId: id, serviceId: l.serviceId, obligatoire: l.obligatoire })),
+        });
+      }
+      return tx.inscription.update({ where: { id }, data: rest, include: INCLUDE });
+    });
   },
 
   /**
-   * VALIDATE — the gate. In one transaction, create the niveau-level Enrollment
-   * (classId = NULL) and mark the inscription validated. Forks on `type`:
-   *   - "new"           -> also create the Student from the applicant data.
-   *   - "reinscription" -> the student already exists (studentId set at creation).
+   * VALIDATE — the gate. Does NOT create the student. Instead it generates the
+   * Facture ("commande") from the inscription's chosen services (priced from the
+   * niveau grille) and moves the dossier to "validated". The student is created
+   * later, once the facture is fully paid and signed (see billing.service.sign).
    */
   async validate(scope, id) {
     const ins = await this.getById(scope, id);
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Inscription is already ${ins.status}`);
     }
-    if (ins.type === INSCRIPTION_TYPE.REINSCRIPTION && !ins.studentId) {
-      throw new ConflictError('Réinscription is missing its student link');
-    }
+    if (ins.facture) throw new ConflictError('A facture already exists for this inscription');
+
+    // Price each selected service from the niveau grille (snapshot into lines).
+    const selected = ins.services ?? [];
+    const tarifs = await prisma.grilleTarif.findMany({
+      where: { schoolId: scope, levelId: ins.levelId },
+      include: { service: { select: { id: true, name: true } } },
+    });
+    const byService = new Map(tarifs.map((t) => [t.serviceId, t]));
+
+    const lines = selected.map((s) => {
+      const t = byService.get(s.serviceId);
+      return {
+        serviceId: s.serviceId,
+        label: t?.service?.name ?? s.service?.name ?? 'Service',
+        amount: t?.price ?? 0,
+        obligatoire: s.obligatoire,
+      };
+    });
+    const totalAmount = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
     return prisma.$transaction(async (tx) => {
-      // For a new student, create them now; for a réinscription, reuse the link.
-      let studentId = ins.studentId;
-      if (ins.type !== INSCRIPTION_TYPE.REINSCRIPTION) {
-        const student = await tx.student.create({
-          data: {
-            schoolId: scope,
-            firstName: ins.firstName,
-            lastName: ins.lastName,
-            dateOfBirth: ins.dateOfBirth,
-            gender: ins.gender,
-            masarCode: ins.masarCode,
-          },
-        });
-        studentId = student.id;
-      }
-
-      const enrollment = await tx.enrollment.create({
+      const number = await nextSequence(tx, scope, 'FACTURE');
+      await tx.facture.create({
         data: {
-          studentId,
-          levelId: ins.levelId,
-          academicYearId: ins.academicYearId,
-          classId: null,
-          status: ENROLLMENT_STATUS.ACTIVE,
+          schoolId: scope,
+          inscriptionId: id,
+          number,
+          totalAmount,
+          paidAmount: 0,
+          status: FACTURE_STATUS.UNPAID,
+          lines: { create: lines },
         },
       });
 
       const updated = await tx.inscription.update({
         where: { id },
-        data: {
-          status: INSCRIPTION_STATUS.VALIDATED,
-          studentId,
-          enrollmentId: enrollment.id,
-        },
+        data: { status: INSCRIPTION_STATUS.VALIDATED },
         include: INCLUDE,
       });
 
-      // If this came from a préinscription, mark it converted.
       if (ins.preinscriptionId) {
         await tx.preinscription.update({
           where: { id: ins.preinscriptionId },
           data: { status: PREINSCRIPTION_STATUS.CONVERTED },
         });
       }
-
       return updated;
     });
   },
@@ -155,16 +185,40 @@ export const inscriptionService = {
     });
   },
 
-  async remove(scope, id) {
+  async remove(scope, id, reason) {
     const ins = await this.getById(scope, id);
-    if (ins.status === INSCRIPTION_STATUS.VALIDATED) {
+    if (ins.status === INSCRIPTION_STATUS.COMPLETED) {
       throw new ConflictError(
-        'A validated inscription cannot be deleted; manage the student/enrollment instead'
+        'A completed inscription cannot be deleted; manage the student/enrollment instead'
       );
     }
+    console.info(
+      `[inscription:delete] ${ins.firstName} ${ins.lastName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+    );
+    // Facture + lines + payments cascade via FK; the dossier is removed wholesale.
     await prisma.inscription.delete({ where: { id } });
   },
 };
+
+/**
+ * Resolve a service selection for a niveau: every obligatoire service for the
+ * niveau (from the grille) is included automatically; the chosen optionnels are
+ * added if they belong to the niveau's grille. Returns [{ serviceId, obligatoire }].
+ */
+async function resolveServiceSelection(scope, levelId, chosenIds, client = prisma) {
+  const tarifs = await client.grilleTarif.findMany({
+    where: { schoolId: scope, levelId },
+    select: { serviceId: true, obligatoire: true },
+  });
+  const chosen = new Set(chosenIds);
+  const result = [];
+  for (const t of tarifs) {
+    if (t.obligatoire || chosen.has(t.serviceId)) {
+      result.push({ serviceId: t.serviceId, obligatoire: t.obligatoire });
+    }
+  }
+  return result;
+}
 
 async function assertLevelAndYear(scope, levelId, academicYearId) {
   const [level, year] = await Promise.all([

@@ -17,9 +17,14 @@ export const updateClassSchema = createClassSchema.partial().refine(
   { message: 'At least one field is required' }
 );
 
+export const CLASS_STATUS = { ACTIVE: 'active', ARCHIVED: 'archived' };
+export const archiveClassSchema = z.object({ reason: z.string().min(1, 'Motif requis').max(300) });
+export const deleteClassSchema = z.object({ reason: z.string().max(300).optional().nullable() });
+
 export const listClassQuery = z.object({
   schoolId: z.string().min(1).optional(),
   siteId: z.string().min(1).optional(),
   academicYearId: z.string().min(1).optional(),
   levelId: z.string().min(1).optional(),
+  status: z.enum([CLASS_STATUS.ACTIVE, CLASS_STATUS.ARCHIVED]).optional(),
 });

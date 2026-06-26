@@ -84,6 +84,11 @@ model Student {
   masarCode   String?
   gender      String?
   photo       String?
+  // Lifecycle: "active" | "archived". Archiving is a soft, reversible state with
+  // a motif (e.g. départ, exclusion). Deletion is a hard remove (see service).
+  status        String    @default("active")
+  archiveReason String? // motif when archived
+  archivedAt    DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

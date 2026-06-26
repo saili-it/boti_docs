@@ -1,11 +1,18 @@
 import { activeSchoolId } from '@boti/core';
-import { createClassSchema, updateClassSchema, listClassQuery } from '../schemas/class.schema.js';
+import {
+  createClassSchema,
+  updateClassSchema,
+  listClassQuery,
+  archiveClassSchema,
+  deleteClassSchema,
+} from '../schemas/class.schema.js';
 import { classService } from '../services/class.service.js';
 
 /** CRUD for Classes — scoped to the active établissement. */
 export default async function classRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('class:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('class:write')] };
+  const canDelete = { preHandler: [fastify.authenticate, fastify.authorize('class:delete')] };
 
   fastify.get('/', canRead, async (request) => {
     const scope = activeSchoolId(request);
@@ -35,8 +42,18 @@ export default async function classRoutes(fastify) {
     return { class: await classService.update(scope, request.params.id, body) };
   });
 
-  fastify.delete('/:id', canWrite, async (request, reply) => {
-    await classService.remove(activeSchoolId(request), request.params.id);
+  fastify.put('/:id/archive', canWrite, async (request) => {
+    const { reason } = archiveClassSchema.parse(request.body);
+    return { class: await classService.archive(activeSchoolId(request), request.params.id, reason) };
+  });
+
+  fastify.put('/:id/restore', canWrite, async (request) => ({
+    class: await classService.restore(activeSchoolId(request), request.params.id),
+  }));
+
+  fastify.delete('/:id', canDelete, async (request, reply) => {
+    const { reason } = deleteClassSchema.parse(request.body ?? {});
+    await classService.remove(activeSchoolId(request), request.params.id, reason);
     return reply.code(204).send();
   });
 }

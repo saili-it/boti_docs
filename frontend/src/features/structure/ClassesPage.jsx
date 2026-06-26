@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Plus, Pencil, Trash2, Search, Users, GraduationCap, ChevronDown, Printer, FolderX,
+  Archive, ArchiveRestore,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,8 @@ import {
   academicYearsResource,
   sitesResource,
 } from '@/lib/resources';
+import { ArchiveDialog, DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
+import { useArchiveClass, useRestoreClass, useDeleteClass } from './classes.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -31,6 +34,7 @@ export default function ClassesPage() {
   const navigate = useNavigate();
   const activeSchoolId = useAuthStore((s) => s.activeSchoolId);
   const canWrite = useAuthStore((s) => s.can('class:write'));
+  const canDelete = useAuthStore((s) => s.can('class:delete'));
 
   const { data: levels } = levelsResource.useList();
   const { data: years } = academicYearsResource.useList();
@@ -43,8 +47,15 @@ export default function ClassesPage() {
   const [levelId, setLevelId] = useState('');
   const [siteId, setSiteId] = useState('');
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('active'); // 'active' | 'archived'
   const [editing, setEditing] = useState(null); // 'new' | class row | null
   const [emptyOpen, setEmptyOpen] = useState(false);
+  const [archiving, setArchiving] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+
+  const archiveCls = useArchiveClass();
+  const restoreCls = useRestoreClass();
+  const deleteCls = useDeleteClass();
 
   useEffect(() => {
     if (!academicYearId && years?.length) {
@@ -53,11 +64,11 @@ export default function ClassesPage() {
   }, [years, academicYearId]);
 
   const { data: classes, isLoading } = classesResource.useList({
+    status,
     academicYearId: academicYearId || undefined,
     levelId: levelId || undefined,
     siteId: siteId || undefined,
   });
-  const remove = classesResource.useRemove();
 
   const currentYearLabel =
     years?.find((y) => y.id === academicYearId)?.label ?? years?.find((y) => y.isCurrent)?.label;
@@ -74,9 +85,15 @@ export default function ClassesPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight text-muted-foreground">
-        Classes {currentYearLabel && <span className="text-foreground">&gt; {currentYearLabel}</span>}
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold tracking-tight text-muted-foreground">
+          Classes {currentYearLabel && <span className="text-foreground">&gt; {currentYearLabel}</span>}
+        </h1>
+        <div className="flex gap-2">
+          <Button variant={status === 'active' ? 'default' : 'outline'} size="sm" onClick={() => setStatus('active')}>Actives</Button>
+          <Button variant={status === 'archived' ? 'default' : 'outline'} size="sm" onClick={() => setStatus('archived')}>Archivées</Button>
+        </div>
+      </div>
 
       {/* Filters + create */}
       <div className="flex flex-wrap items-center gap-3">
@@ -108,7 +125,7 @@ export default function ClassesPage() {
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {canWrite && (
+          {canWrite && status === 'active' && (
             <Button variant="outline" size="icon" title="Nouvelle classe" onClick={() => setEditing('new')}>
               <Plus className="h-4 w-4" />
             </Button>
@@ -142,14 +159,18 @@ export default function ClassesPage() {
               key={cls.id}
               cls={cls}
               canWrite={canWrite}
+              canDelete={canDelete}
+              archived={status === 'archived'}
               onOpen={() => navigate(`/classes/${cls.id}`)}
               onEdit={() => setEditing(cls)}
-              onDelete={() =>
-                remove.mutate(cls.id, {
-                  onSuccess: () => toast.success('Classe supprimée'),
+              onArchive={() => setArchiving(cls)}
+              onRestore={() =>
+                restoreCls.mutate(cls.id, {
+                  onSuccess: () => toast.success('Classe restaurée'),
                   onError: (e) => toast.error(e.message || 'Échec'),
                 })
               }
+              onDelete={() => setDeleting(cls)}
             />
           ))}
         </div>
@@ -171,13 +192,26 @@ export default function ClassesPage() {
           classes={classes}
           canWrite={canWrite}
           onOpenClass={(id) => navigate(`/classes/${id}`)}
-          onDelete={(id) =>
-            remove.mutate(id, {
-              onSuccess: () => toast.success('Classe supprimée'),
-              onError: (e) => toast.error(e.message || 'Échec'),
-            })
-          }
+          onArchive={(cls) => { setEmptyOpen(false); setArchiving(cls); }}
           onClose={() => setEmptyOpen(false)}
+        />
+      )}
+
+      {archiving && (
+        <ArchiveDialog
+          title={`Archiver ${archiving.displayName}`}
+          busy={archiveCls.isPending}
+          onArchive={(reason) => archiveCls.mutateAsync({ id: archiving.id, reason })}
+          onClose={() => setArchiving(null)}
+        />
+      )}
+      {deleting && (
+        <DeleteDialog
+          title={`Supprimer ${deleting.displayName}`}
+          description="Suppression DÉFINITIVE de la classe (les élèves sont désaffectés, pas supprimés). Irréversible."
+          busy={deleteCls.isPending}
+          onDelete={(reason) => deleteCls.mutateAsync({ id: deleting.id, reason })}
+          onClose={() => setDeleting(null)}
         />
       )}
     </div>
@@ -230,7 +264,7 @@ function ActionsMenu({ onEmptyClasses, onPrint }) {
  * enrollments). Computed from the already-loaded class list (stats.total === 0).
  * Each row links to the class and can be deleted.
  */
-function EmptyClassesDialog({ classes, canWrite, onOpenClass, onDelete, onClose }) {
+function EmptyClassesDialog({ classes, canWrite, onOpenClass, onArchive, onClose }) {
   const empty = useMemo(
     () => (classes || []).filter((c) => (c.stats?.total ?? c._count?.enrollments ?? 0) === 0),
     [classes]
@@ -275,10 +309,10 @@ function EmptyClassesDialog({ classes, canWrite, onOpenClass, onDelete, onClose 
                       <Button
                         variant="ghost"
                         size="icon"
-                        title="Supprimer la classe vide"
-                        onClick={() => onDelete(c.id)}
+                        title="Archiver la classe vide"
+                        onClick={() => onArchive(c)}
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <Archive className="h-4 w-4" />
                       </Button>
                     </TableCell>
                   )}
@@ -297,7 +331,7 @@ function EmptyClassesDialog({ classes, canWrite, onOpenClass, onDelete, onClose 
 }
 
 /** A single clickable class card with its stats. */
-function ClassCard({ cls, canWrite, onOpen, onEdit, onDelete }) {
+function ClassCard({ cls, canWrite, canDelete, archived, onOpen, onEdit, onArchive, onRestore, onDelete }) {
   const s = cls.stats ?? { total: 0, male: 0, female: 0 };
   const total = s.total || 0;
   const pct = (n) => (total ? Math.round((n / total) * 100) : 0);
@@ -310,16 +344,28 @@ function ClassCard({ cls, canWrite, onOpen, onEdit, onDelete }) {
       <CardContent className="space-y-3 p-5">
         <div className="flex items-start justify-between">
           <h3 className="text-lg font-bold">{cls.displayName}</h3>
-          {canWrite && (
-            <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-              <Button variant="ghost" size="icon" title="Modifier" onClick={onEdit}>
-                <Pencil className="h-4 w-4" />
+          <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+            {canWrite && !archived && (
+              <>
+                <Button variant="ghost" size="icon" title="Modifier" onClick={onEdit}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" title="Archiver" onClick={onArchive}>
+                  <Archive className="h-4 w-4" />
+                </Button>
+              </>
+            )}
+            {canWrite && archived && (
+              <Button variant="ghost" size="icon" title="Restaurer" onClick={onRestore}>
+                <ArchiveRestore className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" title="Supprimer" onClick={onDelete}>
+            )}
+            {canDelete && (
+              <Button variant="ghost" size="icon" title="Supprimer définitivement" onClick={onDelete}>
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">

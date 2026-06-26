@@ -11,7 +11,9 @@ import LevelsPage from '@/features/structure/LevelsPage';
 import AcademicYearsPage from '@/features/structure/AcademicYearsPage';
 import ClassesPage from '@/features/structure/ClassesPage';
 import ClassDetailPage from '@/features/structure/ClassDetailPage';
+import DocumentTypesPage from '@/features/structure/DocumentTypesPage';
 import StudentsPage from '@/features/schooling/StudentsPage';
+import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
 import ReinscriptionPage from '@/features/schooling/ReinscriptionPage';
@@ -52,6 +54,7 @@ function App() {
         <Route path="/inscriptions" element={<InscriptionsPage />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
+        <Route path="/students/:id" element={<StudentDetailPage />} />
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
@@ -64,6 +67,7 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
+        <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
         <Route path="/settings/planification" element={<PlanificationPage />} />
         <Route path="/settings/users" element={<UsersPage />} />

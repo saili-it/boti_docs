@@ -33,3 +33,13 @@ export {
 
 // Request scope helpers (active établissement, membership context)
 export { activeSchoolId, userContext } from './scope/index.js';
+
+// Object storage (MinIO)
+export {
+  storageClient,
+  ensureBucket,
+  putObject,
+  getObjectStream,
+  statObject,
+  removeObject,
+} from './storage/index.js';

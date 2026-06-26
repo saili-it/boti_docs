@@ -17,6 +17,8 @@ model Service {
 
   school School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   tarifs GrilleTarif[]
+  inscriptionServices InscriptionService[]
+  factureLines        FactureLine[]
 
   @@unique([schoolId, name])
   @@index([schoolId])

@@ -18,4 +18,12 @@ export const updateEmployeeSchema = createEmployeeSchema.partial().refine(
   { message: 'At least one field is required' }
 );
 
+// Lifecycle.
+export const EMPLOYEE_STATUS = { ACTIVE: 'active', ARCHIVED: 'archived' };
+export const archiveEmployeeSchema = z.object({ reason: z.string().min(1, 'Motif requis').max(300) });
+export const deleteEmployeeSchema = z.object({ reason: z.string().max(300).optional().nullable() });
+export const listEmployeeQuery = z.object({
+  status: z.enum([EMPLOYEE_STATUS.ACTIVE, EMPLOYEE_STATUS.ARCHIVED]).optional(),
+});
+
 export { EMPLOYEE_TYPES };

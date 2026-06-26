@@ -6,6 +6,7 @@ import {
   ForbiddenError,
 } from '@boti/core';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
+import { CLASS_STATUS } from '../schemas/class.schema.js';
 
 const DETAIL_INCLUDE = {
   school: { select: { id: true, name: true } },
@@ -21,10 +22,12 @@ const DETAIL_INCLUDE = {
  * verify the row belongs to it. This is the tenant enforcement layer.
  */
 export const classService = {
-  async list(scope, { siteId, academicYearId, levelId } = {}) {
+  async list(scope, { siteId, academicYearId, levelId, status } = {}) {
+    const statusFilter = status ? { status } : { status: CLASS_STATUS.ACTIVE };
     const classes = await prisma.class.findMany({
       where: {
         schoolId: scope,
+        ...statusFilter,
         ...(siteId ? { siteId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
         ...(levelId ? { levelId } : {}),
@@ -109,14 +112,39 @@ export const classService = {
     }
   },
 
-  async remove(scope, id) {
-    await this.getById(scope, id);
-    const enrollments = await prisma.enrollment.count({ where: { classId: id } });
-    if (enrollments > 0) {
-      throw new ConflictError(
-        `Class has ${enrollments} enrollment(s) and cannot be deleted`
-      );
+  /** Archive a class (soft, reversible) with a motif. */
+  async archive(scope, id, reason) {
+    const cls = await this.getById(scope, id);
+    if (cls.status === CLASS_STATUS.ARCHIVED) {
+      throw new BadRequestError('Class is already archived');
     }
+    return prisma.class.update({
+      where: { id },
+      data: { status: CLASS_STATUS.ARCHIVED, archiveReason: reason ?? null, archivedAt: new Date() },
+      include: DETAIL_INCLUDE,
+    });
+  },
+
+  /** Restore an archived class to active. */
+  async restore(scope, id) {
+    await this.getById(scope, id);
+    return prisma.class.update({
+      where: { id },
+      data: { status: CLASS_STATUS.ACTIVE, archiveReason: null, archivedAt: null },
+      include: DETAIL_INCLUDE,
+    });
+  },
+
+  /**
+   * Hard delete — removes the class permanently. Enrollments are NOT deleted:
+   * the FK on enrollment.classId is SetNull, so students are simply unassigned.
+   * The reason is for the audit log.
+   */
+  async remove(scope, id, reason) {
+    const cls = await this.getById(scope, id);
+    console.info(
+      `[class:delete] ${cls.displayName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+    );
     await prisma.class.delete({ where: { id } });
   },
 };

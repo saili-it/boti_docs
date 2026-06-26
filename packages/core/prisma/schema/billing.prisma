@@ -1,0 +1,93 @@
+// ============================================================================
+// Billing — the inscription dossier's financial side.
+//
+// Flow: an Inscription is validated → a Facture ("commande") is generated from
+// the chosen services (obligatoire for the niveau + chosen optionnels). The
+// parent pays it in one or several installments (Payment). When fully paid the
+// facture is signed → a Receipt (Reçu) is issued → the Student is created and
+// enrolled, and the inscription is marked completed.
+// ============================================================================
+
+// A Facture is the "commande" raised for a validated inscription. One per
+// inscription. Its total is the sum of its lines; paidAmount is the sum of its
+// payments; balance = total - paid.
+model Facture {
+  id            String @id @default(cuid())
+  schoolId      String
+  inscriptionId String @unique // the dossier this facture belongs to
+  number        String @unique // human-facing facture number (e.g. "FAC-2026-0001")
+
+  totalAmount Float @default(0) // sum of lines (cached for convenience)
+  paidAmount  Float @default(0) // sum of payments (recomputed on each payment)
+
+  // draft -> unpaid -> partial -> paid -> signed
+  // (signed is the terminal state that triggers the Receipt + Student creation)
+  status String @default("unpaid")
+
+  signedAt DateTime? // when the facture was signed (fully paid + confirmed)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  inscription Inscription   @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  lines       FactureLine[]
+  payments    Payment[]
+  receipt     Receipt?
+
+  @@index([schoolId, status])
+  @@map("factures")
+}
+
+// One billed service on a facture. Captures the price at facture time so later
+// grille changes don't rewrite history.
+model FactureLine {
+  id          String  @id @default(cuid())
+  factureId   String
+  serviceId   String?
+  label       String  // service name snapshot (e.g. "Transport")
+  amount      Float   @default(0)
+  obligatoire Boolean @default(true)
+
+  facture Facture  @relation(fields: [factureId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([factureId])
+  @@map("facture_lines")
+}
+
+// A payment (installment) recorded against a facture. The parent may pay in
+// several of these (e.g. 1000 then 500) until the facture is fully paid.
+model Payment {
+  id        String   @id @default(cuid())
+  factureId String
+  amount    Float
+  method    String   @default("cash") // "cash" | "cheque" | "virement" | "carte"
+  reference String? // cheque number, transaction ref…
+  paidAt    DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+
+  facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
+
+  @@index([factureId])
+  @@map("payments")
+}
+
+// A Reçu issued once the facture is fully paid and signed. Its creation is the
+// trigger that spawns the Student + Enrollment.
+model Receipt {
+  id        String   @id @default(cuid())
+  schoolId  String
+  factureId String   @unique
+  number    String   @unique // "REC-2026-0001"
+  amount    Float    @default(0) // total receipted (= facture total)
+  issuedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("receipts")
+}

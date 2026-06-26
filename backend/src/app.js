@@ -2,8 +2,9 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import multipart from '@fastify/multipart';
 import { ZodError } from 'zod';
-import { config, authPlugin, AppError } from '@boti/core';
+import { config, authPlugin, AppError, ensureBucket } from '@boti/core';
 import { authRoutes, roleRoutes, userRoutes } from '@boti/auth';
 import {
   groupRoutes,
@@ -15,6 +16,7 @@ import {
   planificationRoutes,
   periodRoutes,
   financeRoutes,
+  documentTypeRoutes,
 } from '@boti/structure';
 import {
   classRoutes,
@@ -24,6 +26,9 @@ import {
   inscriptionRoutes,
   preinscriptionRoutes,
   reinscriptionRoutes,
+  billingRoutes,
+  documentRoutes,
+  fileRoutes,
 } from '@boti/schooling';
 import { employeeRoutes } from '@boti/hr';
 
@@ -47,6 +52,8 @@ export async function buildApp(opts = {}) {
     max: config.RATE_LIMIT_MAX,
     timeWindow: config.RATE_LIMIT_WINDOW,
   });
+  // File uploads (student photos, inscription documents). 10 MB cap.
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
 
   // Core auth (JWT + authenticate/authorize decorators), available app-wide
   await app.register(authPlugin);
@@ -109,12 +116,16 @@ export async function buildApp(opts = {}) {
   await app.register(planificationRoutes, { prefix: '/api/planification' });
   await app.register(periodRoutes, { prefix: '/api/periods' });
   await app.register(financeRoutes, { prefix: '/api/finance' });
+  await app.register(documentTypeRoutes, { prefix: '/api/document-types' });
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.
   await app.register(preinscriptionRoutes, { prefix: '/api/preinscriptions' });
   await app.register(inscriptionRoutes, { prefix: '/api/inscriptions' });
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
+  await app.register(billingRoutes, { prefix: '/api/billing' });
+  await app.register(documentRoutes, { prefix: '/api/inscription-documents' });
+  await app.register(fileRoutes, { prefix: '/api/files' });
   await app.register(studentRoutes, { prefix: '/api/students' });
   await app.register(enrollmentRoutes, { prefix: '/api/enrollments' });
   await app.register(classRoutes, { prefix: '/api/classes' });

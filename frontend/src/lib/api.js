@@ -57,9 +57,36 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   return data;
 }
 
+/**
+ * Multipart file upload. Sends a single `file` field as FormData (the browser
+ * sets the multipart Content-Type + boundary). Returns parsed JSON.
+ */
+async function upload(path, file, { method = 'POST', field = 'file' } = {}) {
+  const token = useAuthStore.getState().token;
+  const form = new FormData();
+  form.append(field, file);
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: form,
+  });
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch { /* non-JSON */ }
+  if (!res.ok) {
+    if (res.status === 401) useAuthStore.getState().logout();
+    throw new ApiError(data?.message || res.statusText || 'Upload failed', res.status, data?.error, data?.details);
+  }
+  return data;
+}
+
 export const api = {
   get: (path, opts) => request(path, { ...opts, method: 'GET' }),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
   put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body }),
   del: (path, opts) => request(path, { ...opts, method: 'DELETE' }),
+  upload,
+  // Build an absolute URL for inline display (img src) of a served file.
+  fileUrl: (path) => `${BASE_URL}${path}`,
 };

@@ -30,6 +30,9 @@ model School {
   grilleTarifs    GrilleTarif[]
   discountReasons DiscountReason[]
   discounts       Discount[]
+  factures        Facture[]
+  receipts        Receipt[]
+  documentTypes   DocumentType[]
 
   @@index([groupId])
   @@map("schools")

@@ -1,0 +1,197 @@
+import {
+  prisma,
+  NotFoundError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+} from '@boti/core';
+import { FACTURE_STATUS } from '../schemas/billing.schema.js';
+import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
+import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
+import { nextSequence } from './sequence.service.js';
+
+const FACTURE_INCLUDE = {
+  lines: true,
+  payments: { orderBy: { paidAt: 'asc' } },
+  receipt: true,
+  inscription: {
+    select: { id: true, firstName: true, lastName: true, levelId: true, academicYearId: true },
+  },
+};
+
+/** Round to 2 decimals to avoid float drift when comparing balances. */
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export const billingService = {
+  /** Fetch a facture (scoped) with its lines, payments and receipt. */
+  async getFacture(scope, id) {
+    const f = await prisma.facture.findUnique({ where: { id }, include: FACTURE_INCLUDE });
+    if (!f) throw new NotFoundError('Facture not found');
+    if (f.schoolId !== scope) throw new ForbiddenError('Facture belongs to another établissement');
+    return f;
+  },
+
+  /** Fetch the facture for an inscription (the dossier's commande). */
+  async getFactureForInscription(scope, inscriptionId) {
+    const f = await prisma.facture.findUnique({
+      where: { inscriptionId },
+      include: FACTURE_INCLUDE,
+    });
+    if (!f) throw new NotFoundError('No facture for this inscription');
+    if (f.schoolId !== scope) throw new ForbiddenError('Facture belongs to another établissement');
+    return f;
+  },
+
+  /**
+   * Record one installment against a facture. Recomputes paidAmount and the
+   * status (unpaid -> partial -> paid). Cannot pay a signed facture or overpay.
+   */
+  async addPayment(scope, factureId, data) {
+    const facture = await this.getFacture(scope, factureId);
+    if (facture.status === FACTURE_STATUS.SIGNED) {
+      throw new ConflictError('Facture is already signed; no further payment allowed');
+    }
+    const amount = round2(data.amount);
+    if (amount <= 0) throw new BadRequestError('Payment amount must be positive');
+
+    const balance = round2(facture.totalAmount - facture.paidAmount);
+    if (amount > balance + 0.001) {
+      throw new BadRequestError(
+        `Payment ${amount} exceeds the remaining balance ${balance}`
+      );
+    }
+
+    return prisma.$transaction(async (tx) => {
+      await tx.payment.create({
+        data: {
+          factureId,
+          amount,
+          method: data.method ?? 'cash',
+          reference: data.reference ?? null,
+          paidAt: data.paidAt ?? new Date(),
+          note: data.note ?? null,
+        },
+      });
+
+      const paidAmount = round2(facture.paidAmount + amount);
+      const status =
+        paidAmount >= round2(facture.totalAmount)
+          ? FACTURE_STATUS.PAID
+          : paidAmount > 0
+            ? FACTURE_STATUS.PARTIAL
+            : FACTURE_STATUS.UNPAID;
+
+      return tx.facture.update({
+        where: { id: factureId },
+        data: { paidAmount, status },
+        include: FACTURE_INCLUDE,
+      });
+    });
+  },
+
+  /** Remove a payment (correction). Recomputes the facture totals/status. */
+  async removePayment(scope, paymentId) {
+    const payment = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: { facture: true },
+    });
+    if (!payment) throw new NotFoundError('Payment not found');
+    if (payment.facture.schoolId !== scope) {
+      throw new ForbiddenError('Payment belongs to another établissement');
+    }
+    if (payment.facture.status === FACTURE_STATUS.SIGNED) {
+      throw new ConflictError('Cannot alter payments of a signed facture');
+    }
+
+    return prisma.$transaction(async (tx) => {
+      await tx.payment.delete({ where: { id: paymentId } });
+      const paidAmount = round2(payment.facture.paidAmount - payment.amount);
+      const status =
+        paidAmount >= round2(payment.facture.totalAmount)
+          ? FACTURE_STATUS.PAID
+          : paidAmount > 0
+            ? FACTURE_STATUS.PARTIAL
+            : FACTURE_STATUS.UNPAID;
+      return tx.facture.update({
+        where: { id: payment.factureId },
+        data: { paidAmount, status },
+        include: FACTURE_INCLUDE,
+      });
+    });
+  },
+
+  /**
+   * SIGN — the terminal step. Only allowed once the facture is fully paid. In one
+   * transaction it: marks the facture signed, issues a Receipt (Reçu), creates
+   * the Student from the inscription's "infos personnel" + a niveau-level
+   * Enrollment, links them to the inscription, and marks the inscription
+   * completed. This is where the élève is created automatically in the DB.
+   */
+  async sign(scope, factureId) {
+    const facture = await this.getFacture(scope, factureId);
+    if (facture.status === FACTURE_STATUS.SIGNED) {
+      throw new ConflictError('Facture is already signed');
+    }
+    if (round2(facture.paidAmount) < round2(facture.totalAmount)) {
+      throw new ConflictError(
+        `Facture is not fully paid (${facture.paidAmount}/${facture.totalAmount})`
+      );
+    }
+
+    const ins = await prisma.inscription.findUnique({ where: { id: facture.inscriptionId } });
+    if (!ins) throw new NotFoundError('Inscription for this facture not found');
+
+    return prisma.$transaction(async (tx) => {
+      // 1. Sign the facture.
+      await tx.facture.update({
+        where: { id: factureId },
+        data: { status: FACTURE_STATUS.SIGNED, signedAt: new Date() },
+      });
+
+      // 2. Issue the Reçu.
+      const number = await nextSequence(tx, scope, 'RECEIPT');
+      await tx.receipt.create({
+        data: { schoolId: scope, factureId, number, amount: facture.totalAmount },
+      });
+
+      // 3. Create the élève (unless a réinscription, where the student exists).
+      let studentId = ins.studentId;
+      if (ins.type !== INSCRIPTION_TYPE.REINSCRIPTION && !studentId) {
+        const student = await tx.student.create({
+          data: {
+            schoolId: scope,
+            firstName: ins.firstName,
+            lastName: ins.lastName,
+            dateOfBirth: ins.dateOfBirth,
+            gender: ins.gender,
+            masarCode: ins.masarCode,
+          },
+        });
+        studentId = student.id;
+      }
+
+      // 4. Enroll into the niveau (classId NULL — affectation is a later step).
+      const enrollment = await tx.enrollment.create({
+        data: {
+          studentId,
+          levelId: ins.levelId,
+          academicYearId: ins.academicYearId,
+          classId: null,
+          status: ENROLLMENT_STATUS.ACTIVE,
+        },
+      });
+
+      // 5. Link + complete the inscription.
+      await tx.inscription.update({
+        where: { id: ins.id },
+        data: {
+          status: INSCRIPTION_STATUS.COMPLETED,
+          studentId,
+          enrollmentId: enrollment.id,
+        },
+      });
+
+      return tx.facture.findUnique({ where: { id: factureId }, include: FACTURE_INCLUDE });
+    });
+  },
+};

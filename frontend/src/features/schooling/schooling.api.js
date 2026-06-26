@@ -60,12 +60,79 @@ export function useGenerateClasses() {
   });
 }
 
-/** Validate an inscription → creates the Student + Enrollment. */
+/** Validate an inscription → generates the Facture ("commande"). */
 export function useValidateInscription() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => api.put(`/inscriptions/${id}/validate`),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
+      qc.invalidateQueries({ queryKey: ['/billing'] });
+    },
+  });
+}
+
+/**
+ * Services available for a niveau, from the grille (price + obligatoire). Used by
+ * the inscription form to pre-select obligatoires and offer optionnels.
+ */
+export function useGrilleServices(levelId) {
+  return useQuery({
+    queryKey: ['/finance/grille', levelId ?? 'none'],
+    enabled: Boolean(levelId),
+    queryFn: async () => {
+      const res = await api.get(`/finance/grille?levelId=${encodeURIComponent(levelId)}`);
+      // grid.rows[0].lines = one entry per service for the niveau.
+      const row = res.rows?.[0];
+      return (row?.lines ?? []).map((l) => ({
+        serviceId: l.serviceId,
+        name: l.serviceName,
+        price: l.price,
+        obligatoire: l.obligatoire,
+      }));
+    },
+  });
+}
+
+/** The facture (dossier) for an inscription. */
+export function useFacture(inscriptionId) {
+  return useQuery({
+    queryKey: ['/billing', 'inscription', inscriptionId],
+    enabled: Boolean(inscriptionId),
+    queryFn: async () =>
+      (await api.get(`/billing/inscription/${inscriptionId}/facture`)).facture,
+    retry: false, // 404 before validation is expected
+  });
+}
+
+/** Record a payment installment against a facture. */
+export function useAddPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ factureId, ...body }) => api.post(`/billing/factures/${factureId}/payments`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/billing'] });
+      qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
+    },
+  });
+}
+
+/** Remove a payment (correction). */
+export function useRemovePayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (paymentId) => api.del(`/billing/payments/${paymentId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['/billing'] }),
+  });
+}
+
+/** Sign a fully-paid facture → issues the Reçu and creates the élève. */
+export function useSignFacture() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (factureId) => api.put(`/billing/factures/${factureId}/sign`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/billing'] });
       qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
       qc.invalidateQueries({ queryKey: studentsResource.queryKey });
       qc.invalidateQueries({ queryKey: enrollmentsResource.queryKey });
@@ -79,6 +146,18 @@ export function useRejectInscription() {
   return useMutation({
     mutationFn: (id) => api.put(`/inscriptions/${id}/reject`),
     onSuccess: () => qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey }),
+  });
+}
+
+/** Permanently delete an inscription dossier (with a motif for the audit log). */
+export function useDeleteInscription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => api.del(`/inscriptions/${id}`, { body: { reason: reason || null } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
+      qc.invalidateQueries({ queryKey: ['/billing'] });
+    },
   });
 }
 

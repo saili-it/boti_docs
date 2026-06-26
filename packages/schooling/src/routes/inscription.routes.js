@@ -14,6 +14,7 @@ import { inscriptionService } from '../services/inscription.service.js';
 export default async function inscriptionRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:write')] };
+  const canDelete = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:delete')] };
 
   const clean = (b) => ({ ...b, contactEmail: b.contactEmail || null });
 
@@ -49,8 +50,9 @@ export default async function inscriptionRoutes(fastify) {
     inscription: await inscriptionService.reject(activeSchoolId(request), request.params.id),
   }));
 
-  fastify.delete('/:id', canWrite, async (request, reply) => {
-    await inscriptionService.remove(activeSchoolId(request), request.params.id);
+  fastify.delete('/:id', canDelete, async (request, reply) => {
+    const reason = request.body?.reason ?? null;
+    await inscriptionService.remove(activeSchoolId(request), request.params.id, reason);
     return reply.code(204).send();
   });
 }
