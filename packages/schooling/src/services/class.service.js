@@ -5,6 +5,7 @@ import {
   ConflictError,
   ForbiddenError,
 } from '@boti/core';
+import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 
 const DETAIL_INCLUDE = {
   school: { select: { id: true, name: true } },
@@ -21,7 +22,7 @@ const DETAIL_INCLUDE = {
  */
 export const classService = {
   async list(scope, { siteId, academicYearId, levelId } = {}) {
-    return prisma.class.findMany({
+    const classes = await prisma.class.findMany({
       where: {
         schoolId: scope,
         ...(siteId ? { siteId } : {}),
@@ -31,6 +32,24 @@ export const classService = {
       orderBy: { displayName: 'asc' },
       include: DETAIL_INCLUDE,
     });
+    if (!classes.length) return classes;
+
+    // Attach a per-class gender breakdown (active enrollments only) so the UI can
+    // show "Filles X% · Garçons Y%". One query for all classes, aggregated in JS.
+    const ids = classes.map((c) => c.id);
+    const rows = await prisma.enrollment.findMany({
+      where: { classId: { in: ids }, status: ENROLLMENT_STATUS.ACTIVE },
+      select: { classId: true, student: { select: { gender: true } } },
+    });
+    const stats = new Map(ids.map((id) => [id, { total: 0, male: 0, female: 0, unknown: 0 }]));
+    for (const r of rows) {
+      const s = stats.get(r.classId);
+      s.total += 1;
+      if (r.student?.gender === 'M') s.male += 1;
+      else if (r.student?.gender === 'F') s.female += 1;
+      else s.unknown += 1;
+    }
+    return classes.map((c) => ({ ...c, stats: stats.get(c.id) }));
   },
 
   async getById(scope, id) {
@@ -43,6 +62,28 @@ export const classService = {
       throw new ForbiddenError('Class belongs to another établissement');
     }
     return cls;
+  },
+
+  /** A class with its enrolled students (for the class detail page). */
+  async getWithStudents(scope, id) {
+    const cls = await this.getById(scope, id);
+    const enrollments = await prisma.enrollment.findMany({
+      where: { classId: id, status: ENROLLMENT_STATUS.ACTIVE },
+      include: {
+        student: {
+          select: { id: true, firstName: true, lastName: true, gender: true, masarCode: true },
+        },
+      },
+      orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
+    });
+    const students = enrollments.map((e) => ({ enrollmentId: e.id, ...e.student }));
+    const stats = {
+      total: students.length,
+      male: students.filter((s) => s.gender === 'M').length,
+      female: students.filter((s) => s.gender === 'F').length,
+      unknown: students.filter((s) => s.gender !== 'M' && s.gender !== 'F').length,
+    };
+    return { ...cls, students, stats };
   },
 
   async create(scope, data) {

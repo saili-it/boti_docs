@@ -8,6 +8,7 @@ export const createClassSchema = z.object({
   siteId: z.string().min(1).optional().nullable(),
   section: z.string().min(1).max(40),
   displayName: z.string().min(1).max(80),
+  masarTitle: z.string().max(80).optional().nullable(),
   capacity: z.number().int().positive().max(500).optional(),
 });
 

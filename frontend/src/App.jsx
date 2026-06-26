@@ -10,6 +10,7 @@ import PlanificationPage from '@/features/structure/PlanificationPage';
 import LevelsPage from '@/features/structure/LevelsPage';
 import AcademicYearsPage from '@/features/structure/AcademicYearsPage';
 import ClassesPage from '@/features/structure/ClassesPage';
+import ClassDetailPage from '@/features/structure/ClassDetailPage';
 import StudentsPage from '@/features/schooling/StudentsPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
@@ -52,6 +53,7 @@ function App() {
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/classes" element={<ClassesPage />} />
+        <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/employees" element={<EmployeesPage />} />

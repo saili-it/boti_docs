@@ -6,6 +6,7 @@ model Class {
   siteId         String?
   section        String // "RED", "BLUE", "WHITE", etc.
   displayName    String // e.g., "CP RED"
+  masarTitle     String? // "Massar Titre" — the class title as it appears in MASSAR
   capacity       Int      @default(30)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

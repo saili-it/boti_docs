@@ -17,6 +17,11 @@ export default async function classRoutes(fastify) {
     class: await classService.getById(activeSchoolId(request), request.params.id),
   }));
 
+  // Class detail with its enrolled students (for the class detail page).
+  fastify.get('/:id/students', canRead, async (request) => ({
+    class: await classService.getWithStudents(activeSchoolId(request), request.params.id),
+  }));
+
   fastify.post('/', canWrite, async (request, reply) => {
     const scope = activeSchoolId(request);
     const body = createClassSchema.parse(request.body);
