@@ -3,25 +3,25 @@ import { groupsResource } from '@/lib/resources';
 import { groupSchema as schema } from './structure.schemas';
 
 const fields = [
-  { name: 'name', label: 'Name', type: 'text', required: true },
-  { name: 'code', label: 'Code', type: 'text', placeholder: 'e.g. GSA' },
-  { name: 'address', label: 'Address', type: 'text' },
-  { name: 'phone', label: 'Phone', type: 'text' },
+  { name: 'name', label: 'Nom', type: 'text', required: true },
+  { name: 'code', label: 'Code', type: 'text', placeholder: 'ex. GSA' },
+  { name: 'address', label: 'Adresse', type: 'text' },
+  { name: 'phone', label: 'Téléphone', type: 'text' },
   { name: 'email', label: 'Email', type: 'text' },
 ];
 
 const columns = [
-  { key: 'name', label: 'Name' },
+  { key: 'name', label: 'Nom' },
   { key: 'code', label: 'Code' },
-  { key: 'phone', label: 'Phone' },
-  { key: 'schools', label: 'Schools', render: (r) => r._count?.schools ?? 0 },
+  { key: 'phone', label: 'Téléphone' },
+  { key: 'schools', label: 'Établissements', render: (r) => r._count?.schools ?? 0 },
 ];
 
 export default function GroupsPage() {
   return (
     <ResourcePage
-      title="Groups"
-      description="Groupes scolaires — the top level of the org."
+      title="Groupes"
+      description="Groupes scolaires — le niveau supérieur de l'organisation."
       resource={groupsResource}
       schema={schema}
       columns={columns}

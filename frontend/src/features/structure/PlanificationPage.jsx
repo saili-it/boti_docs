@@ -58,7 +58,7 @@ export default function PlanificationPage() {
     return { inscriptions, classes, targetClasses, targetHeadcount };
   }, [rows, draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
 
   const setField = (levelId, key, value) =>
     setDraft((d) => ({ ...d, [levelId]: { ...d[levelId], [key]: value } }));
@@ -85,7 +85,7 @@ export default function PlanificationPage() {
 
   const saveRow = (levelId) => {
     if (!data?.nextYear) {
-      toast.error('No next année to plan for');
+      toast.error('Aucune année suivante à planifier');
       return;
     }
     const d = draft[levelId] || {};
@@ -99,7 +99,7 @@ export default function PlanificationPage() {
       },
       {
         onSuccess: () => toast.success('Objectif enregistré'),
-        onError: (e) => toast.error(e.message || 'Save failed'),
+        onError: (e) => toast.error(e.message || 'Échec de l’enregistrement'),
         onSettled: () => setSavingId(null),
       }
     );
@@ -110,7 +110,7 @@ export default function PlanificationPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Objectifs d'inscriptions par niveau</h1>
         <p className="text-sm text-muted-foreground">
-          Plan next year's capacity per niveau. <span className="text-foreground">Effectif cible</span> ={' '}
+          Planifiez la capacité de l'année prochaine par niveau. <span className="text-foreground">Effectif cible</span> ={' '}
           Classes ciblées × Moyenne par classe.
         </p>
       </div>
@@ -133,11 +133,11 @@ export default function PlanificationPage() {
                   Niveau
                 </th>
                 <th colSpan={3} className="border-l bg-orange-500/10 py-2 text-center text-sm font-bold text-orange-600 dark:text-orange-400">
-                  {data?.currentYear?.label ?? 'Current'}
+                  {data?.currentYear?.label ?? 'Actuelle'}
                   <span className="ml-1 text-xs font-normal opacity-70">réel</span>
                 </th>
                 <th colSpan={5} className="border-l bg-primary/10 py-2 text-center text-sm font-bold text-primary">
-                  {data?.nextYear?.label ?? 'Next'}
+                  {data?.nextYear?.label ?? 'Suivante'}
                   <span className="ml-1 text-xs font-normal opacity-70">objectifs</span>
                 </th>
               </tr>
@@ -157,7 +157,7 @@ export default function PlanificationPage() {
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-muted-foreground">
-                    No niveaux yet.
+                    Aucun niveau pour le moment.
                   </td>
                 </tr>
               )}
@@ -263,7 +263,7 @@ export default function PlanificationPage() {
 
       {!data?.nextYear && (
         <p className="text-sm text-amber-600">
-          No next année found — open Academic Years so the next year is created, then plan here.
+          Aucune année suivante trouvée — ouvrez « Années scolaires » pour que l'année suivante soit créée, puis planifiez ici.
         </p>
       )}
     </div>

@@ -37,7 +37,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
         if (ok) toast.success(ok);
         return r;
       })
-      .catch((e) => setError(e?.message || 'Action failed'));
+      .catch((e) => setError(e?.message || 'Échec de l’action'));
 
   // Écoles not yet granted to this user.
   const grantedIds = new Set((memberships || []).map((m) => m.schoolId));
@@ -46,7 +46,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
   const onAdd = () => {
     if (!newSchool || !newRole) return;
     setError(null);
-    run(add.mutateAsync({ schoolId: newSchool, role: newRole }), 'Access granted').then(() => {
+    run(add.mutateAsync({ schoolId: newSchool, role: newRole }), 'Accès accordé').then(() => {
       setNewSchool('');
       setNewRole('');
     });
@@ -57,13 +57,13 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
   return (
     <Dialog open={open} onClose={onClose} className="max-w-lg">
       <DialogHeader
-        title="Établissement access"
+        title="Accès établissement"
         description={user?.email ?? ''}
       />
 
       <div className="space-y-2">
         {(memberships || []).length === 0 && (
-          <p className="text-sm text-muted-foreground">No établissement access yet.</p>
+          <p className="text-sm text-muted-foreground">Aucun accès à un établissement pour le moment.</p>
         )}
         {(memberships || []).map((m) => (
           <div key={m.schoolId} className="flex items-center gap-2 rounded-md border px-3 py-2">
@@ -75,7 +75,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
               disabled={busy}
               onChange={(e) => {
                 setError(null);
-                run(updateRole.mutateAsync({ schoolId: m.schoolId, role: e.target.value }), 'Role updated');
+                run(updateRole.mutateAsync({ schoolId: m.schoolId, role: e.target.value }), 'Rôle mis à jour');
               }}
               className="h-8 w-40"
             >
@@ -91,7 +91,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
               disabled={busy}
               onClick={() => {
                 setError(null);
-                run(remove.mutateAsync(m.schoolId), 'Access revoked');
+                run(remove.mutateAsync(m.schoolId), 'Accès révoqué');
               }}
             >
               <Trash2 className="h-4 w-4 text-destructive" />
@@ -103,12 +103,12 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
       {/* Add access */}
       <div className="mt-5">
         <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
-          Grant access
+          Accorder l’accès
         </div>
         <div className="flex gap-2">
           <Select value={newSchool} onChange={(e) => setNewSchool(e.target.value)} className="flex-1">
             <option value="">
-              {available.length ? '— établissement —' : 'No more écoles to grant'}
+              {available.length ? '— établissement —' : 'Aucun autre établissement à accorder'}
             </option>
             {available.map((s) => (
               <option key={s.id} value={s.id}>
@@ -117,7 +117,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
             ))}
           </Select>
           <Select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-40">
-            <option value="">— role —</option>
+            <option value="">— rôle —</option>
             {(roles || []).map((r) => (
               <option key={r.id} value={r.name}>
                 {r.label}
@@ -125,7 +125,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
             ))}
           </Select>
           <Button onClick={onAdd} disabled={!newSchool || !newRole || busy}>
-            Add
+            Ajouter
           </Button>
         </div>
       </div>
@@ -134,7 +134,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
-          Done
+          Terminé
         </Button>
       </DialogFooter>
     </Dialog>

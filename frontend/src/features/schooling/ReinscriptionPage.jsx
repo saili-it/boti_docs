@@ -42,9 +42,9 @@ export default function ReinscriptionPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Réinscription</h1>
         <p className="text-sm text-muted-foreground">
-          Re-enroll existing students into a new année. Mark each as passed or repeating;
-          the target niveau fills in automatically (and can be overridden). Réinscriptions
-          then wait for validation below — separate from new inscriptions.
+          Réinscrivez les élèves existants dans une nouvelle année. Indiquez pour chacun s'il passe
+          ou redouble ; le niveau cible se remplit automatiquement (et peut être modifié). Les
+          réinscriptions attendent ensuite la validation ci-dessous — séparément des nouvelles inscriptions.
         </p>
       </div>
 
@@ -115,8 +115,8 @@ function CreateSection({ levels, years, canWrite }) {
     setSelected(allChecked ? new Set() : new Set(eligible.map((r) => r.studentId)));
 
   const load = () => {
-    if (!fromYearId || !toYearId) return toast.error('Pick both a source and target année');
-    if (fromYearId === toYearId) return toast.error('Source and target année must differ');
+    if (!fromYearId || !toYearId) return toast.error('Choisissez une année source et une année cible');
+    if (fromYearId === toYearId) return toast.error("L'année source et l'année cible doivent être différentes");
     setLoaded(true);
   };
 
@@ -124,65 +124,65 @@ function CreateSection({ levels, years, canWrite }) {
     const items = [...selected]
       .map((studentId) => ({ studentId, levelId: targets[studentId] }))
       .filter((i) => i.levelId);
-    if (!items.length) return toast.error('Select students and ensure each has a target niveau');
+    if (!items.length) return toast.error('Sélectionnez des élèves et assurez-vous que chacun a un niveau cible');
     createMut.mutate(
       { toYearId, items },
       {
         onSuccess: (res) => {
           toast.success(
-            `Re-enrolled ${res.created} student(s)` +
-              (res.skipped ? `, skipped ${res.skipped} already handled` : '')
+            `${res.created} élève(s) réinscrit(s)` +
+              (res.skipped ? `, ${res.skipped} déjà traité(s) ignoré(s)` : '')
           );
           cohortQ.refetch();
         },
-        onError: (e) => toast.error(e.message || 'Réinscription failed'),
+        onError: (e) => toast.error(e.message || 'Échec de la réinscription'),
       }
     );
   };
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold">1. Re-enroll students</h2>
+      <h2 className="text-lg font-semibold">1. Réinscrire les élèves</h2>
 
       <Card>
         <CardContent className="flex flex-wrap items-end gap-4 pt-6">
           <div className="space-y-1">
-            <Label>From année</Label>
+            <Label>Année source</Label>
             <Select className="w-40" value={fromYearId} onChange={(e) => { setFromYearId(e.target.value); setLoaded(false); }}>
-              <option value="">Select…</option>
+              <option value="">Sélectionner…</option>
               {(years || []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
-            <Label>To année</Label>
+            <Label>Année cible</Label>
             <Select className="w-40" value={toYearId} onChange={(e) => { setToYearId(e.target.value); setLoaded(false); }}>
-              <option value="">Select…</option>
-              {(years || []).map((y) => <option key={y.id} value={y.id}>{y.label}{y.isCurrent ? ' (current)' : ''}</option>)}
+              <option value="">Sélectionner…</option>
+              {(years || []).map((y) => <option key={y.id} value={y.id}>{y.label}{y.isCurrent ? ' (actuelle)' : ''}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
-            <Label>Source niveau (optional)</Label>
+            <Label>Niveau source (optionnel)</Label>
             <Select className="w-44" value={fromLevelId} onChange={(e) => { setFromLevelId(e.target.value); setLoaded(false); }}>
-              <option value="">All niveaux</option>
+              <option value="">Tous les niveaux</option>
               {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
             </Select>
           </div>
-          <Button variant="outline" onClick={load}><RefreshCw className="h-4 w-4" /> Load students</Button>
+          <Button variant="outline" onClick={load}><RefreshCw className="h-4 w-4" /> Charger les élèves</Button>
         </CardContent>
       </Card>
 
       {loaded && (
         cohortQ.isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-sm text-muted-foreground">Chargement…</p>
         ) : rows.length === 0 ? (
-          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No students in the source année / niveau.</CardContent></Card>
+          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Aucun élève dans l'année / le niveau source.</CardContent></Card>
         ) : (
           <>
             {canWrite && (
               <div className="flex items-center gap-3">
-                <Badge variant="secondary">{selected.size} selected</Badge>
+                <Badge variant="secondary">{selected.size} sélectionné(s)</Badge>
                 <Button disabled={createMut.isPending || selected.size === 0} onClick={submit}>
-                  <Users className="h-4 w-4" /> Réinscrire selected
+                  <Users className="h-4 w-4" /> Réinscrire la sélection
                 </Button>
               </div>
             )}
@@ -192,10 +192,10 @@ function CreateSection({ levels, years, canWrite }) {
                   <TableHeader>
                     <TableRow>
                       {canWrite && <TableHead className="w-8"><input type="checkbox" checked={allChecked} onChange={toggleAll} /></TableHead>}
-                      <TableHead>Student</TableHead>
-                      <TableHead>Current niveau</TableHead>
-                      <TableHead>Decision</TableHead>
-                      <TableHead>Target niveau</TableHead>
+                      <TableHead>Élève</TableHead>
+                      <TableHead>Niveau actuel</TableHead>
+                      <TableHead>Décision</TableHead>
+                      <TableHead>Niveau cible</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -211,13 +211,13 @@ function CreateSection({ levels, years, canWrite }) {
                         <TableCell>{c.currentLevel?.labelFr ?? '—'}</TableCell>
                         <TableCell>
                           {c.alreadyHandled ? (
-                            <Badge variant="muted">re-enrolled</Badge>
+                            <Badge variant="muted">réinscrit</Badge>
                           ) : (
                             <div className="flex gap-1">
                               <Button size="sm" variant={decisions[c.studentId] === 'passed' ? 'default' : 'outline'}
-                                onClick={() => setDecision(c.studentId, 'passed')}>Passed</Button>
+                                onClick={() => setDecision(c.studentId, 'passed')}>Passe</Button>
                               <Button size="sm" variant={decisions[c.studentId] === 'repeat' ? 'default' : 'outline'}
-                                onClick={() => setDecision(c.studentId, 'repeat')}>Repeat</Button>
+                                onClick={() => setDecision(c.studentId, 'repeat')}>Redouble</Button>
                             </div>
                           )}
                         </TableCell>
@@ -227,7 +227,7 @@ function CreateSection({ levels, years, canWrite }) {
                           ) : (
                             <Select className="h-8 w-44" value={targets[c.studentId] ?? ''}
                               onChange={(e) => setTargets((t) => ({ ...t, [c.studentId]: e.target.value }))}>
-                              <option value="">Select niveau…</option>
+                              <option value="">Sélectionner un niveau…</option>
                               {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
                             </Select>
                           )}
@@ -250,8 +250,8 @@ function CreateSection({ levels, years, canWrite }) {
 const STATUS_TABS = [
   { value: 'all', label: 'Tous' },
   { value: 'pending_validation', label: 'En attente' },
-  { value: 'validated', label: 'Validated' },
-  { value: 'rejected', label: 'Rejected' },
+  { value: 'validated', label: 'Validées' },
+  { value: 'rejected', label: 'Rejetées' },
 ];
 
 const statusBadge = (s) => (s === 'validated' ? 'success' : s === 'rejected' ? 'muted' : 'secondary');
@@ -268,7 +268,7 @@ function QueueSection({ canWrite }) {
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold">
-        2. Validation queue
+        2. File de validation
         {!isLoading && (
           <span className="ml-2 text-sm font-normal text-muted-foreground">
             ({list?.length ?? 0})
@@ -284,10 +284,10 @@ function QueueSection({ canWrite }) {
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : !list?.length ? (
         <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">
-          {status === 'all' ? 'No réinscriptions yet.' : 'No réinscriptions with this status.'}
+          {status === 'all' ? 'Aucune réinscription pour le moment.' : 'Aucune réinscription avec ce statut.'}
         </CardContent></Card>
       ) : (
         <Card>
@@ -295,10 +295,10 @@ function QueueSection({ canWrite }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Target niveau</TableHead>
-                  <TableHead>Year</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Élève</TableHead>
+                  <TableHead>Niveau cible</TableHead>
+                  <TableHead>Année</TableHead>
+                  <TableHead>Statut</TableHead>
                   {canWrite && <TableHead className="text-right">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
@@ -313,16 +313,16 @@ function QueueSection({ canWrite }) {
                       <TableCell className="text-right">
                         {ins.status === 'pending_validation' ? (
                           <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="icon" title="Reject" disabled={reject.isPending}
+                            <Button variant="ghost" size="icon" title="Rejeter" disabled={reject.isPending}
                               onClick={() => reject.mutate(ins.id, {
-                                onSuccess: () => toast.success('Réinscription rejected'),
-                                onError: (e) => toast.error(e.message || 'Reject failed'),
+                                onSuccess: () => toast.success('Réinscription rejetée'),
+                                onError: (e) => toast.error(e.message || 'Échec du rejet'),
                               })}><X className="h-4 w-4 text-red-600" /></Button>
                             <Button size="sm" disabled={validate.isPending}
                               onClick={() => validate.mutate(ins.id, {
-                                onSuccess: () => toast.success('Validated — student re-enrolled'),
-                                onError: (e) => toast.error(e.message || 'Validation failed'),
-                              })}><Check className="h-4 w-4" /> Validate</Button>
+                                onSuccess: () => toast.success('Validée — élève réinscrit'),
+                                onError: (e) => toast.error(e.message || 'Échec de la validation'),
+                              })}><Check className="h-4 w-4" /> Valider</Button>
                           </div>
                         ) : (
                           <span className="text-muted-foreground text-xs">—</span>

@@ -101,8 +101,8 @@ export default function RolesPage() {
     save.mutate(
       { id: selectedId, permissions: [...draft] },
       {
-        onSuccess: () => toast.success(`Permissions saved for ${selected.label}`),
-        onError: (e) => toast.error(e?.message || 'Save failed'),
+        onSuccess: () => toast.success(`Permissions enregistrées pour ${selected.label}`),
+        onError: (e) => toast.error(e?.message || 'Échec de l’enregistrement'),
       }
     );
   };
@@ -132,12 +132,12 @@ export default function RolesPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-brand" />
-          <h1 className="text-2xl font-bold text-gray-900">Roles &amp; Access</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Rôles &amp; accès</h1>
         </div>
         <p className="mt-1 text-sm text-gray-500">
-          Permissions apply to{' '}
-          <span className="font-medium text-brand-dark">{activeSchool || 'the current établissement'}</span>.
-          Switch établissement to manage another.
+          Les permissions s'appliquent à{' '}
+          <span className="font-medium text-brand-dark">{activeSchool || 'l’établissement actuel'}</span>.
+          Changez d'établissement pour en gérer un autre.
         </p>
       </div>
 
@@ -169,7 +169,7 @@ export default function RolesPage() {
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-gray-900 truncate">{r.label}</div>
                   <div className="text-xs text-muted-foreground">
-                    {wild ? 'All permissions' : `${grantedCount(r)} / ${totalPerms} permissions`}
+                    {wild ? 'Toutes les permissions' : `${grantedCount(r)} / ${totalPerms} permissions`}
                   </div>
                 </div>
                 <ChevronRight className={cn('h-4 w-4 shrink-0', active ? 'text-brand' : 'text-gray-300')} />
@@ -183,7 +183,7 @@ export default function RolesPage() {
           {!selected ? (
             <Card>
               <CardContent className="py-16 text-center text-sm text-muted-foreground">
-                Select a role to edit its permissions.
+                Sélectionnez un rôle pour modifier ses permissions.
               </CardContent>
             </Card>
           ) : (
@@ -203,13 +203,13 @@ export default function RolesPage() {
                     <div className="font-semibold text-gray-900 leading-tight">{selected.label}</div>
                     <div className="text-xs text-muted-foreground">
                       <code>{selected.name}</code>
-                      {selected.isSystem && <Badge variant="muted" className="ml-2">system</Badge>}
+                      {selected.isSystem && <Badge variant="muted" className="ml-2">système</Badge>}
                     </div>
                   </div>
                 </div>
                 {!isWildcard && (
                   <Badge variant="secondary">
-                    {draft.size} / {totalPerms} selected
+                    {draft.size} / {totalPerms} sélectionnées
                   </Badge>
                 )}
               </div>
@@ -219,8 +219,8 @@ export default function RolesPage() {
                   <div className="flex items-start gap-3 rounded-md bg-brand-yellow/10 p-4">
                     <Crown className="mt-0.5 h-5 w-5 text-yellow-600 shrink-0" />
                     <div className="text-sm text-gray-700">
-                      <span className="font-medium">Full access.</span> This role holds every
-                      permission (super admin) and can’t be narrowed here.
+                      <span className="font-medium">Accès complet.</span> Ce rôle détient toutes les
+                      permissions (super admin) et ne peut pas être restreint ici.
                     </div>
                   </div>
                 </CardContent>
@@ -245,7 +245,7 @@ export default function RolesPage() {
                                       onClick={() => toggleColumn(action, !cs.all)}
                                       className="text-[10px] font-normal text-brand hover:text-brand-dark"
                                     >
-                                      {cs.all ? 'none' : 'all'}
+                                      {cs.all ? 'aucune' : 'toutes'}
                                     </button>
                                   )}
                                 </div>
@@ -266,7 +266,7 @@ export default function RolesPage() {
                                   onClick={() => toggleResource(group, !allOn)}
                                   disabled={!canWrite}
                                   className="group flex items-center gap-2 text-left disabled:cursor-default"
-                                  title={canWrite ? 'Toggle all for this module' : undefined}
+                                  title={canWrite ? 'Tout activer/désactiver pour ce module' : undefined}
                                 >
                                   <span className="font-medium text-gray-800">{group.label}</span>
                                   <span className="text-xs text-muted-foreground">
@@ -315,14 +315,14 @@ export default function RolesPage() {
               {canWrite && !isWildcard && (
                 <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
                   {dirty && (
-                    <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span>
+                    <span className="mr-auto text-xs text-muted-foreground">Modifications non enregistrées</span>
                   )}
                   <Button variant="outline" size="sm" onClick={reset} disabled={!dirty || save.isPending}>
-                    Reset
+                    Réinitialiser
                   </Button>
                   <Button size="sm" onClick={onSave} disabled={!dirty || save.isPending}>
                     <Save className="h-4 w-4" />
-                    {save.isPending ? 'Saving…' : 'Save changes'}
+                    {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
                   </Button>
                 </div>
               )}

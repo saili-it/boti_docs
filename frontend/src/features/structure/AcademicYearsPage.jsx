@@ -23,24 +23,24 @@ const nextLabel = () => {
 
 const columns = [
   { key: 'label', label: 'Année' },
-  { key: 'startDate', label: 'Start', render: (r) => fmt(r.startDate) },
-  { key: 'endDate', label: 'End', render: (r) => fmt(r.endDate) },
+  { key: 'startDate', label: 'Début', render: (r) => fmt(r.startDate) },
+  { key: 'endDate', label: 'Fin', render: (r) => fmt(r.endDate) },
   {
     key: 'isCurrent',
-    label: 'Status',
+    label: 'Statut',
     render: (r) => {
-      if (r.isCurrent) return <Badge variant="success">Current</Badge>;
-      if (r.label === nextLabel()) return <Badge variant="secondary">Next</Badge>;
+      if (r.isCurrent) return <Badge variant="success">Actuelle</Badge>;
+      if (r.label === nextLabel()) return <Badge variant="secondary">Suivante</Badge>;
       return <span className="text-muted-foreground">—</span>;
     },
   },
 ];
 
 const fields = [
-  { name: 'label', label: 'Label', type: 'text', required: true, placeholder: '2025/2026' },
-  { name: 'startDate', label: 'Start date', type: 'date', required: true },
-  { name: 'endDate', label: 'End date', type: 'date', required: true },
-  { name: 'isCurrent', label: 'Set as current year', type: 'checkbox' },
+  { name: 'label', label: 'Libellé', type: 'text', required: true, placeholder: '2025/2026' },
+  { name: 'startDate', label: 'Date de début', type: 'date', required: true },
+  { name: 'endDate', label: 'Date de fin', type: 'date', required: true },
+  { name: 'isCurrent', label: 'Définir comme année actuelle', type: 'checkbox' },
 ];
 
 export default function AcademicYearsPage() {
@@ -57,8 +57,8 @@ export default function AcademicYearsPage() {
   return (
     <>
       <ResourcePage
-        title="Academic Years"
-        description="Years run 01 Sept → 30 June and are managed automatically — the current and next year appear on their own, and 'Current' rolls over each September. Semesters (périodes) are defined once via 'Gestion des périodes' and apply to every year."
+        title="Années scolaires"
+        description="Les années vont du 01 sept. au 30 juin et sont gérées automatiquement — l'année actuelle et la suivante apparaissent d'elles-mêmes, et « Actuelle » bascule chaque mois de septembre. Les semestres (périodes) sont définis une seule fois via « Gestion des périodes » et s'appliquent à chaque année."
         resource={academicYearsResource}
         schema={schema}
         columns={columns}

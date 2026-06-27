@@ -28,9 +28,9 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
     try {
       await update.mutateAsync({ id: pick, employeeId: employee.id });
       setPick('');
-      toast.success('Account linked');
+      toast.success('Compte lié');
     } catch (e) {
-      setError(e?.message || 'Could not attach user');
+      setError(e?.message || 'Impossible de lier l’utilisateur');
     }
   };
 
@@ -38,23 +38,23 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
     setError(null);
     try {
       await update.mutateAsync({ id: userId, employeeId: null });
-      toast.success('Account detached');
+      toast.success('Compte délié');
     } catch (e) {
-      setError(e?.message || 'Could not detach user');
+      setError(e?.message || 'Impossible de délier l’utilisateur');
     }
   };
 
   return (
     <Dialog open={open} onClose={onClose}>
       <DialogHeader
-        title="Linked accounts"
+        title="Comptes liés"
         description={employee ? `${employee.firstName} ${employee.lastName}` : ''}
       />
 
       {/* Linked accounts */}
       <div className="space-y-2">
         {linked.length === 0 && (
-          <p className="text-sm text-muted-foreground">No accounts linked yet.</p>
+          <p className="text-sm text-muted-foreground">Aucun compte lié pour le moment.</p>
         )}
         {linked.map((u) => (
           <div
@@ -73,7 +73,7 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
               onClick={() => detach(u.id)}
               disabled={update.isPending}
             >
-              <Link2Off className="h-4 w-4" /> Detach
+              <Link2Off className="h-4 w-4" /> Délier
             </Button>
           </div>
         ))}
@@ -82,12 +82,12 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
       {/* Attach an existing standalone user */}
       <div className="mt-5">
         <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
-          Attach an existing account
+          Lier un compte existant
         </div>
         <div className="flex gap-2">
           <Select value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1">
             <option value="">
-              {attachable.length ? '— select a standalone user —' : 'No unlinked users available'}
+              {attachable.length ? '— sélectionner un utilisateur non lié —' : 'Aucun utilisateur non lié disponible'}
             </option>
             {attachable.map((u) => (
               <option key={u.id} value={u.id}>
@@ -96,11 +96,11 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
             ))}
           </Select>
           <Button onClick={attach} disabled={!pick || update.isPending}>
-            Attach
+            Lier
           </Button>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Only users with no employee can be attached. Create accounts on the Users page.
+          Seuls les utilisateurs sans employé peuvent être liés. Créez les comptes sur la page Utilisateurs.
         </p>
       </div>
 
@@ -108,7 +108,7 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
-          Done
+          Terminé
         </Button>
       </DialogFooter>
     </Dialog>

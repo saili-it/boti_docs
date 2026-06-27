@@ -55,7 +55,7 @@ export default function ResourceForm({
 
             {f.type === 'select' ? (
               <Select id={f.name} {...register(f.name)}>
-                <option value="">— select —</option>
+                <option value="">— sélectionner —</option>
                 {(f.options || []).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -87,10 +87,10 @@ export default function ResourceForm({
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            Annuler
           </Button>
           <Button type="submit" disabled={submitting}>
-            {submitting ? 'Saving…' : 'Save'}
+            {submitting ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
         </DialogFooter>
       </form>

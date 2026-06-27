@@ -30,29 +30,29 @@ import { useAuthStore } from '@/stores/auth.store';
 
 // Top-level operational nav. Shown if the user holds the read permission.
 const NAV = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
   { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
   { to: '/reinscription', label: 'Réinscription', icon: RefreshCw, perm: 'enrollment:write' },
-  { to: '/students', label: 'Students', icon: Baby, perm: 'student:read' },
+  { to: '/students', label: 'Élèves', icon: Baby, perm: 'student:read' },
   { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
   { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
-  { to: '/class-generation', label: 'Class generation', icon: Wand2, perm: 'class:write' },
-  { to: '/employees', label: 'Employees', icon: Users, perm: 'employee:read' },
+  { to: '/class-generation', label: 'Génération des classes', icon: Wand2, perm: 'class:write' },
+  { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
 ];
 
 // Settings is a collapsible group of sub-items.
 const SETTINGS = [
-  { to: '/settings/groups', label: 'Groups', icon: Building2, perm: 'group:read' },
+  { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
   { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
   { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
   { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
   { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
   { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
-  { to: '/settings/academic-years', label: 'Academic Years', icon: CalendarDays, perm: 'academicYear:read' },
+  { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
   { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
-  { to: '/settings/users', label: 'Users', icon: UserCog, perm: 'user:read' },
-  { to: '/settings/roles', label: 'Roles & Access', icon: ShieldCheck, perm: 'role:read' },
+  { to: '/settings/users', label: 'Utilisateurs', icon: UserCog, perm: 'user:read' },
+  { to: '/settings/roles', label: 'Rôles & Accès', icon: ShieldCheck, perm: 'role:read' },
 ];
 
 const linkClass = ({ isActive }) =>
@@ -106,7 +106,7 @@ export default function AppLayout() {
                 )}
               >
                 <Settings className="h-4 w-4" />
-                Settings
+                Paramètres
                 <ChevronDown
                   className={cn(
                     'h-4 w-4 ml-auto transition-transform',
@@ -133,11 +133,11 @@ export default function AppLayout() {
           <NavLink to="/profile" className={linkClass}>
             <UserCircle className="h-4 w-4" />
             <span className="truncate">
-              {user?.name ?? user?.email ?? 'Profile'}
+              {user?.name ?? user?.email ?? 'Profil'}
             </span>
           </NavLink>
           <Button variant="outline" size="sm" className="w-full" onClick={onLogout}>
-            <LogOut className="h-4 w-4" /> Sign out
+            <LogOut className="h-4 w-4" /> Déconnexion
           </Button>
         </div>
       </aside>

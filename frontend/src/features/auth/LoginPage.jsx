@@ -49,7 +49,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm bg-white rounded-lg shadow-lg p-8 border-t-4 border-brand">
         <div className="mb-6 text-center">
           <h1 className="text-2xl font-bold text-brand">Boti</h1>
-          <p className="text-sm text-gray-500">School Management — sign in</p>
+          <p className="text-sm text-gray-500">Gestion scolaire — connexion</p>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -68,7 +68,7 @@ export default function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">Mot de passe</Label>
             <Input
               id="password"
               type="password"
@@ -84,13 +84,13 @@ export default function LoginPage() {
           {login.isError && (
             <p className="text-sm text-destructive">
               {login.error?.status === 401
-                ? 'Invalid email or password.'
-                : login.error?.message || 'Login failed.'}
+                ? 'Email ou mot de passe invalide.'
+                : login.error?.message || 'Échec de la connexion.'}
             </p>
           )}
 
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy ? 'Connexion…' : 'Se connecter'}
           </Button>
         </form>
       </div>

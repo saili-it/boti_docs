@@ -47,9 +47,9 @@ export default function SelectSchoolPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-light/15 via-gray-50 to-brand-green/10 px-4">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Choose an établissement</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Choisir un établissement</h1>
           <p className="text-sm text-gray-500">
-            Select which school you want to work in.
+            Sélectionnez l’établissement dans lequel vous souhaitez travailler.
           </p>
         </div>
 
@@ -99,7 +99,7 @@ export default function SelectSchoolPage() {
                     <div className="font-medium text-gray-900">
                       {m.school?.name ?? m.schoolId}
                     </div>
-                    <div className="text-xs text-gray-500">Role here</div>
+                    <div className="text-xs text-gray-500">Rôle ici</div>
                   </div>
                 </div>
                 <Badge variant="secondary">{m.role}</Badge>
@@ -110,13 +110,13 @@ export default function SelectSchoolPage() {
 
         {select.isError && (
           <p className="mt-4 text-sm text-destructive text-center">
-            {select.error?.message || 'Could not select établissement.'}
+            {select.error?.message || 'Impossible de sélectionner l’établissement.'}
           </p>
         )}
 
         <div className="mt-6 text-center">
           <Button variant="ghost" size="sm" onClick={onLogout}>
-            <LogOut className="h-4 w-4" /> Sign out
+            <LogOut className="h-4 w-4" /> Se déconnecter
           </Button>
         </div>
       </div>

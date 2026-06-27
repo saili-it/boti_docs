@@ -38,14 +38,14 @@ export default function SitesPage() {
     { name: 'gsm', label: 'GSM', type: 'text' },
     { name: 'email', label: 'Email', type: 'text' },
     { name: 'description', label: 'Description', type: 'text' },
-    { name: 'address', label: 'Address', type: 'text' },
+    { name: 'address', label: 'Adresse', type: 'text' },
     { name: 'isActive', label: 'Actif', type: 'checkbox' },
   ];
 
   return (
     <ResourcePage
       title="Sites du groupe"
-      description="Sites across the group's établissements. Each site is linked to one établissement."
+      description="Les sites des établissements du groupe. Chaque site est lié à un établissement."
       resource={sitesResource}
       schema={schema}
       columns={columns}

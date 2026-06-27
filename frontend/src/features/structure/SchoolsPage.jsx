@@ -12,13 +12,13 @@ import { schoolSchema as schema } from './structure.schemas';
 const DEP_LABELS = {
   sites: 'sites',
   classes: 'classes',
-  academicYears: 'academic years',
-  students: 'students',
-  employees: 'employees',
-  users: 'users',
+  academicYears: 'années scolaires',
+  students: 'élèves',
+  employees: 'employés',
+  users: 'utilisateurs',
   inscriptions: 'inscriptions',
   preinscriptions: 'préinscriptions',
-  bankAccounts: 'bank accounts',
+  bankAccounts: 'comptes bancaires',
 };
 
 const columns = [
@@ -41,13 +41,13 @@ export default function SchoolsPage() {
   const handleDelete = async (row) => {
     try {
       await api.del(`/schools/${row.id}`);
-      toast.success('Établissement deleted');
+      toast.success('Établissement supprimé');
       invalidate();
     } catch (e) {
       if (e.status === 409 && e.details) {
         setWarn({ school: row, counts: e.details });
       } else {
-        toast.error(e?.message || 'Delete failed');
+        toast.error(e?.message || 'Échec de la suppression');
       }
     }
   };
@@ -58,11 +58,11 @@ export default function SchoolsPage() {
     setForcing(true);
     try {
       await api.del(`/schools/${warn.school.id}?force=true`);
-      toast.success('Établissement and all its data deleted');
+      toast.success('Établissement et toutes ses données supprimés');
       setWarn(null);
       invalidate();
     } catch (e) {
-      toast.error(e?.message || 'Delete failed');
+      toast.error(e?.message || 'Échec de la suppression');
     } finally {
       setForcing(false);
     }
@@ -71,7 +71,7 @@ export default function SchoolsPage() {
   const fields = [
     {
       name: 'groupId',
-      label: 'Group',
+      label: 'Groupe',
       type: 'select',
       required: true,
       options: (groups || []).map((g) => ({ value: g.id, label: g.name })),
@@ -79,8 +79,8 @@ export default function SchoolsPage() {
     { name: 'name', label: 'Titre', type: 'text', required: true },
     { name: 'nAutorisation', label: 'N° autorisation', type: 'text' },
     { name: 'ville', label: 'Ville', type: 'text' },
-    { name: 'address', label: 'Address', type: 'text' },
-    { name: 'phone', label: 'Phone', type: 'text' },
+    { name: 'address', label: 'Adresse', type: 'text' },
+    { name: 'phone', label: 'Téléphone', type: 'text' },
     { name: 'email', label: 'Email', type: 'text' },
   ];
 
@@ -94,7 +94,7 @@ export default function SchoolsPage() {
     <>
       <ResourcePage
         title="Établissements du groupe"
-        description="Établissements — each belongs to a group and can have several sites."
+        description="Établissements — chacun appartient à un groupe et peut comporter plusieurs sites."
         resource={schoolsResource}
         schema={schema}
         columns={columns}
@@ -126,11 +126,11 @@ export default function SchoolsPage() {
 
       <Dialog open={Boolean(warn)} onClose={() => !forcing && setWarn(null)}>
         <DialogHeader
-          title={`Delete “${warn?.school?.name}” and all its data?`}
-          description="This établissement is not empty. Deleting it will permanently remove everything below. This cannot be undone."
+          title={`Supprimer « ${warn?.school?.name} » et toutes ses données ?`}
+          description="Cet établissement n'est pas vide. Le supprimer effacera définitivement tout ce qui est listé ci-dessous. Cette action est irréversible."
         />
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
-          <p className="mb-2 font-medium text-destructive">The following will be deleted:</p>
+          <p className="mb-2 font-medium text-destructive">Les éléments suivants seront supprimés :</p>
           <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
             {blockers.map((b) => (
               <li key={b}>{b}</li>
@@ -139,14 +139,14 @@ export default function SchoolsPage() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setWarn(null)} disabled={forcing}>
-            Cancel
+            Annuler
           </Button>
           <Button
             className="bg-destructive text-white hover:bg-destructive/90"
             onClick={forceDelete}
             disabled={forcing}
           >
-            {forcing ? 'Deleting…' : 'Delete everything'}
+            {forcing ? 'Suppression…' : 'Tout supprimer'}
           </Button>
         </DialogFooter>
       </Dialog>

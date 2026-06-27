@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
  */
 export default function ConfirmDialog({
   open,
-  title = 'Are you sure?',
+  title = 'Êtes-vous sûr ?',
   message,
-  confirmLabel = 'Delete',
-  cancelLabel = 'Cancel',
+  confirmLabel = 'Supprimer',
+  cancelLabel = 'Annuler',
   destructive = true,
   loading = false,
   onConfirm,
@@ -44,7 +44,7 @@ export default function ConfirmDialog({
           onClick={onConfirm}
           disabled={loading}
         >
-          {loading ? 'Working…' : confirmLabel}
+          {loading ? 'En cours…' : confirmLabel}
         </Button>
       </DialogFooter>
     </Dialog>

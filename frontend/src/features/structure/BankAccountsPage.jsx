@@ -28,7 +28,7 @@ export default function BankAccountsPage() {
   return (
     <ResourcePage
       title="Comptes bancaires"
-      description="Bank accounts across the group's établissements. Each is linked to one établissement."
+      description="Les comptes bancaires des établissements du groupe. Chaque compte est lié à un établissement."
       resource={bankAccountsResource}
       schema={schema}
       columns={columns}

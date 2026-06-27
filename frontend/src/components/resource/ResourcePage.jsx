@@ -90,17 +90,17 @@ export default function ResourcePage({
     try {
       if (isEdit) {
         await update.mutateAsync({ id: editing.id, ...payload });
-        toast.success(`${singular} updated`);
+        toast.success(`${singular} mis à jour`);
       } else {
         const created = await create.mutateAsync(payload);
-        toast.success(`${singular} created`);
+        toast.success(`${singular} créé`);
         close();
         if (onCreated) onCreated(created);
         return;
       }
       close();
     } catch (e) {
-      setServerError(e?.message || 'Save failed');
+      setServerError(e?.message || "Échec de l'enregistrement");
     }
   };
 
@@ -114,10 +114,10 @@ export default function ResourcePage({
         return;
       }
       await remove.mutateAsync(row.id);
-      toast.success(`${singular} deleted`);
+      toast.success(`${singular} supprimé`);
       setConfirming(null);
     } catch (e) {
-      toast.error(e?.message || 'Delete failed');
+      toast.error(e?.message || 'Échec de la suppression');
       setConfirming(null);
     }
   };
@@ -144,7 +144,7 @@ export default function ResourcePage({
           {actions}
           {canWrite && allowCreate && (
             <Button onClick={openNew}>
-              <Plus className="h-4 w-4" /> New {singular}
+              <Plus className="h-4 w-4" /> Nouveau {singular}
             </Button>
           )}
         </div>
@@ -157,7 +157,7 @@ export default function ResourcePage({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${title.toLowerCase()}…`}
+            placeholder={`Rechercher ${title.toLowerCase()}…`}
             className="pl-8"
           />
         </div>
@@ -192,7 +192,7 @@ export default function ResourcePage({
               {isError && (
                 <TableRow>
                   <TableCell colSpan={colCount} className="text-destructive py-8 text-center">
-                    {error?.message || 'Failed to load'}
+                    {error?.message || 'Échec du chargement'}
                   </TableCell>
                 </TableRow>
               )}
@@ -203,10 +203,10 @@ export default function ResourcePage({
                   <TableCell colSpan={colCount} className="py-12">
                     <div className="flex flex-col items-center text-center text-muted-foreground">
                       <Inbox className="h-8 w-8 mb-2 opacity-50" />
-                      <p className="text-sm">No {title.toLowerCase()} yet.</p>
+                      <p className="text-sm">Aucun {title.toLowerCase()} pour le moment.</p>
                       {canWrite && allowCreate && (
                         <Button variant="outline" size="sm" className="mt-3" onClick={openNew}>
-                          <Plus className="h-4 w-4" /> Create your first {singular.toLowerCase()}
+                          <Plus className="h-4 w-4" /> Créer votre premier {singular.toLowerCase()}
                         </Button>
                       )}
                     </div>
@@ -218,7 +218,7 @@ export default function ResourcePage({
               {!isLoading && !isError && count > 0 && filtered?.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={colCount} className="py-10 text-center text-muted-foreground">
-                    No results for “{query}”.
+                    Aucun résultat pour « {query} ».
                   </TableCell>
                 </TableRow>
               )}
@@ -241,7 +241,7 @@ export default function ResourcePage({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                title="Edit"
+                                title="Modifier"
                                 onClick={() => openEdit(row)}
                               >
                                 <Pencil className="h-4 w-4" />
@@ -250,7 +250,7 @@ export default function ResourcePage({
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  title="Delete"
+                                  title="Supprimer"
                                   onClick={() => setConfirming(row)}
                                 >
                                   <Trash2 className="h-4 w-4 text-destructive" />
@@ -272,7 +272,7 @@ export default function ResourcePage({
         <ResourceForm
           open
           onClose={close}
-          title={isEdit ? `Edit ${singular}` : `New ${singular}`}
+          title={isEdit ? `Modifier ${singular}` : `Nouveau ${singular}`}
           fields={fields}
           schema={schema}
           initialValues={editing}
@@ -284,8 +284,8 @@ export default function ResourcePage({
 
       <ConfirmDialog
         open={Boolean(confirming)}
-        title={`Delete ${singular.toLowerCase()}?`}
-        message="This action cannot be undone."
+        title={`Supprimer ${singular.toLowerCase()} ?`}
+        message="Cette action est irréversible."
         loading={remove.isPending}
         onConfirm={onConfirmDelete}
         onCancel={() => setConfirming(null)}

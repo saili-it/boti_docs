@@ -72,7 +72,7 @@ export default function AffectationPage() {
     const ids = [...selected];
     if (!ids.length) return;
     if (!clear && !bulkClassId) {
-      toast.error('Pick a class for the selected students');
+      toast.error('Choisissez une classe pour les élèves sélectionnés');
       return;
     }
     affectMany.mutate(
@@ -81,13 +81,13 @@ export default function AffectationPage() {
         onSuccess: (res) => {
           toast.success(
             clear
-              ? `Cleared ${res.affected} affectation(s)`
-              : `Affected ${res.affected} student(s)`
+              ? `${res.affected} affectation(s) retirée(s)`
+              : `${res.affected} élève(s) affecté(s)`
           );
           setSelected(new Set());
           setBulkClassId('');
         },
-        onError: (e) => toast.error(e.message || 'Batch affectation failed'),
+        onError: (e) => toast.error(e.message || "Échec de l'affectation groupée"),
       }
     );
   };
@@ -97,20 +97,21 @@ export default function AffectationPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Affectation</h1>
         <p className="text-sm text-muted-foreground">
-          Assign students to a class. Affect one with its row dropdown, or tick several and
-          affect them together. For forming whole sections at once, use Class generation.
+          Affectez les élèves à une classe. Affectez-en un avec le menu de sa ligne, ou cochez-en
+          plusieurs et affectez-les ensemble. Pour former des sections entières d'un coup, utilisez
+          la Génération des classes.
         </p>
       </div>
 
       <Card>
         <CardContent className="flex flex-wrap items-end gap-4 pt-6">
           <div className="space-y-1">
-            <Label>Academic year</Label>
+            <Label>Année scolaire</Label>
             <Select className="w-52" value={effectiveYear} onChange={(e) => setYearId(e.target.value)}>
               {(years || []).map((y) => (
                 <option key={y.id} value={y.id}>
                   {y.label}
-                  {y.isCurrent ? ' (current)' : ''}
+                  {y.isCurrent ? ' (actuelle)' : ''}
                 </option>
               ))}
             </Select>
@@ -126,7 +127,7 @@ export default function AffectationPage() {
                 setBulkClassId('');
               }}
             >
-              <option value="">Select a niveau…</option>
+              <option value="">Sélectionner un niveau…</option>
               {(levels || []).map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.labelFr} ({l.cycle})
@@ -140,15 +141,15 @@ export default function AffectationPage() {
       {!levelId ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Choose a niveau to see its students and available classes.
+            Choisissez un niveau pour voir ses élèves et les classes disponibles.
           </CardContent>
         </Card>
       ) : isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : rows.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No students enrolled in this niveau / année yet. Validate inscriptions first.
+            Aucun élève inscrit dans ce niveau / cette année pour l'instant. Validez d'abord les inscriptions.
           </CardContent>
         </Card>
       ) : (
@@ -157,13 +158,13 @@ export default function AffectationPage() {
           {canWrite && someChecked && (
             <Card>
               <CardContent className="flex flex-wrap items-center gap-3 py-4">
-                <Badge variant="secondary">{selected.size} selected</Badge>
+                <Badge variant="secondary">{selected.size} sélectionné(s)</Badge>
                 <Select
                   className="w-56"
                   value={bulkClassId}
                   onChange={(e) => setBulkClassId(e.target.value)}
                 >
-                  <option value="">Choose a class…</option>
+                  <option value="">Choisir une classe…</option>
                   {(classes || []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.displayName}
@@ -171,14 +172,14 @@ export default function AffectationPage() {
                   ))}
                 </Select>
                 <Button disabled={affectMany.isPending} onClick={() => runBulk(false)}>
-                  <Users className="h-4 w-4" /> Affect selected
+                  <Users className="h-4 w-4" /> Affecter la sélection
                 </Button>
                 <Button
                   variant="outline"
                   disabled={affectMany.isPending}
                   onClick={() => runBulk(true)}
                 >
-                  Clear affectation
+                  Retirer l'affectation
                 </Button>
               </CardContent>
             </Card>
@@ -194,9 +195,9 @@ export default function AffectationPage() {
                         <input type="checkbox" checked={allChecked} onChange={toggleAll} />
                       </TableHead>
                     )}
-                    <TableHead>Student</TableHead>
+                    <TableHead>Élève</TableHead>
                     <TableHead>Massar</TableHead>
-                    <TableHead>Class</TableHead>
+                    <TableHead>Classe</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -238,7 +239,7 @@ function RowAffect({ enrollment, classes, canWrite }) {
     return enrollment.class ? (
       <Badge variant="success">{enrollment.class.displayName}</Badge>
     ) : (
-      <span className="text-muted-foreground">— unassigned —</span>
+      <span className="text-muted-foreground">— non affecté —</span>
     );
   }
 
@@ -246,8 +247,8 @@ function RowAffect({ enrollment, classes, canWrite }) {
     affect.mutate(
       { id: enrollment.id, classId },
       {
-        onSuccess: () => toast.success(classId ? 'Student affected' : 'Affectation cleared'),
-        onError: (err) => toast.error(err.message || 'Affectation failed'),
+        onSuccess: () => toast.success(classId ? 'Élève affecté' : 'Affectation retirée'),
+        onError: (err) => toast.error(err.message || "Échec de l'affectation"),
       }
     );
 
@@ -259,7 +260,7 @@ function RowAffect({ enrollment, classes, canWrite }) {
         disabled={affect.isPending}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">— unassigned —</option>
+        <option value="">— non affecté —</option>
         {(classes || []).map((c) => (
           <option key={c.id} value={c.id}>
             {c.displayName}
@@ -270,7 +271,7 @@ function RowAffect({ enrollment, classes, canWrite }) {
         <Button
           variant="ghost"
           size="icon"
-          title="Clear affectation"
+          title="Retirer l'affectation"
           disabled={affect.isPending}
           onClick={() => onChange('')}
         >

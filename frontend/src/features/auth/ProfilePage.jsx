@@ -8,11 +8,11 @@ import { toast } from '@/stores/toast.store';
 
 /** Friendly labels for the system roles. */
 const ROLE_LABELS = {
-  admin: 'Administrator',
+  admin: 'Administrateur',
   direction: 'Direction',
-  teacher: 'Teacher',
+  teacher: 'Enseignant',
   encadrant: 'Encadrant',
-  accountant: 'Accountant',
+  accountant: 'Comptable',
   transport: 'Transport',
   parent: 'Parent',
 };
@@ -32,35 +32,35 @@ export default function ProfilePage() {
     if (m.schoolId === activeSchoolId) return;
     select.mutate(m.schoolId, {
       onSuccess: () => {
-        toast.success(`Switched to ${m.school?.name ?? 'établissement'}`);
+        toast.success(`Basculé vers ${m.school?.name ?? 'établissement'}`);
         // Hard reload so every query refetches under the new établissement.
         window.location.assign('/');
       },
-      onError: (e) => toast.error(e.message || 'Could not switch'),
+      onError: (e) => toast.error(e.message || 'Impossible de basculer'),
     });
   };
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <h1 className="text-2xl font-bold tracking-tight">Profile</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Profil</h1>
 
       {/* Identity */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <User className="h-4 w-4" /> My account
+            <User className="h-4 w-4" /> Mon compte
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
           <Field label="Compte" value={user?.name ?? user?.email ?? '—'} />
           <Field label="Email" value={user?.email ?? '—'} />
           <Field
-            label="Status"
+            label="Statut"
             value={
               user?.isActive === false ? (
-                <Badge variant="muted">inactive</Badge>
+                <Badge variant="muted">inactif</Badge>
               ) : (
-                <Badge variant="success">active</Badge>
+                <Badge variant="success">actif</Badge>
               )
             }
           />
@@ -71,13 +71,13 @@ export default function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Building2 className="h-4 w-4" /> My établissements
+            <Building2 className="h-4 w-4" /> Mes établissements
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           {!memberships?.length ? (
             <p className="py-4 text-sm text-muted-foreground">
-              You are not affected to any établissement yet.
+              Vous n’êtes affecté à aucun établissement pour le moment.
             </p>
           ) : (
             <ul className="divide-y">
@@ -90,12 +90,12 @@ export default function ProfilePage() {
                       <Badge variant="secondary">{roleLabel(m.role)}</Badge>
                       {isActive && (
                         <Badge variant="success">
-                          <Check className="mr-1 h-3 w-3" /> current
+                          <Check className="mr-1 h-3 w-3" /> actuel
                         </Badge>
                       )}
                     </div>
                     {isActive ? (
-                      <span className="text-xs text-muted-foreground">Active</span>
+                      <span className="text-xs text-muted-foreground">Actif</span>
                     ) : (
                       <Button
                         variant="outline"
@@ -103,7 +103,7 @@ export default function ProfilePage() {
                         disabled={select.isPending}
                         onClick={() => switchTo(m)}
                       >
-                        <ArrowRightLeft className="h-4 w-4" /> Switch
+                        <ArrowRightLeft className="h-4 w-4" /> Basculer
                       </Button>
                     )}
                   </li>

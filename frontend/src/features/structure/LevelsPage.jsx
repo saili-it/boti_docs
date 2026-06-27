@@ -159,7 +159,7 @@ export default function LevelsPage() {
                 <th>Niveau supérieur</th>
                 <th>Type d'évaluation</th>
                 <th className="text-center">Test admission</th>
-                <th className="text-center">Active</th>
+                <th className="text-center">Actif</th>
                 <th className="text-center">Actions</th>
               </tr>
             </thead>
