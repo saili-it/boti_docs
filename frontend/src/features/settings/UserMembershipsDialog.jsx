@@ -58,7 +58,7 @@ export default function UserMembershipsDialog({ user, open, onClose }) {
     <Dialog open={open} onClose={onClose} className="max-w-lg">
       <DialogHeader
         title="Établissement access"
-        description={user ? `${user.firstName} ${user.lastName} — ${user.email}` : ''}
+        description={user?.email ?? ''}
       />
 
       <div className="space-y-2">

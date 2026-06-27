@@ -35,4 +35,11 @@ export default async function planificationRoutes(fastify) {
     const body = saveTargetSchema.parse(request.body);
     return { objective: await planificationService.saveTarget(scope, body) };
   });
+
+  // Capacity status for a (niveau, année) vs target — for the inscription warning.
+  fastify.get('/capacity', canRead, async (request) => {
+    const scope = activeSchoolId(request);
+    const q = z.object({ levelId: z.string().min(1), academicYearId: z.string().min(1) }).parse(request.query);
+    return planificationService.capacity(scope, q);
+  });
 }

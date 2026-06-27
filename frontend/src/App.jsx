@@ -12,6 +12,7 @@ import AcademicYearsPage from '@/features/structure/AcademicYearsPage';
 import ClassesPage from '@/features/structure/ClassesPage';
 import ClassDetailPage from '@/features/structure/ClassDetailPage';
 import DocumentTypesPage from '@/features/structure/DocumentTypesPage';
+import RoomsPage from '@/features/structure/RoomsPage';
 import StudentsPage from '@/features/schooling/StudentsPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
@@ -68,6 +69,7 @@ function App() {
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
+        <Route path="/settings/salles" element={<RoomsPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
         <Route path="/settings/planification" element={<PlanificationPage />} />
         <Route path="/settings/users" element={<UsersPage />} />

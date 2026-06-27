@@ -21,6 +21,7 @@ import {
   RefreshCw,
   UserCircle,
   ReceiptText,
+  DoorOpen,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,7 @@ const NAV = [
 const SETTINGS = [
   { to: '/settings/groups', label: 'Groups', icon: Building2, perm: 'group:read' },
   { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
+  { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
   { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
   { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
   { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
@@ -82,7 +84,7 @@ export default function AppLayout() {
     <div className="min-h-screen flex bg-gray-50">
       <aside className="w-60 shrink-0 border-r bg-white flex flex-col">
         <div className="h-14 flex items-center px-5 border-b">
-          <span className="text-lg font-bold text-brand">Boti</span>
+          <span className="text-lg font-bold text-brand">SMAB</span>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
@@ -131,7 +133,7 @@ export default function AppLayout() {
           <NavLink to="/profile" className={linkClass}>
             <UserCircle className="h-4 w-4" />
             <span className="truncate">
-              {user ? `${user.firstName} ${user.lastName}` : 'Profile'}
+              {user?.name ?? user?.email ?? 'Profile'}
             </span>
           </NavLink>
           <Button variant="outline" size="sm" className="w-full" onClick={onLogout}>

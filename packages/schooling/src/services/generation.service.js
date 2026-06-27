@@ -1,5 +1,8 @@
 import { prisma, BadRequestError, ForbiddenError, NotFoundError } from '@boti/core';
 
+// Default section names for plan-based generation (PS-GREEN, PS-RED…).
+const SECTION_NAMES = ['GREEN', 'RED', 'WHITE', 'BLUE', 'YELLOW', 'ORANGE', 'PURPLE', 'PINK'];
+
 /**
  * Bulk affectation ("génération des classes"). For a niveau + année, takes the
  * enrolled students and distributes them across sections, creating/reusing the
@@ -40,9 +43,49 @@ export const generationService = {
     };
   },
 
+  /**
+   * Generate classes straight from the planification target for a niveau/année:
+   * creates `targetClasses` sections at `targetAvgPerClass` capacity, auto-named
+   * (PS-GREEN, PS-RED…), and balances any unassigned enrolled students across
+   * them. Returns the created classes + affected count.
+   */
+  async generateFromPlan(scope, { levelId, academicYearId }) {
+    const { level } = await assertLevelAndYear(scope, levelId, academicYearId);
+
+    const objective = await prisma.enrollmentObjective.findUnique({
+      where: { schoolId_academicYearId_levelId: { schoolId: scope, academicYearId, levelId } },
+    });
+    if (!objective || objective.targetClasses < 1) {
+      throw new BadRequestError(
+        'No planification target for this niveau. Set "Classes ciblées" first.'
+      );
+    }
+
+    const capacity = objective.targetAvgPerClass > 0 ? objective.targetAvgPerClass : null;
+    const sections = Array.from({ length: objective.targetClasses }, (_, i) => ({
+      section: SECTION_NAMES[i] ?? `S${i + 1}`,
+      displayName: `${level.labelFr} ${SECTION_NAMES[i] ?? `S${i + 1}`}`,
+      capacity,
+      siteId: null,
+    }));
+
+    // Balanced distribution of unassigned enrollments (assigned ones stay put).
+    // allowEmpty: still create the sections even if no students are enrolled yet
+    // (the "générer d'abord, remplir ensuite" flow).
+    return this.generate(scope, {
+      levelId,
+      academicYearId,
+      sections,
+      mode: 'balanced',
+      assignments: [],
+      includeAssigned: false,
+      allowEmpty: true,
+    });
+  },
+
   /** Run the distribution. Returns the created/updated classes + affected count. */
   async generate(scope, input) {
-    const { levelId, academicYearId, sections, mode, assignments, includeAssigned } = input;
+    const { levelId, academicYearId, sections, mode, assignments, includeAssigned, allowEmpty } = input;
     const { level } = await assertLevelAndYear(scope, levelId, academicYearId);
 
     // Validate any provided sites belong to the école.
@@ -65,7 +108,7 @@ export const generationService = {
       orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
       select: { id: true },
     });
-    if (enrollments.length === 0) {
+    if (enrollments.length === 0 && !allowEmpty) {
       throw new BadRequestError('No enrollments to distribute for this niveau / année');
     }
 

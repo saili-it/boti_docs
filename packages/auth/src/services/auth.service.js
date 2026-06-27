@@ -14,13 +14,22 @@ const PUBLIC_USER_SELECT = {
   id: true,
   schoolId: true,
   email: true,
-  firstName: true,
-  lastName: true,
-  phone: true,
   role: true,
   isActive: true,
   createdAt: true,
+  employee: { select: { id: true, firstName: true, lastName: true } },
 };
+
+/**
+ * A User has no name of its own — derive a display name from its linked employee,
+ * falling back to the email's local part. Adds `name` to a public user object.
+ */
+function withDisplayName(user) {
+  if (!user) return user;
+  const emp = user.employee;
+  const name = emp ? `${emp.firstName} ${emp.lastName}`.trim() : user.email?.split('@')[0];
+  return { ...user, name };
+}
 
 /** Shape a membership (with its school) for the école switcher. */
 function toMembership(m) {
@@ -55,7 +64,7 @@ export const authService = {
       },
       select: PUBLIC_USER_SELECT,
     });
-    return user;
+    return withDisplayName(user);
   },
 
   /** Validate credentials; returns the public user (no école selected yet). */
@@ -68,8 +77,9 @@ export const authService = {
     if (!ok) {
       throw new UnauthorizedError('Invalid email or password');
     }
-    const { password, ...safe } = user;
-    return safe;
+    // Re-fetch the public shape (with employee) so the display name resolves.
+    const safe = await prisma.user.findUnique({ where: { id: user.id }, select: PUBLIC_USER_SELECT });
+    return withDisplayName(safe);
   },
 
   /** The écoles this user may enter (the switcher's options). */
@@ -104,6 +114,6 @@ export const authService = {
       select: PUBLIC_USER_SELECT,
     });
     if (!user) throw new NotFoundError('User not found');
-    return user;
+    return withDisplayName(user);
   },
 };

@@ -9,9 +9,8 @@ model User {
   schoolId  String?
   email     String   @unique
   password  String // hashed
-  firstName String
-  lastName  String
-  phone      String?
+  // A User is just LOGIN ACCESS — not a person. Its identity (name, phone…) comes
+  // from the linked Employee; standalone logins (e.g. admin) display by email.
   role       String // default/home role; per-école role lives in UserSchool
   isActive   Boolean  @default(true)
   employeeId String? // the person this login belongs to (an emp may have many users)

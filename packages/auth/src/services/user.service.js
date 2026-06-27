@@ -13,9 +13,6 @@ import {
 const PUBLIC_SELECT = {
   id: true,
   email: true,
-  firstName: true,
-  lastName: true,
-  phone: true,
   role: true,
   isActive: true,
   schoolId: true,
@@ -23,6 +20,14 @@ const PUBLIC_SELECT = {
   employee: { select: { id: true, firstName: true, lastName: true } },
   createdAt: true,
 };
+
+/** A User has no name — display from its employee, else the email local part. */
+function withDisplayName(user) {
+  if (!user) return user;
+  const emp = user.employee;
+  const name = emp ? `${emp.firstName} ${emp.lastName}`.trim() : user.email?.split('@')[0];
+  return { ...user, name };
+}
 
 /**
  * User (utilisateur) management, scoped to the active établissement (`scope`).
@@ -32,13 +37,14 @@ const PUBLIC_SELECT = {
  */
 export const userService = {
   async list(scope) {
-    return prisma.user.findMany({
+    const users = await prisma.user.findMany({
       where: {
         OR: [{ schoolId: scope }, { employee: { schoolId: scope } }],
       },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      orderBy: { email: 'asc' },
       select: PUBLIC_SELECT,
     });
+    return users.map(withDisplayName);
   },
 
   async getById(scope, id) {
@@ -47,7 +53,7 @@ export const userService = {
     if (user.schoolId !== scope && user.employee?.id == null) {
       throw new ForbiddenError('User belongs to another établissement');
     }
-    return user;
+    return withDisplayName(user);
   },
 
   /**
@@ -68,13 +74,10 @@ export const userService = {
     const role = data.role ?? ROLES.PARENT;
     const homeSchoolId = employee ? employee.schoolId : scope;
 
-    return prisma.user.create({
+    const user = await prisma.user.create({
       data: {
         email: data.email,
         password,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phone: data.phone ?? null,
         role,
         isActive: data.isActive ?? true,
         schoolId: homeSchoolId,
@@ -85,15 +88,13 @@ export const userService = {
       },
       select: PUBLIC_SELECT,
     });
+    return withDisplayName(user);
   },
 
   async update(scope, id, data) {
     await this.getById(scope, id);
 
     const patch = {};
-    if (data.firstName !== undefined) patch.firstName = data.firstName;
-    if (data.lastName !== undefined) patch.lastName = data.lastName;
-    if (data.phone !== undefined) patch.phone = data.phone || null;
     if (data.role !== undefined) patch.role = data.role;
     if (data.isActive !== undefined) patch.isActive = data.isActive;
     if (data.password) patch.password = await hashPassword(data.password);
@@ -115,7 +116,8 @@ export const userService = {
       patch.email = data.email;
     }
 
-    return prisma.user.update({ where: { id }, data: patch, select: PUBLIC_SELECT });
+    const updated = await prisma.user.update({ where: { id }, data: patch, select: PUBLIC_SELECT });
+    return withDisplayName(updated);
   },
 
   async remove(scope, id) {

@@ -1,0 +1,24 @@
+// ============================================================================
+// Salles — physical rooms of an établissement (gestion des salles). Used by
+// planification to check whether the targeted classes fit the available rooms,
+// and later by the timetable (EDT). École-scoped, optionally tied to a site.
+// ============================================================================
+model Room {
+  id        String   @id @default(cuid())
+  schoolId  String
+  siteId    String?
+  name      String // "Salle 12", "Labo SVT"…
+  code      String? // optional short code
+  capacity  Int      @default(30) // seats
+  type      String   @default("classroom") // "classroom" | "lab" | "gym" | "other"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("rooms")
+}

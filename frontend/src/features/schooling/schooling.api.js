@@ -140,6 +140,20 @@ export function useSignFacture() {
   });
 }
 
+/**
+ * Capacity status for a (niveau, année) vs the planification target. Drives the
+ * "X places restantes / complet — liste d'attente" warning on the inscription
+ * form. Soft — never blocks creation.
+ */
+export function useNiveauCapacity(levelId, academicYearId) {
+  return useQuery({
+    queryKey: ['/planification/capacity', levelId, academicYearId],
+    enabled: Boolean(levelId && academicYearId),
+    queryFn: () =>
+      api.get(`/planification/capacity?levelId=${encodeURIComponent(levelId)}&academicYearId=${encodeURIComponent(academicYearId)}`),
+  });
+}
+
 /** Reject a pending inscription. */
 export function useRejectInscription() {
   const qc = useQueryClient();

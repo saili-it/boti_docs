@@ -52,9 +52,8 @@ export default function ProfilePage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
-          <Field label="Name" value={user ? `${user.firstName} ${user.lastName}` : '—'} />
+          <Field label="Compte" value={user?.name ?? user?.email ?? '—'} />
           <Field label="Email" value={user?.email ?? '—'} />
-          <Field label="Phone" value={user?.phone || '—'} />
           <Field
             label="Status"
             value={

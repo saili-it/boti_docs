@@ -6,7 +6,7 @@ const INCLUDE = {
   parent: {
     select: {
       id: true,
-      user: { select: { id: true, firstName: true, lastName: true, email: true } },
+      user: { select: { id: true, email: true } },
     },
   },
   _count: { select: { enrollments: true } },

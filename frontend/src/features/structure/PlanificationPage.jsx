@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Save, Target, Users, School, TrendingUp } from 'lucide-react';
+import { Save, Target, Users, School, TrendingUp, Wand2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
-import { usePlanificationGrid, useSaveTarget } from './planification.api';
+import { usePlanificationGrid, useSaveTarget, useGenerateFromPlan } from './planification.api';
 
 /**
  * Objectifs d'inscriptions par niveau (planification — module_01 §5.4).
@@ -16,8 +16,11 @@ import { usePlanificationGrid, useSaveTarget } from './planification.api';
  */
 export default function PlanificationPage() {
   const canWrite = useAuthStore((s) => s.can('academicYear:write'));
+  const canGenerate = useAuthStore((s) => s.can('class:write'));
   const { data, isLoading } = usePlanificationGrid();
   const save = useSaveTarget();
+  const generate = useGenerateFromPlan();
+  const [genId, setGenId] = useState(null);
 
   // Local edit buffer per levelId: { classes, avg }.
   const [draft, setDraft] = useState({});
@@ -63,6 +66,22 @@ export default function PlanificationPage() {
   const dirty = (r) =>
     (Number(draft[r.level.id]?.classes) || 0) !== (r.target.targetClasses ?? 0) ||
     (Number(draft[r.level.id]?.avg) || 0) !== (r.target.targetAvgPerClass ?? 0);
+
+  const generateRow = (levelId) => {
+    if (!data?.nextYear) return toast.error('Aucune année à planifier');
+    const target = effectif(levelId);
+    if (!Number(draft[levelId]?.classes)) return toast.error('Définissez « Classes ciblées » d’abord');
+    setGenId(levelId);
+    generate.mutate(
+      { levelId, academicYearId: data.nextYear.id },
+      {
+        onSuccess: (res) =>
+          toast.success(`${res.classes?.length ?? 0} classe(s) générée(s)${res.affected ? `, ${res.affected} élève(s) affecté(s)` : ''}`),
+        onError: (e) => toast.error(e.message || 'Échec de la génération'),
+        onSettled: () => setGenId(null),
+      }
+    );
+  };
 
   const saveRow = (levelId) => {
     if (!data?.nextYear) {
@@ -131,7 +150,7 @@ export default function PlanificationPage() {
                 <th className="px-3 py-2 text-center font-medium">Moy/classe</th>
                 <th className="px-3 py-2 text-center font-medium">Effectif cible</th>
                 <th className="px-3 py-2 text-center font-medium">Progrès</th>
-                <th className="px-3 py-2 text-center font-medium">Save</th>
+                <th className="px-3 py-2 text-center font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -208,18 +227,31 @@ export default function PlanificationPage() {
                       />
                     </td>
 
-                    <td className="px-2 py-2 text-center">
-                      {canWrite && (
-                        <Button
-                          size="icon"
-                          variant={isDirty ? 'default' : 'outline'}
-                          title={isDirty ? 'Enregistrer' : 'Saved'}
-                          disabled={save.isPending && savingId === r.level.id}
-                          onClick={() => saveRow(r.level.id)}
-                        >
-                          <Save className="h-4 w-4" />
-                        </Button>
-                      )}
+                    <td className="px-2 py-2">
+                      <div className="flex items-center justify-center gap-1">
+                        {canWrite && (
+                          <Button
+                            size="icon"
+                            variant={isDirty ? 'default' : 'outline'}
+                            title={isDirty ? 'Enregistrer' : 'Enregistré'}
+                            disabled={save.isPending && savingId === r.level.id}
+                            onClick={() => saveRow(r.level.id)}
+                          >
+                            <Save className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canGenerate && (
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            title="Générer les classes depuis ce plan"
+                            disabled={isDirty || !Number(d.classes) || (generate.isPending && genId === r.level.id)}
+                            onClick={() => generateRow(r.level.id)}
+                          >
+                            <Wand2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

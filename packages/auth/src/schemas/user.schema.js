@@ -3,14 +3,12 @@ import { ROLES } from '@boti/core';
 
 const roleEnum = z.enum(Object.values(ROLES));
 
+// A User is login access linked (optionally) to an Employee — not a person.
+// No name of its own: identity comes from the employee (or the email).
 export const createUserSchema = z.object({
-  // Optional link to an employee. A user can exist standalone (no employee).
   employeeId: z.string().min(1).optional().nullable(),
   email: z.string().email(),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
-  phone: z.string().optional().nullable(),
   role: roleEnum.default(ROLES.PARENT), // home/default role
   isActive: z.boolean().optional(),
 });
@@ -20,9 +18,6 @@ export const updateUserSchema = z
     employeeId: z.string().min(1).nullable(), // null = detach from employee
     email: z.string().email(),
     password: z.string().min(8),
-    firstName: z.string().min(1),
-    lastName: z.string().min(1),
-    phone: z.string().nullable(),
     role: roleEnum,
     isActive: z.boolean(),
   })

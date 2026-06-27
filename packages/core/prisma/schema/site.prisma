@@ -12,6 +12,7 @@ model Site {
 
   school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   classes Class[]
+  rooms   Room[]
 
   @@map("sites")
 }

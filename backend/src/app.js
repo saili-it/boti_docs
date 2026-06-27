@@ -17,6 +17,7 @@ import {
   periodRoutes,
   financeRoutes,
   documentTypeRoutes,
+  roomRoutes,
 } from '@boti/structure';
 import {
   classRoutes,
@@ -117,6 +118,7 @@ export async function buildApp(opts = {}) {
   await app.register(periodRoutes, { prefix: '/api/periods' });
   await app.register(financeRoutes, { prefix: '/api/finance' });
   await app.register(documentTypeRoutes, { prefix: '/api/document-types' });
+  await app.register(roomRoutes, { prefix: '/api/rooms' });
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.

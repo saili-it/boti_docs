@@ -5,6 +5,9 @@ export { createGroupSchema, updateGroupSchema } from './schemas/group.schema.js'
 export { default as documentTypeRoutes } from './routes/document-type.routes.js';
 export { documentTypeService } from './services/document-type.service.js';
 
+export { default as roomRoutes } from './routes/room.routes.js';
+export { roomService } from './services/room.service.js';
+
 export { default as schoolRoutes } from './routes/school.routes.js';
 export { schoolService } from './services/school.service.js';
 export { createSchoolSchema, updateSchoolSchema } from './schemas/school.schema.js';

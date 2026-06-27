@@ -33,6 +33,7 @@ model School {
   factures        Facture[]
   receipts        Receipt[]
   documentTypes   DocumentType[]
+  rooms           Room[]
 
   @@index([groupId])
   @@map("schools")

@@ -1,10 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { Building2, LogOut } from 'lucide-react';
+import { Building2, LogOut, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useAuthStore } from '@/stores/auth.store';
-import { useSelectSchool } from './use-auth';
+import { useSelectSchool, useRefreshMemberships } from './use-auth';
 
 /** After login, pick which établissement to work in. */
 export default function SelectSchoolPage() {
@@ -13,10 +14,29 @@ export default function SelectSchoolPage() {
   const isPlatformAdmin = useAuthStore((s) => s.isAdminLike);
   const logout = useAuthStore((s) => s.logout);
   const select = useSelectSchool();
+  const refresh = useRefreshMemberships();
+  const autoSelectedRef = useRef(false);
 
   const choose = (schoolId) => {
     select.mutate(schoolId, { onSuccess: () => navigate('/', { replace: true }) });
   };
+
+  // On mount, refresh memberships from /me so a school created after login (or
+  // by another admin) appears without re-logging-in.
+  useEffect(() => {
+    refresh.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-select when there's exactly one membership (no reason to ask).
+  useEffect(() => {
+    if (autoSelectedRef.current) return;
+    if (memberships.length === 1 && !select.isPending) {
+      autoSelectedRef.current = true;
+      choose(memberships[0].schoolId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberships]);
 
   const onLogout = () => {
     logout();
@@ -33,20 +53,31 @@ export default function SelectSchoolPage() {
           </p>
         </div>
 
-        {memberships.length === 0 ? (
+        {refresh.isPending && memberships.length === 0 ? (
+          <Card>
+            <CardContent className="py-8 text-center text-sm text-gray-500">
+              Chargement des établissements…
+            </CardContent>
+          </Card>
+        ) : memberships.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-gray-500">
               {isPlatformAdmin() ? (
                 <div className="space-y-3">
-                  <p>No établissement exists yet.</p>
-                  <Button onClick={() => navigate('/settings/etablissement', { replace: true })}>
-                    <Building2 className="h-4 w-4" /> Create the first établissement
-                  </Button>
+                  <p>Aucun établissement n’existe encore.</p>
+                  <div className="flex flex-col items-center gap-2">
+                    <Button onClick={() => navigate('/settings/etablissement', { replace: true })}>
+                      <Building2 className="h-4 w-4" /> Créer le premier établissement
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+                      <RefreshCw className="h-4 w-4" /> J’en ai déjà créé un — actualiser
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <>
-                  You don’t have access to any établissement yet. Ask an administrator
-                  to add you.
+                  Vous n’avez accès à aucun établissement. Demandez à un administrateur
+                  de vous ajouter.
                 </>
               )}
             </CardContent>

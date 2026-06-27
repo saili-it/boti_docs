@@ -8,18 +8,18 @@ import { userSchema as schema } from './settings.schemas';
 import UserMembershipsDialog from './UserMembershipsDialog';
 
 const columns = [
-  { key: 'name', label: 'Name', render: (r) => `${r.firstName} ${r.lastName}` },
   { key: 'email', label: 'Email' },
   {
     key: 'employee',
-    label: 'Employee',
-    render: (r) => (r.employee ? `${r.employee.firstName} ${r.employee.lastName}` : '—'),
+    label: 'Employé lié',
+    render: (r) =>
+      r.employee ? `${r.employee.firstName} ${r.employee.lastName}` : <span className="text-muted-foreground">— (accès autonome)</span>,
   },
   {
     key: 'isActive',
-    label: 'Status',
+    label: 'Statut',
     render: (r) =>
-      r.isActive ? <Badge variant="success">active</Badge> : <Badge variant="muted">inactive</Badge>,
+      r.isActive ? <Badge variant="success">actif</Badge> : <Badge variant="muted">inactif</Badge>,
   },
 ];
 
@@ -41,60 +41,48 @@ export default function UsersPage() {
   const fields = [
     {
       name: 'employeeId',
-      label: 'Employee (optional)',
+      label: 'Employé (optionnel)',
       type: 'select',
       options: (employees || []).map((e) => ({
         value: e.id,
         label: `${e.firstName} ${e.lastName}${e.jobTitle ? ` — ${e.jobTitle}` : ''}`,
       })),
     },
-    { name: 'firstName', label: 'First name', type: 'text', required: true },
-    { name: 'lastName', label: 'Last name', type: 'text', required: true },
     { name: 'email', label: 'Email', type: 'text', required: true },
-    { name: 'password', label: 'Password (leave blank to keep)', type: 'text' },
-    { name: 'phone', label: 'Phone', type: 'text' },
-    { name: 'isActive', label: 'Active', type: 'checkbox' },
+    { name: 'password', label: 'Mot de passe (laisser vide pour garder)', type: 'text' },
+    { name: 'isActive', label: 'Actif', type: 'checkbox' },
   ];
 
   return (
     <>
     <ResourcePage
       title="Users"
-      description="Login accounts (utilisateurs). After creating a user, assign their role per établissement. The key icon manages that access anytime."
+      description="Accès au système (utilisateurs). Un utilisateur = identifiants de connexion, lié à un employé. Après création, attribuez son rôle par établissement via l'icône clé."
       resource={usersResource}
       schema={schema}
       columns={columns}
       fields={fields}
       rowActions={rowActions}
-      searchable={(r) => `${r.firstName} ${r.lastName} ${r.email}`}
+      searchable={(r) => `${r.email} ${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`}
       writePerm="user:write"
       onCreated={(user) => setAccessFor(user)}
       emptyValues={{
         employeeId: '',
-        firstName: '',
-        lastName: '',
         email: '',
         password: '',
-        phone: '',
         isActive: true,
       }}
       toFormValues={(r) => ({
         id: r.id,
         employeeId: r.employee?.id ?? r.employeeId ?? '',
-        firstName: r.firstName,
-        lastName: r.lastName,
         email: r.email,
         password: '',
-        phone: r.phone ?? '',
         isActive: Boolean(r.isActive),
       })}
       toPayload={(v) => {
         const payload = {
           employeeId: v.employeeId || null, // null = standalone / detach
-          firstName: v.firstName,
-          lastName: v.lastName,
           email: v.email,
-          phone: v.phone || null,
           isActive: Boolean(v.isActive),
         };
         if (v.password) payload.password = v.password; // omit when blank (edit)

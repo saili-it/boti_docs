@@ -20,6 +20,7 @@ import {
   useValidateInscription,
   useRejectInscription,
   useDeleteInscription,
+  useNiveauCapacity,
   useGrilleServices,
   useFacture,
   useAddPayment,
@@ -264,6 +265,33 @@ function RowActions({ inscription, canWrite, canDelete, onEdit, onDossier, onDel
 
 /* ----------------------------------------------------- Inscription form ----- */
 
+/**
+ * Soft capacity warning vs the planification target for the chosen niveau/année.
+ * Shows places restantes / almost-full / complet (liste d'attente). Never blocks.
+ */
+function CapacityBanner({ levelId, academicYearId }) {
+  const { data: cap } = useNiveauCapacity(levelId, academicYearId);
+  if (!cap || cap.status === 'no_target') return null;
+
+  const styles = {
+    open: 'border-green-300 bg-green-50 text-green-800',
+    almost_full: 'border-amber-300 bg-amber-50 text-amber-800',
+    full: 'border-red-300 bg-red-50 text-red-800',
+  };
+  const msg =
+    cap.status === 'full'
+      ? `Effectif cible atteint (${cap.taken}/${cap.target}) — l'élève ira en liste d'attente 🔴`
+      : cap.status === 'almost_full'
+        ? `${cap.remaining} place(s) restante(s) sur ${cap.target} ⚠️`
+        : `${cap.remaining} place(s) restante(s) sur ${cap.target}`;
+
+  return (
+    <div className={`rounded-md border px-3 py-2 text-sm ${styles[cap.status] ?? ''}`}>
+      {msg}
+    </div>
+  );
+}
+
 const emptyForm = (years) => ({
   firstName: '', lastName: '', firstNameAr: '', lastNameAr: '',
   levelId: '', academicYearId: years?.find((y) => y.isCurrent)?.id ?? '',
@@ -418,6 +446,9 @@ function InscriptionDialog({ inscription, onClose }) {
             Langue Française
           </label>
         </div>
+
+        {/* Capacity vs planification target */}
+        <CapacityBanner levelId={form.levelId} academicYearId={form.academicYearId} />
 
         {/* Contact */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

@@ -76,6 +76,38 @@ export const planificationService = {
     };
   },
 
+  /**
+   * Capacity status for a (niveau, année) vs its planification target. Used to
+   * warn during inscription: remaining seats, full, or waitlist. Soft — never
+   * blocks; planification can change anytime.
+   */
+  async capacity(scope, { levelId, academicYearId }) {
+    const objective = await prisma.enrollmentObjective.findUnique({
+      where: { schoolId_academicYearId_levelId: { schoolId: scope, academicYearId, levelId } },
+    });
+    const target = objective?.targetHeadcount ?? 0;
+
+    // Count pending + validated + completed inscriptions for this niveau/année
+    // (a dossier in progress already "takes a seat").
+    const taken = await prisma.inscription.count({
+      where: {
+        schoolId: scope,
+        levelId,
+        academicYearId,
+        status: { in: ['pending_validation', 'validated', 'completed'] },
+      },
+    });
+
+    const remaining = target > 0 ? Math.max(0, target - taken) : null;
+    let status = 'no_target'; // no plan set → no limit
+    if (target > 0) {
+      if (taken >= target) status = 'full';
+      else if (remaining <= Math.max(1, Math.ceil(target * 0.1))) status = 'almost_full';
+      else status = 'open';
+    }
+    return { target, taken, remaining, status, waitlist: target > 0 && taken >= target };
+  },
+
   /** Save the target for one niveau (next année). Effectif = classes × moyenne. */
   async saveTarget(scope, { academicYearId, levelId, targetClasses, targetAvgPerClass }) {
     await assertYearInScope(scope, academicYearId);

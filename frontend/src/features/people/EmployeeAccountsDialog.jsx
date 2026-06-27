@@ -64,7 +64,7 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
             <div className="min-w-0">
               <div className="text-sm font-medium text-gray-900 truncate">{u.email}</div>
               <div className="text-xs text-gray-500">
-                {u.firstName} {u.lastName} <Badge variant="muted">{u.role}</Badge>
+                <Badge variant="muted">{u.role}</Badge>
               </div>
             </div>
             <Button
@@ -91,7 +91,7 @@ export default function EmployeeAccountsDialog({ employee, open, onClose }) {
             </option>
             {attachable.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.email} ({u.firstName} {u.lastName})
+                {u.email}
               </option>
             ))}
           </Select>

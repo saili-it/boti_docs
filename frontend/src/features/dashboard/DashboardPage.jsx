@@ -9,7 +9,7 @@ export default function DashboardPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-1">Dashboard</h1>
       <p className="text-sm text-gray-500 mb-6">
-        Welcome{user ? `, ${user.firstName}` : ''}. Manage the school structure
+        Welcome{user ? `, ${user.name ?? user.email}` : ''}. Manage the school structure
         from the sidebar.
       </p>
 

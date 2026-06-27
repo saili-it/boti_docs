@@ -7,9 +7,6 @@ export const registerSchema = z.object({
   schoolId: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(8, 'Password must be at least 8 characters'),
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
-  phone: z.string().optional(),
   role: roleEnum.default(ROLES.PARENT),
 });
 

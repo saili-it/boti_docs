@@ -19,3 +19,16 @@ export function useSaveTarget() {
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+/** Generate the classes for a niveau straight from its planification target. */
+export function useGenerateFromPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ levelId, academicYearId }) =>
+      api.post('/class-generation/from-plan', { levelId, academicYearId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ['/classes'] });
+    },
+  });
+}

@@ -69,8 +69,6 @@ async function bootstrap() {
       schoolId: school.id,
       email: ADMIN_EMAIL,
       password,
-      firstName: 'Admin',
-      lastName: 'User',
       role: ROLES.ADMIN,
     },
   });

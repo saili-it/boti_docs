@@ -83,3 +83,9 @@ export const documentTypesResource = createResource({
   listKey: 'documentTypes',
   itemKey: 'documentType',
 });
+
+export const roomsResource = createResource({
+  path: '/rooms',
+  listKey: 'rooms',
+  itemKey: 'room',
+});
