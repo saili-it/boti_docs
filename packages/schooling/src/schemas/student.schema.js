@@ -30,9 +30,10 @@ export const updateStudentSchema = createStudentSchema.partial().refine(
 );
 
 export const listStudentQuery = z.object({
-  // Filter to students enrolled in a given niveau / année (optional).
+  // Filter to students enrolled in a given niveau / classe / année (optional).
   levelId: z.string().min(1).optional(),
   academicYearId: z.string().min(1).optional(),
+  classId: z.string().min(1).optional(),
   // "unassigned" -> enrolled with no class yet (classId = NULL).
   unassigned: z.coerce.boolean().optional(),
   // Lifecycle filter; defaults to active when omitted.

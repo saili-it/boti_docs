@@ -51,6 +51,20 @@ const statusVariant = (s) =>
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
+/**
+ * A labelled form field (label + control). Defined at MODULE scope on purpose:
+ * a component defined inside a parent's render is recreated on every keystroke,
+ * which remounts the input and drops focus. Keeping it stable fixes that.
+ */
+function F({ label, children, required }) {
+  return (
+    <div className="space-y-1">
+      <Label>{label}{required && ' *'}</Label>
+      {children}
+    </div>
+  );
+}
+
 export default function InscriptionsPage() {
   const canWrite = useAuthStore((s) => s.can('enrollment:write'));
   const canDelete = useAuthStore((s) => s.can('enrollment:delete'));
@@ -388,12 +402,6 @@ function InscriptionDialog({ inscription, onClose }) {
   };
 
   const busy = create.isPending || update.isPending;
-  const F = ({ label, children, required }) => (
-    <div className="space-y-1">
-      <Label>{label}{required && ' *'}</Label>
-      {children}
-    </div>
-  );
 
   return (
     <Dialog open onClose={onClose} className="max-w-3xl">

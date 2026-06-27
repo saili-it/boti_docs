@@ -16,13 +16,24 @@ const INCLUDE = {
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
+      academicYearId: true,
       level: { select: { id: true, labelFr: true, cycle: true } },
       class: { select: { id: true, displayName: true } },
       academicYear: { select: { id: true, label: true } },
     },
   },
-  // The inscription a student came from (to reach their uploaded documents).
-  inscriptions: { select: { id: true, documents: { select: { documentTypeId: true } } } },
+  // The inscription a student came from: docs (checklist) + identity/date shown
+  // on the list (type, date d'inscription, matricule).
+  inscriptions: {
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      type: true,
+      createdAt: true,
+      matricule: true,
+      documents: { select: { documentTypeId: true } },
+    },
+  },
 };
 
 /** Pull out the "current" enrollment (most recent active) as class+level. */
@@ -44,7 +55,7 @@ function currentScolarite(enrollments) {
  * the école has, how many the student provided (via their inscription) and which
  * are missing. Students without an inscription get a null summary.
  */
-async function withDocumentSummary(scope, students) {
+async function enrichStudents(scope, students, currentYearId) {
   if (!students.length) return students;
   const requiredTypes = await prisma.documentType.findMany({
     where: { schoolId: scope, isActive: true, required: true },
@@ -68,8 +79,37 @@ async function withDocumentSummary(scope, students) {
         missingNames: missing.map((t) => t.name),
       };
     }
-    return { ...rest, inscriptionId: insc?.id ?? null, current, documents };
+
+    // Réinscription needed = the student has at least one (past) enrollment but
+    // NONE for the current année yet. Drops off once they re-enroll.
+    const hasCurrentYear = currentYearId
+      ? enrollments.some((e) => e.academicYearId === currentYearId)
+      : true;
+    const needsReinscription =
+      Boolean(currentYearId) && enrollments.length > 0 && !hasCurrentYear;
+
+    return {
+      ...rest,
+      inscriptionId: insc?.id ?? null,
+      inscription: insc
+        ? { id: insc.id, type: insc.type, date: insc.createdAt, matricule: insc.matricule }
+        : null,
+      current,
+      documents,
+      // No active enrollment with an assigned class → "non affecté".
+      unassigned: enrollments.length > 0 && !current?.classId,
+      needsReinscription,
+    };
   });
+}
+
+/** The current académic year's id (for the réinscription-needed computation). */
+async function currentYearId(scope) {
+  const y = await prisma.academicYear.findFirst({
+    where: { schoolId: scope, isCurrent: true },
+    select: { id: true },
+  });
+  return y?.id ?? null;
 }
 
 /**
@@ -77,15 +117,16 @@ async function withDocumentSummary(scope, students) {
  * is NOT stored here — it lives on their Enrollment (which may be unassigned).
  */
 export const studentService = {
-  async list(scope, { levelId, academicYearId, unassigned, status } = {}) {
+  async list(scope, { levelId, academicYearId, classId, unassigned, status } = {}) {
     // When any enrollment filter is given, constrain via the enrollments relation.
     const enrollmentFilter =
-      levelId || academicYearId || unassigned
+      levelId || academicYearId || classId || unassigned
         ? {
             enrollments: {
               some: {
                 ...(levelId ? { levelId } : {}),
                 ...(academicYearId ? { academicYearId } : {}),
+                ...(classId ? { classId } : {}),
                 ...(unassigned ? { classId: null } : {}),
               },
             },
@@ -95,12 +136,15 @@ export const studentService = {
     // Default to active students only; pass status to see archived ones.
     const statusFilter = status ? { status } : { status: STUDENT_STATUS.ACTIVE };
 
-    const students = await prisma.student.findMany({
-      where: { schoolId: scope, ...statusFilter, ...enrollmentFilter },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      include: INCLUDE,
-    });
-    return withDocumentSummary(scope, students);
+    const [students, curYearId] = await Promise.all([
+      prisma.student.findMany({
+        where: { schoolId: scope, ...statusFilter, ...enrollmentFilter },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        include: INCLUDE,
+      }),
+      currentYearId(scope),
+    ]);
+    return enrichStudents(scope, students, curYearId);
   },
 
   async getById(scope, id) {
@@ -109,7 +153,7 @@ export const studentService = {
     if (student.schoolId !== scope) {
       throw new ForbiddenError('Student belongs to another établissement');
     }
-    const [enriched] = await withDocumentSummary(scope, [student]);
+    const [enriched] = await enrichStudents(scope, [student], await currentYearId(scope));
     return enriched;
   },
 

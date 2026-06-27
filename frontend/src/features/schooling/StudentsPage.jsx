@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Plus, Pencil, Archive, ArchiveRestore, Trash2, Search, FileText } from 'lucide-react';
+import {
+  Plus, Pencil, Archive, ArchiveRestore, Trash2, Search, ChevronDown, ChevronRight,
+} from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,9 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
-  Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
-} from '@/components/ui/table';
-import { studentsResource } from '@/lib/resources';
+  studentsResource, levelsResource, classesResource,
+} from '@/lib/resources';
 import { formatDate as fmt } from '@/lib/utils';
 import { studentSchema, GENDERS } from './schooling.schemas';
 import StudentPhoto from './StudentPhoto';
@@ -20,173 +21,148 @@ import { useArchiveStudent, useRestoreStudent, useDeleteStudent } from './studen
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
-const TABS = [
-  { value: 'active', label: 'Actifs' },
-  { value: 'archived', label: 'Archivés' },
-];
+const dateFr = (d) =>
+  d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 export default function StudentsPage() {
   const navigate = useNavigate();
   const canWrite = useAuthStore((s) => s.can('student:write'));
   const canDelete = useAuthStore((s) => s.can('student:delete'));
-  const [tab, setTab] = useState('active');
-  const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState(null); // 'new' | student | null
-  const [archiving, setArchiving] = useState(null); // student to archive
-  const [deleting, setDeleting] = useState(null); // student to delete
-  const [docsFor, setDocsFor] = useState(null); // student whose documents to manage
 
-  const { data: students, isLoading } = studentsResource.useList({ status: tab });
+  // Filters
+  const [tab, setTab] = useState('active'); // active | archived
+  const [search, setSearch] = useState('');
+  const [levelId, setLevelId] = useState('');
+  const [classId, setClassId] = useState('');
+
+  const [editing, setEditing] = useState(null);
+  const [archiving, setArchiving] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [docsFor, setDocsFor] = useState(null);
+
+  const { data: levels } = levelsResource.useList();
+  const { data: classes } = classesResource.useList();
+  const { data: students, isLoading } = studentsResource.useList({
+    status: tab,
+    levelId: levelId || undefined,
+    classId: classId || undefined,
+  });
   const restore = useRestoreStudent();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return students ?? [];
     return (students ?? []).filter((s) =>
-      `${s.firstName} ${s.lastName} ${s.masarCode ?? ''}`.toLowerCase().includes(q)
+      `${s.firstName} ${s.lastName} ${s.masarCode ?? ''} ${s.inscription?.matricule ?? ''}`
+        .toLowerCase().includes(q)
     );
   }, [students, search]);
 
+  const total = students?.length ?? 0;
+  const unaffected = (students ?? []).filter((s) => s.unassigned).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Élèves</h1>
-          <p className="text-sm text-muted-foreground">
-            Les élèves de l’établissement. L’archivage est réversible (avec motif) ; la suppression est définitive.
+        <h1 className="text-2xl font-bold tracking-tight">Base d’élèves</h1>
+        <div className="flex items-center gap-2">
+          {canWrite && (
+            <Button variant="outline" size="icon" title="Nouvel élève" onClick={() => setEditing('new')}>
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
+          <StudentsActionsMenu
+            tab={tab}
+            onTab={setTab}
+          />
+        </div>
+      </div>
+
+      {/* Filter card */}
+      <Card>
+        <CardContent className="space-y-3 pt-6">
+          <p className="text-sm font-semibold">
+            {total} élève{total > 1 ? 's' : ''}{' '}
+            <span className="font-normal text-muted-foreground">({unaffected} non affecté{unaffected > 1 ? 's' : ''})</span>
           </p>
-        </div>
-        {canWrite && tab === 'active' && (
-          <Button onClick={() => setEditing('new')}>
-            <Plus className="h-4 w-4" /> Nouvel élève
-          </Button>
-        )}
-      </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Matricule ou Nom">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input className="pl-8" placeholder="CIN / Nom" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+            </Field>
+            <Field label="Niveau">
+              <Select value={levelId} onChange={(e) => { setLevelId(e.target.value); setClassId(''); }}>
+                <option value="">Tous les niveaux</option>
+                {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+              </Select>
+            </Field>
+            <Field label="Classe">
+              <Select value={classId} onChange={(e) => setClassId(e.target.value)}>
+                <option value="">Toutes les classes</option>
+                {(classes || [])
+                  .filter((c) => !levelId || (c.level?.id ?? c.levelId) === levelId)
+                  .map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
+              </Select>
+            </Field>
+            {(levelId || classId || search) && (
+              <div className="flex items-end">
+                <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setLevelId(''); setClassId(''); }}>
+                  Réinitialiser
+                </Button>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {TABS.map((t) => (
-          <Button key={t.value} variant={tab === t.value ? 'default' : 'outline'} size="sm" onClick={() => setTab(t.value)}>
-            {t.label}
-          </Button>
-        ))}
-        <div className="relative ml-auto">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="w-56 pl-8" placeholder="Rechercher…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-      </div>
-
+      {/* Results */}
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
-      ) : !filtered.length ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {tab === 'archived' ? 'Aucun élève archivé.' : 'Aucun élève.'}
-          </CardContent>
-        </Card>
       ) : (
         <Card>
           <CardContent className="pt-6">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-14">Photo</TableHead>
-                  <TableHead>Nom</TableHead>
-                  <TableHead>Naissance</TableHead>
-                  <TableHead>Genre</TableHead>
-                  <TableHead>Massar</TableHead>
-                  {tab === 'active' && <TableHead>Classe / Niveau</TableHead>}
-                  {tab === 'active' && <TableHead>Documents</TableHead>}
-                  {tab === 'active' ? <TableHead>Inscriptions</TableHead> : <TableHead>Motif d’archivage</TableHead>}
-                  {(canWrite || canDelete) && <TableHead className="text-right">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <p className="mb-4 text-sm">
+              <span className="font-bold text-primary">{filtered.length}</span> élève{filtered.length > 1 ? 's' : ''} trouvé{filtered.length > 1 ? 's' : ''}.
+            </p>
+
+            {!filtered.length ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {tab === 'archived' ? 'Aucun élève archivé.' : 'Aucun élève pour ces filtres.'}
+              </p>
+            ) : (
+              <div className="divide-y">
+                {/* Column header */}
+                <div className="hidden grid-cols-12 gap-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+                  <div className="col-span-4">Élève</div>
+                  <div className="col-span-2 text-center">Nb tuteur</div>
+                  <div className="col-span-2 text-center">Groupe</div>
+                  <div className="col-span-2 text-center">Date d’inscription</div>
+                  <div className="col-span-2 text-right">Actions</div>
+                </div>
+
                 {filtered.map((s) => (
-                  <TableRow
+                  <StudentRow
                     key={s.id}
-                    className="cursor-pointer hover:bg-muted/40"
-                    onClick={() => navigate(`/students/${s.id}`)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <StudentPhoto student={s} canWrite={canWrite} />
-                    </TableCell>
-                    <TableCell className="font-medium">{s.lastName} {s.firstName}</TableCell>
-                    <TableCell>{fmt(s.dateOfBirth) || '—'}</TableCell>
-                    <TableCell>{s.gender || '—'}</TableCell>
-                    <TableCell>{s.masarCode || '—'}</TableCell>
-                    {tab === 'active' && (
-                      <TableCell>
-                        {s.current ? (
-                          <div className="flex flex-wrap items-center gap-1">
-                            {s.current.className
-                              ? <Badge variant="secondary">{s.current.className}</Badge>
-                              : <span className="text-xs text-muted-foreground">non affecté</span>}
-                            {s.current.levelLabel && <Badge variant="muted">{s.current.levelLabel}</Badge>}
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                    )}
-                    {tab === 'active' && (
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <DocsBadge student={s} onClick={() => setDocsFor(s)} />
-                      </TableCell>
-                    )}
-                    {tab === 'active' ? (
-                      <TableCell>
-                        {(s._count?.enrollments ?? 0) > 0
-                          ? <Badge variant="success">{s._count.enrollments}</Badge>
-                          : <span className="text-muted-foreground">—</span>}
-                      </TableCell>
-                    ) : (
-                      <TableCell className="text-sm text-muted-foreground">
-                        {s.archiveReason || '—'}{s.archivedAt && <span className="ml-1">({fmt(s.archivedAt)})</span>}
-                      </TableCell>
-                    )}
-                    {(canWrite || canDelete) && (
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1">
-                          {tab === 'active' ? (
-                            <>
-                              {canWrite && (
-                                <Button variant="ghost" size="icon" title="Modifier" onClick={() => setEditing(s)}>
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                              )}
-                              {canWrite && (
-                                <Button variant="ghost" size="icon" title="Archiver" onClick={() => setArchiving(s)}>
-                                  <Archive className="h-4 w-4" />
-                                </Button>
-                              )}
-                            </>
-                          ) : (
-                            canWrite && (
-                              <Button
-                                variant="ghost" size="icon" title="Restaurer"
-                                onClick={() =>
-                                  restore.mutate(s.id, {
-                                    onSuccess: () => toast.success('Élève restauré'),
-                                    onError: (e) => toast.error(e.message || 'Échec'),
-                                  })
-                                }
-                              >
-                                <ArchiveRestore className="h-4 w-4" />
-                              </Button>
-                            )
-                          )}
-                          {canDelete && (
-                            <Button variant="ghost" size="icon" title="Supprimer définitivement" onClick={() => setDeleting(s)}>
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
+                    s={s}
+                    tab={tab}
+                    canWrite={canWrite}
+                    canDelete={canDelete}
+                    onOpen={() => navigate(`/students/${s.id}`)}
+                    onEdit={() => setEditing(s)}
+                    onArchive={() => setArchiving(s)}
+                    onRestore={() => restore.mutate(s.id, {
+                      onSuccess: () => toast.success('Élève restauré'),
+                      onError: (e) => toast.error(e.message || 'Échec'),
+                    })}
+                    onDelete={() => setDeleting(s)}
+                    onDocs={() => setDocsFor(s)}
+                  />
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -199,31 +175,117 @@ export default function StudentsPage() {
   );
 }
 
-/* --------------------------------------------------------------- documents -- */
-
-/** Compact documents indicator for a student row. */
-function DocsBadge({ student, onClick }) {
-  const d = student.documents;
-  // No inscription / no required docs configured → nothing to track.
-  if (!d) return <span className="text-muted-foreground">—</span>;
-
-  const label =
-    d.missing > 0
-      ? <Badge variant="warning">{d.missing} manquant(s)</Badge>
-      : <Badge variant="success">complet</Badge>;
-
+/** A labelled filter field. */
+function Field({ label, children }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={d.missing > 0 ? `Manquants : ${d.missingNames.join(', ')}` : 'Tous les documents requis sont fournis'}
-      className="inline-flex items-center gap-1 hover:opacity-80"
-    >
-      <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-      {label}
-    </button>
+    <div className="space-y-1">
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {children}
+    </div>
   );
 }
+
+/** One élève row, matching the mockup (avatar + identity + tuteurs + groupe + date + actions). */
+function StudentRow({ s, tab, canWrite, canDelete, onOpen, onEdit, onArchive, onRestore, onDelete, onDocs }) {
+  const tuteurs = s.parent ? 1 : 0; // placeholder until the Parent/Tuteur module
+  return (
+    <div className="grid grid-cols-1 items-center gap-3 py-3 md:grid-cols-12">
+      {/* Élève */}
+      <div className="md:col-span-4">
+        <div className="flex items-start gap-3">
+          <div onClick={(e) => e.stopPropagation()}>
+            <StudentPhoto student={s} canWrite={canWrite} size={44} />
+          </div>
+          <div className="min-w-0">
+            <div className="font-semibold leading-tight">{s.lastName} {s.firstName}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+              {s.needsReinscription && <Badge variant="warning">Réinscription</Badge>}
+              {s.unassigned && <Badge variant="muted">non affecté</Badge>}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {s.current?.levelLabel ?? '—'}{s.current?.academicYear ? ` / ${s.current.academicYear}` : ''}
+            </div>
+            <div className="text-[11px] text-muted-foreground">
+              {s.masarCode || '—'}{s.inscription?.matricule ? ` / ${s.inscription.matricule}` : ''}
+            </div>
+            {s.documents?.missing > 0 && (
+              <button
+                type="button"
+                className="mt-1"
+                onClick={(e) => { e.stopPropagation(); onDocs(); }}
+                title={`Documents manquants : ${s.documents.missingNames.join(', ')}`}
+              >
+                <Badge variant="warning">{s.documents.missing} doc(s) manquant(s)</Badge>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Nb tuteur */}
+      <div className="md:col-span-2 md:text-center">
+        <Badge variant="secondary">{tuteurs} tuteur{tuteurs > 1 ? 's' : ''}</Badge>
+      </div>
+
+      {/* Groupe (classe) */}
+      <div className="md:col-span-2 md:text-center">
+        {s.current?.className
+          ? <Badge variant="outline">{s.current.className}</Badge>
+          : <span className="text-xs text-muted-foreground">—</span>}
+      </div>
+
+      {/* Date d'inscription */}
+      <div className="text-sm text-muted-foreground md:col-span-2 md:text-center">
+        {dateFr(s.inscription?.date)}
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-1 md:col-span-2 md:justify-end" onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" onClick={onOpen}>
+          Fiche élève <ChevronRight className="h-4 w-4" />
+        </Button>
+        {tab === 'active' ? (
+          <>
+            {canWrite && <Button variant="ghost" size="icon" title="Modifier" onClick={onEdit}><Pencil className="h-4 w-4" /></Button>}
+            {canWrite && <Button variant="ghost" size="icon" title="Archiver" onClick={onArchive}><Archive className="h-4 w-4" /></Button>}
+          </>
+        ) : (
+          canWrite && <Button variant="ghost" size="icon" title="Restaurer" onClick={onRestore}><ArchiveRestore className="h-4 w-4" /></Button>
+        )}
+        {canDelete && <Button variant="ghost" size="icon" title="Supprimer définitivement" onClick={onDelete}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+      </div>
+    </div>
+  );
+}
+
+/** The "Actions" dropdown (Actifs / Archivés toggle for now). */
+function StudentsActionsMenu({ tab, onTab }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const pick = (fn) => { setOpen(false); fn(); };
+  return (
+    <div className="relative" ref={ref}>
+      <Button onClick={() => setOpen((o) => !o)}>
+        Actions <ChevronDown className="h-4 w-4" />
+      </Button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-md border bg-background shadow-lg">
+            <button className="block w-full px-4 py-2.5 text-left text-sm hover:bg-muted" onClick={() => pick(() => onTab('active'))}>
+              Élèves actifs {tab === 'active' && '✓'}
+            </button>
+            <button className="block w-full px-4 py-2.5 text-left text-sm hover:bg-muted" onClick={() => pick(() => onTab('archived'))}>
+              Élèves archivés {tab === 'archived' && '✓'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- documents -- */
 
 /** Manage a student's documents (reuses the dossier checklist via the student). */
 function StudentDocsDialog({ student, canWrite, onClose }) {
