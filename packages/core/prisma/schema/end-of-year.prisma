@@ -1,0 +1,56 @@
+// ============================================================================
+// Gestion de fin d'année — per-student decision at the end of an académic year.
+// Each student of the closing (fromYear) gets one decision:
+//   pending   — not decided yet
+//   passed    — passe au niveau suivant (a réinscription is created)
+//   repeat    — redouble le même niveau (a réinscription is created)
+//   departed  — quitte l'école (after exit-docs are handed over, archived)
+// ============================================================================
+model EndOfYearDecision {
+  id         String  @id @default(cuid())
+  schoolId   String
+  studentId  String
+  fromYearId String // the closing année
+  toYearId   String? // the next année (for passed/repeat)
+
+  decision   String  @default("pending") // pending | passed | repeat | departed
+  motif      String? // reason (esp. for départ)
+  // For passed/repeat: the réinscription this produced (if any).
+  inscriptionId String? @unique
+  decidedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student     Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fromYear    AcademicYear @relation("EoyFromYear", fields: [fromYearId], references: [id], onDelete: Cascade)
+  toYear      AcademicYear? @relation("EoyToYear", fields: [toYearId], references: [id], onDelete: SetNull)
+  inscription Inscription? @relation(fields: [inscriptionId], references: [id], onDelete: SetNull)
+  // Exit documents handed over (départ workflow).
+  exitDocuments StudentExitDocument[]
+
+  // One decision per student per closing année.
+  @@unique([studentId, fromYearId])
+  @@index([schoolId, fromYearId, decision])
+  @@map("end_of_year_decisions")
+}
+
+// An exit document handed over to a leaving student (départ). Tracks which
+// configured "sortie" document types were given. Files (if any) live in MinIO.
+model StudentExitDocument {
+  id             String   @id @default(cuid())
+  decisionId     String
+  documentTypeId String
+  handedOver     Boolean  @default(false)
+  objectKey      String? // optional uploaded copy
+  fileName       String?
+  handedAt       DateTime?
+  createdAt      DateTime @default(now())
+
+  decision     EndOfYearDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  documentType DocumentType      @relation("ExitDocType", fields: [documentTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([decisionId, documentTypeId])
+  @@index([decisionId])
+  @@map("student_exit_documents")
+}
