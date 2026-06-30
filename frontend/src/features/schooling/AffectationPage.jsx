@@ -95,7 +95,6 @@ export default function AffectationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Affectation</h1>
         <p className="text-sm text-muted-foreground">
           Affectez les élèves à une classe. Affectez-en un avec le menu de sa ligne, ou cochez-en
           plusieurs et affectez-les ensemble. Pour former des sections entières d'un coup, utilisez

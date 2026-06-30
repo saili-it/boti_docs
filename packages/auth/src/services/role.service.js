@@ -51,7 +51,7 @@ export const roleService = {
       where: { id },
       include: includeForScope(scope),
     });
-    if (!role) throw new NotFoundError('Role not found');
+    if (!role) throw new NotFoundError('Rôle introuvable');
     return toPublicRole(role, scope);
   },
 
@@ -60,7 +60,7 @@ export const roleService = {
    */
   async create(scope, { name, label, permissions = [] }) {
     if (await prisma.role.findUnique({ where: { name } })) {
-      throw new ConflictError('A role with this name already exists');
+      throw new ConflictError('Un rôle avec ce nom existe déjà');
     }
     validatePermissions(permissions);
 
@@ -82,10 +82,10 @@ export const roleService = {
   /** Replace a role's permission set FOR THE ACTIVE ÉCOLE. */
   async setPermissions(scope, id, permissions) {
     const role = await prisma.role.findUnique({ where: { id } });
-    if (!role) throw new NotFoundError('Role not found');
+    if (!role) throw new NotFoundError('Rôle introuvable');
     validatePermissions(permissions);
     if (permissions.includes('*') && !role.isSystem) {
-      throw new BadRequestError('The "*" wildcard can only be granted to a system role');
+      throw new BadRequestError('Le caractère générique "*" ne peut être accordé qu\'à un rôle système');
     }
 
     const unique = [...new Set(permissions)];
@@ -104,14 +104,14 @@ export const roleService = {
   /** Delete a custom role (global). System roles are protected. */
   async remove(id) {
     const role = await prisma.role.findUnique({ where: { id } });
-    if (!role) throw new NotFoundError('Role not found');
+    if (!role) throw new NotFoundError('Rôle introuvable');
     if (role.isSystem) {
-      throw new BadRequestError('System roles cannot be deleted');
+      throw new BadRequestError('Les rôles système ne peuvent pas être supprimés');
     }
     const inUse = await prisma.user.count({ where: { role: role.name } });
     if (inUse > 0) {
       throw new ConflictError(
-        `Role is assigned to ${inUse} user(s) and cannot be deleted`
+        `Impossible de supprimer le rôle : il est attribué à ${inUse} utilisateur(s)`
       );
     }
     await prisma.role.delete({ where: { id } });
@@ -123,6 +123,6 @@ export const roleService = {
 function validatePermissions(permissions) {
   const invalid = permissions.filter((p) => !isValidPermission(p));
   if (invalid.length > 0) {
-    throw new BadRequestError(`Unknown permission(s): ${invalid.join(', ')}`, { invalid });
+    throw new BadRequestError(`Permission(s) inconnue(s) : ${invalid.join(', ')}`, { invalid });
   }
 }

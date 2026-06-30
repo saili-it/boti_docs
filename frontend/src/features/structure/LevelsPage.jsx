@@ -123,9 +123,9 @@ export default function LevelsPage() {
             <GraduationCap className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Niveaux d'enseignement</h1>
+            <p className="text-sm font-medium text-foreground">{count} niveau{count > 1 ? 'x' : ''}</p>
             <p className="text-sm text-muted-foreground">
-              {count} niveau{count > 1 ? 'x' : ''} · modifiable directement, enregistrement par ligne.
+              Modifiable directement, enregistrement par ligne.
             </p>
           </div>
         </div>
@@ -139,16 +139,18 @@ export default function LevelsPage() {
       <Card className="overflow-hidden border-border/60 shadow-sm">
         <CardContent className="p-0">
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+            {/* Column widths: Cycle, Code, Titre, Titre arabe, Niveau supérieur,
+                Type d'évaluation, Test admission, Active, Actions */}
             <colgroup>
-              <col className="w-[12%]" /> {/* Cycle */}
-              <col className="w-[7%]" />  {/* Code */}
-              <col className="w-[15%]" /> {/* Titre */}
-              <col className="w-[13%]" /> {/* Titre arabe */}
-              <col className="w-[14%]" /> {/* Niveau supérieur */}
-              <col className="w-[16%]" /> {/* Type d'évaluation */}
-              <col className="w-[9%]" />  {/* Test admission */}
-              <col className="w-[7%]" />  {/* Active */}
-              <col className="w-[7%]" />  {/* Actions */}
+              <col className="w-[12%]" />
+              <col className="w-[7%]" />
+              <col className="w-[15%]" />
+              <col className="w-[13%]" />
+              <col className="w-[14%]" />
+              <col className="w-[16%]" />
+              <col className="w-[9%]" />
+              <col className="w-[7%]" />
+              <col className="w-[7%]" />
             </colgroup>
             <thead>
               <tr className="[&>th]:border-b [&>th]:bg-muted/60 [&>th]:px-2 [&>th]:py-3 [&>th]:text-left [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">

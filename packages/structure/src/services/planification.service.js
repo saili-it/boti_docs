@@ -112,7 +112,7 @@ export const planificationService = {
   async saveTarget(scope, { academicYearId, levelId, targetClasses, targetAvgPerClass }) {
     await assertYearInScope(scope, academicYearId);
     const level = await prisma.level.findUnique({ where: { id: levelId } });
-    if (!level) throw new BadRequestError('Referenced niveau does not exist');
+    if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
 
     const classes = Math.max(0, targetClasses | 0);
     const avg = Math.max(0, targetAvgPerClass | 0);
@@ -164,7 +164,7 @@ async function resolveYear(scope, id, wantCurrent) {
   if (id) {
     const y = await prisma.academicYear.findUnique({ where: { id } });
     if (!y || y.schoolId !== scope) {
-      throw new ForbiddenError('Academic year belongs to another établissement');
+      throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
     }
     return y;
   }
@@ -184,8 +184,8 @@ async function resolveYear(scope, id, wantCurrent) {
 
 async function assertYearInScope(scope, academicYearId) {
   const y = await prisma.academicYear.findUnique({ where: { id: academicYearId } });
-  if (!y) throw new BadRequestError('Referenced academic year does not exist');
+  if (!y) throw new BadRequestError("L'année scolaire référencée n'existe pas");
   if (y.schoolId !== scope) {
-    throw new ForbiddenError('Academic year belongs to another établissement');
+    throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
   }
 }

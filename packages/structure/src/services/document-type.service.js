@@ -2,17 +2,17 @@ import { prisma, NotFoundError, ForbiddenError, ConflictError } from '@boti/core
 
 /** Configurable inscription document types, scoped to the active établissement. */
 export const documentTypeService = {
-  async list(scope) {
+  async list(scope, { category } = {}) {
     return prisma.documentType.findMany({
-      where: { schoolId: scope },
+      where: { schoolId: scope, ...(category ? { category } : {}) },
       orderBy: [{ order: 'asc' }, { name: 'asc' }],
     });
   },
 
   async getById(scope, id) {
     const row = await prisma.documentType.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('Document type not found');
-    if (row.schoolId !== scope) throw new ForbiddenError('Document type belongs to another établissement');
+    if (!row) throw new NotFoundError('Type de document introuvable');
+    if (row.schoolId !== scope) throw new ForbiddenError("Le type de document appartient à un autre établissement");
     return row;
   },
 
@@ -20,7 +20,7 @@ export const documentTypeService = {
     try {
       return await prisma.documentType.create({ data: { ...data, schoolId: scope } });
     } catch (e) {
-      if (e?.code === 'P2002') throw new ConflictError('A document type with this name already exists');
+      if (e?.code === 'P2002') throw new ConflictError('Un type de document avec ce nom existe déjà');
       throw e;
     }
   },
@@ -30,7 +30,7 @@ export const documentTypeService = {
     try {
       return await prisma.documentType.update({ where: { id }, data });
     } catch (e) {
-      if (e?.code === 'P2002') throw new ConflictError('A document type with this name already exists');
+      if (e?.code === 'P2002') throw new ConflictError('Un type de document avec ce nom existe déjà');
       throw e;
     }
   },

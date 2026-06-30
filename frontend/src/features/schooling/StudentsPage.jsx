@@ -64,8 +64,7 @@ export default function StudentsPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Base d’élèves</h1>
+      <div className="flex items-center justify-end">
         <div className="flex items-center gap-2">
           {canWrite && (
             <Button variant="outline" size="icon" title="Nouvel élève" onClick={() => setEditing('new')}>

@@ -30,6 +30,8 @@ import {
   billingRoutes,
   documentRoutes,
   fileRoutes,
+  endOfYearRoutes,
+  dashboardRoutes,
 } from '@boti/schooling';
 import { employeeRoutes } from '@boti/hr';
 
@@ -64,7 +66,7 @@ export async function buildApp(opts = {}) {
     if (error instanceof ZodError) {
       return reply.code(400).send({
         error: 'BAD_REQUEST',
-        message: 'Validation failed',
+        message: 'Échec de la validation',
         details: error.issues.map((i) => ({
           path: i.path.join('.'),
           message: i.message,
@@ -88,7 +90,7 @@ export async function buildApp(opts = {}) {
     request.log.error(error);
     return reply.code(500).send({
       error: 'INTERNAL_ERROR',
-      message: 'An unexpected error occurred',
+      message: 'Une erreur inattendue est survenue',
     });
   });
 
@@ -125,6 +127,8 @@ export async function buildApp(opts = {}) {
   await app.register(preinscriptionRoutes, { prefix: '/api/preinscriptions' });
   await app.register(inscriptionRoutes, { prefix: '/api/inscriptions' });
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
+  await app.register(endOfYearRoutes, { prefix: '/api/end-of-year' });
+  await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
   await app.register(billingRoutes, { prefix: '/api/billing' });
   await app.register(documentRoutes, { prefix: '/api/inscription-documents' });
   await app.register(fileRoutes, { prefix: '/api/files' });

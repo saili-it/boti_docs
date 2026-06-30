@@ -13,31 +13,31 @@ export class AppError extends Error {
 }
 
 export class BadRequestError extends AppError {
-  constructor(message = 'Bad request', details) {
+  constructor(message = 'Requête invalide', details) {
     super(message, 400, 'BAD_REQUEST', details);
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized') {
+  constructor(message = 'Non autorisé') {
     super(message, 401, 'UNAUTHORIZED');
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'Forbidden') {
+  constructor(message = 'Accès refusé') {
     super(message, 403, 'FORBIDDEN');
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = 'Not found') {
+  constructor(message = 'Introuvable') {
     super(message, 404, 'NOT_FOUND');
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = 'Conflict', details) {
+  constructor(message = 'Conflit', details) {
     super(message, 409, 'CONFLICT', details);
   }
 }

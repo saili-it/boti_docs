@@ -1,0 +1,18 @@
+# Shell scripts and Docker-related files MUST stay LF — they run in Linux
+# containers, and CRLF would break the shebang / interpreter on checkout.
+*.sh            text eol=lf
+Dockerfile      text eol=lf
+*.Dockerfile    text eol=lf
+nginx.conf      text eol=lf
+docker-entrypoint.sh text eol=lf
+.dockerignore   text eol=lf
+
+# Normalize line endings for common text types (avoids noisy diffs).
+*.js            text
+*.jsx           text
+*.json          text
+*.css           text
+*.md            text
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.prisma        text

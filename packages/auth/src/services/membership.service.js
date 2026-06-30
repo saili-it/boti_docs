@@ -55,7 +55,7 @@ export const membershipService = {
   /** A user's memberships (écoles + role each). */
   async listForUser(userId) {
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('Utilisateur introuvable');
     const rows = await prisma.userSchool.findMany({
       where: { userId },
       include: { school: { select: SCHOOL_SELECT } },
@@ -74,7 +74,7 @@ export const membershipService = {
       where: { userId_schoolId: { userId, schoolId } },
     });
     if (existing) {
-      throw new ConflictError('User already has access to this établissement');
+      throw new ConflictError("L'utilisateur a déjà accès à cet établissement");
     }
     await prisma.userSchool.create({ data: { userId, schoolId, role } });
     await refreshPermissions();
@@ -88,7 +88,7 @@ export const membershipService = {
     const m = await prisma.userSchool.findUnique({
       where: { userId_schoolId: { userId, schoolId } },
     });
-    if (!m) throw new NotFoundError('Membership not found');
+    if (!m) throw new NotFoundError('Accès introuvable');
     await prisma.userSchool.update({
       where: { userId_schoolId: { userId, schoolId } },
       data: { role },
@@ -103,7 +103,7 @@ export const membershipService = {
     const m = await prisma.userSchool.findUnique({
       where: { userId_schoolId: { userId, schoolId } },
     });
-    if (!m) throw new NotFoundError('Membership not found');
+    if (!m) throw new NotFoundError('Accès introuvable');
     await prisma.userSchool.delete({
       where: { userId_schoolId: { userId, schoolId } },
     });
@@ -114,24 +114,24 @@ export const membershipService = {
 
 async function assertUserExists(userId) {
   const u = await prisma.user.findUnique({ where: { id: userId } });
-  if (!u) throw new NotFoundError('User not found');
+  if (!u) throw new NotFoundError('Utilisateur introuvable');
 }
 
 async function assertRoleExists(role) {
   const r = await prisma.role.findUnique({ where: { name: role } });
-  if (!r) throw new BadRequestError('Unknown role');
+  if (!r) throw new BadRequestError('Rôle inconnu');
 }
 
 async function assertReachable(ctx, schoolId) {
   if (ctx.isAdmin) {
     const exists = await prisma.school.findUnique({ where: { id: schoolId } });
-    if (!exists) throw new BadRequestError('Referenced établissement does not exist');
+    if (!exists) throw new BadRequestError("L'établissement référencé n'existe pas");
     return;
   }
   const member = await prisma.userSchool.findUnique({
     where: { userId_schoolId: { userId: ctx.userId, schoolId } },
   });
   if (!member) {
-    throw new ForbiddenError('You cannot grant access to this établissement');
+    throw new ForbiddenError("Vous ne pouvez pas accorder l'accès à cet établissement");
   }
 }

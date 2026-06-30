@@ -46,7 +46,7 @@ export const semesterTemplateService = {
   async listForYear(scope, academicYearId) {
     const year = await prisma.academicYear.findUnique({ where: { id: academicYearId } });
     if (!year || year.schoolId !== scope) {
-      throw new BadRequestError('Academic year not found in this établissement');
+      throw new BadRequestError('Année scolaire introuvable dans cet établissement');
     }
     await this.ensurePeriods(scope, year);
     return prisma.period.findMany({

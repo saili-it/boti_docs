@@ -42,8 +42,6 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <h1 className="text-2xl font-bold tracking-tight">Profil</h1>
-
       {/* Identity */}
       <Card>
         <CardHeader>

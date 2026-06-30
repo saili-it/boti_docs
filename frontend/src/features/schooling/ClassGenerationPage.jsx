@@ -79,7 +79,6 @@ export default function ClassGenerationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Génération des classes</h1>
         <p className="text-sm text-muted-foreground">
           Formez des sections pour un niveau et répartissez les élèves inscrits entre elles
           (répartition équilibrée). Cela définit la classe de chaque élève — l'étape d'affectation.

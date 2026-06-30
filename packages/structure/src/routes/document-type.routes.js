@@ -2,6 +2,7 @@ import { activeSchoolId } from '@boti/core';
 import {
   createDocumentTypeSchema,
   updateDocumentTypeSchema,
+  listDocumentTypeQuery,
 } from '../schemas/document-type.schema.js';
 import { documentTypeService } from '../services/document-type.service.js';
 
@@ -11,7 +12,7 @@ export default async function documentTypeRoutes(fastify) {
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:write')] };
 
   fastify.get('/', canRead, async (r) => ({
-    documentTypes: await documentTypeService.list(activeSchoolId(r)),
+    documentTypes: await documentTypeService.list(activeSchoolId(r), listDocumentTypeQuery.parse(r.query)),
   }));
 
   fastify.post('/', canWrite, async (r, reply) => {

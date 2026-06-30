@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router';
 import {
   LayoutDashboard,
@@ -18,48 +18,177 @@ import {
   Wand2,
   FileText,
   UserCheck,
+  UserPlus,
   RefreshCw,
   UserCircle,
   ReceiptText,
   DoorOpen,
+  Bell,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import GlobalSearch from '@/components/GlobalSearch';
 import SchoolSwitcher from '@/features/auth/SchoolSwitcher';
 import { useAuthStore } from '@/stores/auth.store';
 
-// Top-level operational nav. Shown if the user holds the read permission.
-const NAV = [
+// Top-level standalone links (not inside a group).
+const TOP_LINKS = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
-  { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
-  { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
-  { to: '/reinscription', label: 'Réinscription', icon: RefreshCw, perm: 'enrollment:write' },
   { to: '/students', label: 'Élèves', icon: Baby, perm: 'student:read' },
   { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
-  { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
-  { to: '/class-generation', label: 'Génération des classes', icon: Wand2, perm: 'class:write' },
-  { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
 ];
 
-// Settings is a collapsible group of sub-items.
-const SETTINGS = [
-  { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
-  { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
-  { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
-  { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
-  { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
-  { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
-  { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
-  { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
-  { to: '/settings/users', label: 'Utilisateurs', icon: UserCog, perm: 'user:read' },
-  { to: '/settings/roles', label: 'Rôles & Accès', icon: ShieldCheck, perm: 'role:read' },
+// Collapsible groups, in display order. Empty/not-yet-built groups (Scolarité,
+// Communication, Suivi et rapports, Transport) are intentionally omitted until
+// they have pages. Each group is hidden entirely if the user can see none of
+// its items.
+const GROUPS = [
+  {
+    key: 'inscriptions',
+    label: 'Suivi des inscriptions',
+    icon: ClipboardList,
+    items: [
+      { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
+      { to: '/inscriptions', label: "Demandes d'inscription", icon: ClipboardList, perm: 'enrollment:read', end: true },
+      { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
+      { to: '/inscriptions/new', label: 'Nouvelle inscription', icon: UserPlus, perm: 'enrollment:write' },
+      { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
+      { to: '/class-generation', label: 'Génération des classes', icon: Wand2, perm: 'class:write' },
+    ],
+  },
+  {
+    key: 'finance',
+    label: 'Gestion financière',
+    icon: ReceiptText,
+    items: [
+      { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
+    ],
+  },
+  {
+    key: 'rh',
+    label: 'Ressources humaines',
+    icon: Users,
+    items: [
+      { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
+    ],
+  },
+  {
+    key: 'parametrage',
+    label: 'Paramétrage',
+    icon: Settings,
+    items: [
+      { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
+      { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
+      { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
+      { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
+      { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
+      { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
+      { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
+      { to: '/settings/users', label: 'Utilisateurs', icon: UserCog, perm: 'user:read' },
+      { to: '/settings/roles', label: 'Rôles & Accès', icon: ShieldCheck, perm: 'role:read' },
+    ],
+  },
 ];
+
+// Extra titles for pages not represented by a nav item (detail/sub pages).
+const EXTRA_TITLES = [
+  { to: '/inscriptions/new', label: 'Nouvelle inscription' },
+  { to: '/inscriptions/:id/edit', label: "Modifier l'inscription" },
+  { to: '/students/', label: "Fiche élève" },
+  { to: '/classes/', label: 'Détail de la classe' },
+  { to: '/profile', label: 'Mon profil' },
+];
+
+// Flatten nav items (most specific first) so the longest matching prefix wins.
+const TITLE_ENTRIES = [
+  ...EXTRA_TITLES,
+  ...GROUPS.flatMap((g) => g.items),
+  ...TOP_LINKS,
+].sort((a, b) => b.to.length - a.to.length);
+
+/** Resolve a human page title from the current pathname. */
+function pageTitle(pathname) {
+  if (pathname === '/') return 'Tableau de bord';
+  const hit = TITLE_ENTRIES.find(
+    (e) => pathname === e.to || (e.to !== '/' && pathname.startsWith(e.to)),
+  );
+  return hit?.label ?? 'Boti';
+}
 
 const linkClass = ({ isActive }) =>
   cn(
-    'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+    'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
     isActive ? 'bg-primary text-primary-foreground' : 'text-gray-600 hover:bg-gray-100'
   );
+
+/** Avatar + dropdown (profile / logout) shown at the right of the top bar. */
+function UserMenu({ user, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [open]);
+
+  const name = user?.name ?? user?.email ?? 'Utilisateur';
+  const initial = name.charAt(0).toUpperCase();
+  const role = user?.role;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-muted"
+      >
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+          {initial}
+        </span>
+        <span className="hidden text-left sm:block">
+          <span className="block max-w-[10rem] truncate text-sm font-semibold leading-tight text-foreground">
+            {name}
+          </span>
+          {role && (
+            <span className="block max-w-[10rem] truncate text-xs capitalize leading-tight text-muted-foreground">
+              {role}
+            </span>
+          )}
+        </span>
+        <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 z-20 mt-2 w-52 overflow-hidden rounded-xl border bg-card py-1 shadow-lg">
+          <div className="border-b px-3 py-2">
+            <p className="truncate text-sm font-medium text-foreground">{name}</p>
+            {user?.email && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}
+          </div>
+          <NavLink
+            to="/profile"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-muted"
+          >
+            <UserCircle className="h-4 w-4 text-muted-foreground" /> Mon profil
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onLogout();
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
+          >
+            <LogOut className="h-4 w-4" /> Déconnexion
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AppLayout() {
   const navigate = useNavigate();
@@ -68,12 +197,26 @@ export default function AppLayout() {
   const can = useAuthStore((s) => s.can);
   const logout = useAuthStore((s) => s.logout);
 
-  const items = NAV.filter((i) => !i.perm || can(i.perm));
-  const settingsItems = SETTINGS.filter((i) => !i.perm || can(i.perm));
+  const title = pageTitle(location.pathname);
 
-  // Auto-open the Settings group when on a settings route.
-  const onSettings = location.pathname.startsWith('/settings');
-  const [settingsOpen, setSettingsOpen] = useState(onSettings);
+  // Standalone top links the user may see.
+  const topLinks = TOP_LINKS.filter((i) => !i.perm || can(i.perm));
+
+  // Groups with at least one visible item.
+  const visibleGroups = GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => !i.perm || can(i.perm)),
+  })).filter((g) => g.items.length > 0);
+
+  // Open the group that contains the current route by default.
+  const [openGroups, setOpenGroups] = useState(() => {
+    const init = {};
+    for (const g of visibleGroups) {
+      init[g.key] = g.items.some((i) => location.pathname.startsWith(i.to) && i.to !== '/');
+    }
+    return init;
+  });
+  const toggleGroup = (key) => setOpenGroups((s) => ({ ...s, [key]: !s[key] }));
 
   const onLogout = () => {
     logout();
@@ -81,70 +224,78 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen flex bg-gray-50">
-      <aside className="w-60 shrink-0 border-r bg-white flex flex-col">
+    <div className="min-h-screen flex bg-background">
+      <aside className="w-64 shrink-0 border-r bg-white flex flex-col">
         <div className="h-14 flex items-center px-5 border-b">
           <span className="text-lg font-bold text-brand">SMAB</span>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-          {items.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={linkClass}>
-              <Icon className="h-4 w-4" />
-              {label}
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {topLinks.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={linkClass} title={label}>
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{label}</span>
             </NavLink>
           ))}
 
-          {settingsItems.length > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setSettingsOpen((o) => !o)}
-                className={cn(
-                  'w-full flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                  onSettings ? 'text-gray-900' : 'text-gray-600 hover:bg-gray-100'
-                )}
-              >
-                <Settings className="h-4 w-4" />
-                Paramètres
-                <ChevronDown
+          {visibleGroups.map(({ key, label, icon: Icon, items }) => {
+            const active = items.some((i) => location.pathname.startsWith(i.to.split('?')[0]) && i.to !== '/');
+            const open = openGroups[key];
+            return (
+              <div key={key}>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(key)}
                   className={cn(
-                    'h-4 w-4 ml-auto transition-transform',
-                    settingsOpen ? 'rotate-180' : ''
+                    'w-full flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                    active ? 'text-gray-900' : 'text-gray-600 hover:bg-gray-100'
                   )}
-                />
-              </button>
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                  <ChevronDown className={cn('h-4 w-4 ml-auto shrink-0 transition-transform', open ? 'rotate-180' : '')} />
+                </button>
 
-              {settingsOpen && (
-                <div className="mt-1 ml-3 space-y-1 border-l pl-2">
-                  {settingsItems.map(({ to, label, icon: Icon }) => (
-                    <NavLink key={to} to={to} className={linkClass}>
-                      <Icon className="h-4 w-4" />
-                      {label}
-                    </NavLink>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                {open && (
+                  <div className="mt-1 ml-3 space-y-1 border-l pl-2">
+                    {items.map(({ to, label: itemLabel, icon: ItemIcon, end }) => (
+                      <NavLink key={to} to={to} end={end} className={linkClass} title={itemLabel}>
+                        <ItemIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{itemLabel}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
-        <div className="border-t p-3 space-y-2">
-          <NavLink to="/profile" className={linkClass}>
-            <UserCircle className="h-4 w-4" />
-            <span className="truncate">
-              {user?.name ?? user?.email ?? 'Profil'}
-            </span>
-          </NavLink>
-          <Button variant="outline" size="sm" className="w-full" onClick={onLogout}>
-            <LogOut className="h-4 w-4" /> Déconnexion
-          </Button>
-        </div>
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-14 shrink-0 border-b bg-white flex items-center justify-between px-6">
-          <SchoolSwitcher />
+        <header className="h-16 shrink-0 border-b bg-white flex items-center gap-4 px-6 shadow-[0_1px_3px_rgba(37,99,235,0.04)]">
+          <div className="min-w-0 shrink-0">
+            <h1 className="truncate text-lg font-bold leading-tight text-foreground">{title}</h1>
+            <SchoolSwitcher />
+          </div>
+
+          <div className="hidden flex-1 justify-center md:flex">
+            <GlobalSearch />
+          </div>
+
+          <div className="ml-auto flex items-center gap-1 md:ml-0">
+            <button
+              type="button"
+              title="Notifications"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Bell className="h-5 w-5" />
+              <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand-coral ring-2 ring-white" />
+            </button>
+            <div className="mx-1 h-7 w-px bg-border" />
+            <UserMenu user={user} onLogout={onLogout} />
+          </div>
         </header>
         <main className="flex-1 overflow-auto">
           <div className="container mx-auto px-6 py-8 max-w-6xl">

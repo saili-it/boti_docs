@@ -127,18 +127,13 @@ export default function ResourcePage({
 
   return (
     <div>
-      {/* Header */}
+      {/* Page action row — the title itself lives in the global top header. */}
       <div className="flex items-start justify-between mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            {title}
-            {showCount && (
-              <span className="ml-2 text-base font-normal text-muted-foreground">
-                ({count})
-              </span>
-            )}
-          </h1>
-          {description && <p className="text-sm text-gray-500">{description}</p>}
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">
+            {showCount ? `${count} ${title.toLowerCase()}` : ' '}
+          </p>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {actions}

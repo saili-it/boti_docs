@@ -24,9 +24,9 @@ export const employeeService = {
 
   async getById(scope, id) {
     const emp = await prisma.employee.findUnique({ where: { id }, include: INCLUDE });
-    if (!emp) throw new NotFoundError('Employee not found');
+    if (!emp) throw new NotFoundError('Employé introuvable');
     if (emp.schoolId !== scope) {
-      throw new ForbiddenError('Employee belongs to another établissement');
+      throw new ForbiddenError("L'employé appartient à un autre établissement");
     }
     return emp;
   },
@@ -45,7 +45,7 @@ export const employeeService = {
   async archive(scope, id, reason) {
     const emp = await this.getById(scope, id);
     if (emp.status === EMPLOYEE_STATUS.ARCHIVED) {
-      throw new BadRequestError('Employee is already archived');
+      throw new BadRequestError("L'employé est déjà archivé");
     }
     return prisma.employee.update({
       where: { id },
@@ -68,7 +68,7 @@ export const employeeService = {
   async remove(scope, id, reason) {
     const emp = await this.getById(scope, id);
     console.info(
-      `[employee:delete] ${emp.firstName} ${emp.lastName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+      `[employee:delete] ${emp.firstName} ${emp.lastName} (${id}) dans l'école ${scope} — motif : ${reason ?? '—'}`
     );
     await prisma.employee.delete({ where: { id } });
   },

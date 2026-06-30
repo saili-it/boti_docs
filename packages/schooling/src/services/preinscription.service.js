@@ -33,9 +33,9 @@ export const preinscriptionService = {
 
   async getById(scope, id) {
     const pre = await prisma.preinscription.findUnique({ where: { id }, include: INCLUDE });
-    if (!pre) throw new NotFoundError('Préinscription not found');
+    if (!pre) throw new NotFoundError('Préinscription introuvable');
     if (pre.schoolId !== scope) {
-      throw new ForbiddenError('Préinscription belongs to another établissement');
+      throw new ForbiddenError('Préinscription appartient à un autre établissement');
     }
     return pre;
   },
@@ -53,7 +53,7 @@ export const preinscriptionService = {
   async update(scope, id, data) {
     const pre = await this.getById(scope, id);
     if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError('Only a pending préinscription can be edited');
+      throw new ConflictError('Seule une préinscription en attente peut être modifiée');
     }
     if (data.academicYearId) await assertYear(scope, data.academicYearId);
     if (data.levelId) await assertLevel(data.levelId);
@@ -67,7 +67,7 @@ export const preinscriptionService = {
   async accept(scope, id, levelId) {
     const pre = await this.getById(scope, id);
     if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Préinscription is already ${pre.status}`);
+      throw new ConflictError(`Préinscription est déjà ${pre.status}`);
     }
     await assertLevel(levelId);
 
@@ -98,7 +98,7 @@ export const preinscriptionService = {
   async reject(scope, id) {
     const pre = await this.getById(scope, id);
     if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Préinscription is already ${pre.status}`);
+      throw new ConflictError(`Préinscription est déjà ${pre.status}`);
     }
     return prisma.preinscription.update({
       where: { id },
@@ -115,13 +115,13 @@ export const preinscriptionService = {
 
 async function assertYear(scope, academicYearId) {
   const year = await prisma.academicYear.findUnique({ where: { id: academicYearId } });
-  if (!year) throw new BadRequestError('Referenced academic year does not exist');
+  if (!year) throw new BadRequestError("L'année scolaire référencée n'existe pas");
   if (year.schoolId !== scope) {
-    throw new BadRequestError('Academic year does not belong to this établissement');
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
 }
 
 async function assertLevel(levelId) {
   const level = await prisma.level.findUnique({ where: { id: levelId } });
-  if (!level) throw new BadRequestError('Referenced level does not exist');
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
 }

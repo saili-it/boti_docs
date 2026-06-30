@@ -10,7 +10,7 @@ export function activeSchoolId(request) {
   const schoolId = request.user?.schoolId;
   if (!schoolId) {
     throw new ForbiddenError(
-      'No établissement selected. Call /auth/select-school first.'
+      'Aucun établissement sélectionné. Appelez d’abord /auth/select-school.'
     );
   }
   return schoolId;

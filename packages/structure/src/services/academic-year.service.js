@@ -42,9 +42,9 @@ export const academicYearService = {
 
   async getById(scope, id) {
     const year = await prisma.academicYear.findUnique({ where: { id }, include: INCLUDE });
-    if (!year) throw new NotFoundError('Academic year not found');
+    if (!year) throw new NotFoundError('Année scolaire introuvable');
     if (year.schoolId !== scope) {
-      throw new ForbiddenError('Academic year belongs to another établissement');
+      throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
     }
     return year;
   },
@@ -91,7 +91,7 @@ export const academicYearService = {
     await this.getById(scope, id);
     const classes = await prisma.class.count({ where: { academicYearId: id } });
     if (classes > 0) {
-      throw new ConflictError(`Academic year has ${classes} class(es) and cannot be deleted`);
+      throw new ConflictError(`Impossible de supprimer l'année scolaire : elle a ${classes} classe(s)`);
     }
     await prisma.academicYear.delete({ where: { id } });
   },
@@ -158,13 +158,13 @@ async function ensureYears(scope, refDate) {
 
 function assertDateOrder(start, end) {
   if (new Date(start) >= new Date(end)) {
-    throw new BadRequestError('startDate must be before endDate');
+    throw new BadRequestError('La date de début doit être antérieure à la date de fin');
   }
 }
 
 function mapDuplicate(err) {
   if (err?.code === 'P2002') {
-    return new ConflictError('An academic year with this label already exists');
+    return new ConflictError('Une année scolaire avec ce libellé existe déjà');
   }
   return err;
 }

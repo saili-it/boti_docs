@@ -29,9 +29,9 @@ export default async function fileRoutes(fastify) {
   // Stream a student's photo.
   fastify.get('/student/:id/photo', canRead, async (r, reply) => {
     const student = await prisma.student.findUnique({ where: { id: r.params.id } });
-    if (!student) throw new NotFoundError('Student not found');
-    if (student.schoolId !== activeSchoolId(r)) throw new ForbiddenError('Student belongs to another établissement');
-    if (!student.photo) throw new NotFoundError('Student has no photo');
+    if (!student) throw new NotFoundError('Élève introuvable');
+    if (student.schoolId !== activeSchoolId(r)) throw new ForbiddenError('Élève appartient à un autre établissement');
+    if (!student.photo) throw new NotFoundError("L'élève n'a pas de photo");
     const stream = await getObjectStream(student.photo);
     reply.header('Content-Type', 'image/*');
     return reply.send(stream);
@@ -41,12 +41,12 @@ export default async function fileRoutes(fastify) {
   fastify.post('/student/:id/photo', canWrite, async (r, reply) => {
     const scope = activeSchoolId(r);
     const student = await prisma.student.findUnique({ where: { id: r.params.id } });
-    if (!student) throw new NotFoundError('Student not found');
-    if (student.schoolId !== scope) throw new ForbiddenError('Student belongs to another établissement');
+    if (!student) throw new NotFoundError('Élève introuvable');
+    if (student.schoolId !== scope) throw new ForbiddenError('Élève appartient à un autre établissement');
 
     const part = await r.file();
-    if (!part) throw new BadRequestError('No file uploaded');
-    if (!part.mimetype?.startsWith('image/')) throw new BadRequestError('File must be an image');
+    if (!part) throw new BadRequestError('Aucun fichier téléversé');
+    if (!part.mimetype?.startsWith('image/')) throw new BadRequestError('Le fichier doit être une image');
     const buffer = await part.toBuffer();
 
     const objectKey = `students/${student.id}/photo`;

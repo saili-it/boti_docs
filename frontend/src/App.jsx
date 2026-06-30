@@ -17,6 +17,7 @@ import StudentsPage from '@/features/schooling/StudentsPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
+import InscriptionFormPage from '@/features/schooling/InscriptionFormPage';
 import ReinscriptionPage from '@/features/schooling/ReinscriptionPage';
 import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
@@ -53,6 +54,8 @@ function App() {
         <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
         <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
         <Route path="/inscriptions" element={<InscriptionsPage />} />
+        <Route path="/inscriptions/new" element={<InscriptionFormPage />} />
+        <Route path="/inscriptions/:id/edit" element={<InscriptionFormPage />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/students/:id" element={<StudentDetailPage />} />

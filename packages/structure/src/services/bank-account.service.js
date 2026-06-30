@@ -20,14 +20,14 @@ export const bankAccountService = {
 
   async getById(ctx, id) {
     const acc = await prisma.bankAccount.findUnique({ where: { id }, include: INCLUDE });
-    if (!acc) throw new NotFoundError('Bank account not found');
+    if (!acc) throw new NotFoundError('Compte bancaire introuvable');
     await assertSchoolAccess(ctx, acc.schoolId);
     return acc;
   },
 
   async create(ctx, data) {
     const { schoolId, ...rest } = data;
-    if (!schoolId) throw new BadRequestError('An établissement is required');
+    if (!schoolId) throw new BadRequestError('Un établissement est requis');
     await assertSchoolAccess(ctx, schoolId);
     return prisma.bankAccount.create({ data: { ...rest, schoolId }, include: INCLUDE });
   },
@@ -47,10 +47,10 @@ export const bankAccountService = {
 /** Verify the établissement exists and the user may act on it. */
 async function assertSchoolAccess(ctx, schoolId) {
   const school = await prisma.school.findUnique({ where: { id: schoolId } });
-  if (!school) throw new BadRequestError('Referenced établissement does not exist');
+  if (!school) throw new BadRequestError("L'établissement référencé n'existe pas");
   if (ctx.isAdmin) return;
   const member = await prisma.userSchool.findUnique({
     where: { userId_schoolId: { userId: ctx.userId, schoolId } },
   });
-  if (!member) throw new ForbiddenError('You do not have access to this établissement');
+  if (!member) throw new ForbiddenError("Vous n'avez pas accès à cet établissement");
 }

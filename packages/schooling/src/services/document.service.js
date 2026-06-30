@@ -44,8 +44,8 @@ export const documentService = {
   async upload(scope, inscriptionId, documentTypeId, file) {
     const ins = await assertInscription(scope, inscriptionId);
     const type = await prisma.documentType.findUnique({ where: { id: documentTypeId } });
-    if (!type || type.schoolId !== scope) throw new BadRequestError('Document type does not exist');
-    if (!file?.buffer?.length) throw new BadRequestError('No file provided');
+    if (!type || type.schoolId !== scope) throw new BadRequestError("Le type de document n'existe pas");
+    if (!file?.buffer?.length) throw new BadRequestError('Aucun fichier fourni');
 
     const objectKey = `inscriptions/${ins.id}/docs/${documentTypeId}`;
     await putObject(objectKey, file.buffer, file.buffer.length, {
@@ -75,10 +75,10 @@ export const documentService = {
       where: { id: studentId },
       select: { schoolId: true, inscriptions: { select: { id: true }, take: 1 } },
     });
-    if (!student) throw new NotFoundError('Student not found');
-    if (student.schoolId !== scope) throw new ForbiddenError('Student belongs to another établissement');
+    if (!student) throw new NotFoundError('Élève introuvable');
+    if (student.schoolId !== scope) throw new ForbiddenError('Élève appartient à un autre établissement');
     const inscriptionId = student.inscriptions?.[0]?.id;
-    if (!inscriptionId) throw new BadRequestError("This student has no inscription to attach documents to");
+    if (!inscriptionId) throw new BadRequestError("Cet élève n'a pas d'inscription à laquelle attacher des documents");
     return inscriptionId;
   },
 
@@ -88,8 +88,8 @@ export const documentService = {
       where: { id: documentId },
       include: { inscription: { select: { schoolId: true } } },
     });
-    if (!doc) throw new NotFoundError('Document not found');
-    if (doc.inscription.schoolId !== scope) throw new ForbiddenError('Document belongs to another établissement');
+    if (!doc) throw new NotFoundError('Document introuvable');
+    if (doc.inscription.schoolId !== scope) throw new ForbiddenError('Document appartient à un autre établissement');
     return doc;
   },
 
@@ -103,7 +103,7 @@ export const documentService = {
 
 async function assertInscription(scope, id) {
   const ins = await prisma.inscription.findUnique({ where: { id }, select: { id: true, schoolId: true } });
-  if (!ins) throw new NotFoundError('Inscription not found');
-  if (ins.schoolId !== scope) throw new ForbiddenError('Inscription belongs to another établissement');
+  if (!ins) throw new NotFoundError('Inscription introuvable');
+  if (ins.schoolId !== scope) throw new ForbiddenError('Inscription appartient à un autre établissement');
   return ins;
 }

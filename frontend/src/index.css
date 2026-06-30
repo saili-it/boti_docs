@@ -4,67 +4,68 @@
 
 @layer base {
   /*
-   * Palette extracted from Jean Cocteau International School:
-   *   sky blue  #22b8e6  (primary)   deep blue #0e8fbb (primary hover/ring)
-   *   green     #7cc242  (brand)     yellow    #fbd647 (brand accent)
-   * Surfaces/text stay on clean zinc neutrals so the admin UI reads well.
+   * "Edusync" — bright, friendly school dashboard palette (matches mockup):
+   *   royal blue #2563EB (primary)   amber #FBBF24 (stat cards / accents)
+   *   very-light lavender page, pure-white cards with soft shadows.
    */
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 6% 10%; /* zinc-900 #18181b */
+    --background: 225 60% 97%; /* light lavender page #eef1fb */
+    --foreground: 222 47% 16%; /* deep navy-slate text */
     --card: 0 0% 100%;
-    --card-foreground: 240 6% 10%;
+    --card-foreground: 222 47% 16%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 6% 10%;
-    --primary: 196 79% 52%; /* sky blue #22b8e6 */
+    --popover-foreground: 222 47% 16%;
+    --primary: 222 83% 53%; /* royal blue #2563eb */
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 5% 96%; /* zinc-100 */
-    --secondary-foreground: 240 6% 10%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%; /* zinc-500 */
-    --accent: 240 5% 96%;
-    --accent-foreground: 240 6% 10%;
+    --secondary: 222 60% 96%; /* pale blue chip */
+    --secondary-foreground: 222 47% 22%;
+    --muted: 222 40% 95%;
+    --muted-foreground: 222 12% 48%;
+    --accent: 222 60% 96%;
+    --accent-foreground: 222 47% 22%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 100%;
-    --border: 240 6% 90%; /* zinc-200 */
-    --input: 240 6% 90%;
-    --ring: 196 86% 39%; /* deep blue #0e8fbb */
-    --radius: 0.5rem;
+    --border: 222 30% 90%;
+    --input: 222 30% 90%;
+    --ring: 222 83% 53%; /* blue */
+    --radius: 1.1rem; /* large, soft card rounding like the mockup */
 
-    /* Brand accents (opt-in via bg-brand, text-brand-green, etc.) */
-    --brand: 196 79% 52%; /* sky blue */
-    --brand-dark: 196 86% 39%; /* deep blue */
-    --brand-light: 196 85% 57%; /* light cyan #33c5f0 */
-    --brand-green: 89 51% 51%; /* #7cc242 */
-    --brand-yellow: 46 96% 63%; /* #fbd647 */
+    /* Brand accents (opt-in via bg-brand, text-brand-yellow, etc.) */
+    --brand: 222 83% 53%; /* royal blue */
+    --brand-dark: 224 76% 42%; /* deep blue */
+    --brand-light: 213 94% 68%; /* sky blue */
+    --brand-green: 152 60% 44%; /* fresh green */
+    --brand-yellow: 41 96% 56%; /* amber #fbbf24 (stat cards) */
+    --brand-coral: 351 95% 71%; /* coral #fb7185 */
   }
 
   .dark {
-    --background: 240 6% 10%; /* zinc-900 */
+    --background: 224 30% 10%;
     --foreground: 0 0% 98%;
-    --card: 240 5% 13%;
+    --card: 224 25% 13%;
     --card-foreground: 0 0% 98%;
-    --popover: 240 5% 13%;
+    --popover: 224 25% 13%;
     --popover-foreground: 0 0% 98%;
-    --primary: 196 79% 52%; /* sky blue stays vivid */
-    --primary-foreground: 240 6% 10%;
-    --secondary: 240 4% 20%;
+    --primary: 213 94% 68%; /* sky blue stays vivid on dark */
+    --primary-foreground: 222 47% 11%;
+    --secondary: 224 20% 20%;
     --secondary-foreground: 0 0% 98%;
-    --muted: 240 4% 20%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 240 4% 20%;
+    --muted: 224 20% 20%;
+    --muted-foreground: 222 12% 65%;
+    --accent: 224 20% 20%;
     --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 45%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 4% 24%;
-    --input: 240 4% 24%;
-    --ring: 196 85% 57%;
+    --border: 224 20% 24%;
+    --input: 224 20% 24%;
+    --ring: 213 94% 68%;
 
-    --brand: 196 79% 52%;
-    --brand-dark: 196 86% 39%;
-    --brand-light: 196 85% 57%;
-    --brand-green: 89 51% 51%;
-    --brand-yellow: 46 96% 63%;
+    --brand: 213 94% 68%;
+    --brand-dark: 224 76% 42%;
+    --brand-light: 213 94% 78%;
+    --brand-green: 152 60% 44%;
+    --brand-yellow: 41 96% 56%;
+    --brand-coral: 351 95% 71%;
   }
 }
 

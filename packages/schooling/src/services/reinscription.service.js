@@ -68,7 +68,7 @@ export const reinscriptionService = {
    */
   async create(scope, { toYearId, items }) {
     await assertYearInScope(scope, toYearId);
-    if (!items?.length) throw new BadRequestError('No students to re-enroll');
+    if (!items?.length) throw new BadRequestError('Aucun élève à réinscrire');
 
     const studentIds = [...new Set(items.map((i) => i.studentId))];
     const levelIds = [...new Set(items.map((i) => i.levelId))];
@@ -81,14 +81,14 @@ export const reinscriptionService = {
     const studentMap = new Map(students.map((s) => [s.id, s]));
     for (const id of studentIds) {
       const s = studentMap.get(id);
-      if (!s) throw new BadRequestError('A referenced student does not exist');
-      if (s.schoolId !== scope) throw new ForbiddenError('A student belongs to another établissement');
+      if (!s) throw new BadRequestError("Un élève référencé n'existe pas");
+      if (s.schoolId !== scope) throw new ForbiddenError('Un élève appartient à un autre établissement');
     }
 
     // Validate all target levels exist.
     const levelCount = await prisma.level.count({ where: { id: { in: levelIds } } });
     if (levelCount !== levelIds.length) {
-      throw new BadRequestError('A referenced niveau does not exist');
+      throw new BadRequestError("Un niveau référencé n'existe pas");
     }
 
     // Skip students already inscribed for the target année.
@@ -147,8 +147,8 @@ function buildNextLevelMap(levels) {
 
 async function assertYearInScope(scope, yearId) {
   const year = await prisma.academicYear.findUnique({ where: { id: yearId } });
-  if (!year) throw new NotFoundError('Academic year not found');
+  if (!year) throw new NotFoundError('Année scolaire introuvable');
   if (year.schoolId !== scope) {
-    throw new ForbiddenError('Academic year belongs to another établissement');
+    throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
   }
 }

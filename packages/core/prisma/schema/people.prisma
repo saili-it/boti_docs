@@ -97,6 +97,7 @@ model Student {
   attendances  Attendance[]
   grades       Grade[]
   inscriptions Inscription[] // the inscriptions for this student (new + réinscriptions)
+  endOfYearDecisions EndOfYearDecision[]
 
   @@map("students")
 }

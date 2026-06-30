@@ -63,3 +63,11 @@ export { billingService } from './services/billing.service.js';
 export { default as documentRoutes } from './routes/document.routes.js';
 export { documentService } from './services/document.service.js';
 export { default as fileRoutes } from './routes/file.routes.js';
+
+// Gestion de fin d'année — decision board (passe/redouble/départ).
+export { default as endOfYearRoutes } from './routes/end-of-year.routes.js';
+export { endOfYearService } from './services/end-of-year.service.js';
+
+// Dashboard — aggregated overview (counts, gender, revenue, recent).
+export { default as dashboardRoutes } from './routes/dashboard.routes.js';
+export { dashboardService } from './services/dashboard.service.js';

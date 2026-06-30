@@ -25,8 +25,6 @@ export default function EtablissementPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Paramétrage de l'établissement</h1>
-
       {/* Tab cards, like the design */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {tabs.map(({ key, label, icon: Icon }) => (

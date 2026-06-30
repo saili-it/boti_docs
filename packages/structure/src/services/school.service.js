@@ -35,12 +35,12 @@ export const schoolService = {
 
   async getById(ctx, id) {
     const school = await prisma.school.findUnique({ where: { id }, include: INCLUDE });
-    if (!school) throw new NotFoundError('School not found');
+    if (!school) throw new NotFoundError('Établissement introuvable');
     if (ctx.isAdmin) return school;
     const member = await prisma.userSchool.findUnique({
       where: { userId_schoolId: { userId: ctx.userId, schoolId: id } },
     });
-    if (!member) throw new ForbiddenError('You do not have access to this établissement');
+    if (!member) throw new ForbiddenError("Vous n'avez pas accès à cet établissement");
     return school;
   },
 
@@ -94,7 +94,7 @@ export const schoolService = {
 
     if (total > 0 && !force) {
       throw new ConflictError(
-        'Établissement has related data and cannot be deleted without confirmation',
+        "L'établissement a des données liées et ne peut pas être supprimé sans confirmation",
         counts
       );
     }
@@ -136,7 +136,7 @@ async function countDependents(schoolId) {
 
 async function assertGroupExists(groupId) {
   const group = await prisma.group.findUnique({ where: { id: groupId } });
-  if (!group) throw new BadRequestError('Referenced group does not exist');
+  if (!group) throw new BadRequestError("Le groupe référencé n'existe pas");
 }
 
 /** Seed the default role->permission grants for a freshly-created école. */

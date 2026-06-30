@@ -38,7 +38,7 @@ async function authPlugin(fastify, opts) {
     try {
       await request.jwtVerify();
     } catch {
-      throw new UnauthorizedError('Invalid or missing authentication token');
+      throw new UnauthorizedError('Jeton d’authentification invalide ou manquant');
     }
   });
 
@@ -47,7 +47,7 @@ async function authPlugin(fastify, opts) {
   fastify.decorate('authorize', function authorize(...required) {
     return async function authorizeHandler(request) {
       // No identity at all -> not authenticated.
-      if (!request.user?.sub) throw new UnauthorizedError('Not authenticated');
+      if (!request.user?.sub) throw new UnauthorizedError('Non authentifié');
 
       // ADMIN: manages the whole group (all établissements). Can act even with no
       // école selected (e.g. to create the first établissement). Carried in the
@@ -59,14 +59,14 @@ async function authPlugin(fastify, opts) {
       const role = request.user?.role;
       const schoolId = request.user?.schoolId;
       if (!role || !schoolId) {
-        throw new ForbiddenError('No établissement selected. Select one first.');
+        throw new ForbiddenError('Aucun établissement sélectionné. Sélectionnez-en un d’abord.');
       }
 
       // Permissions are resolved for the role WITHIN the active école.
       const missing = required.filter((p) => !roleHasPermission(schoolId, role, p));
       if (missing.length > 0) {
         throw new ForbiddenError(
-          `Missing required permission(s): ${missing.join(', ')}`
+          `Permission(s) requise(s) manquante(s) : ${missing.join(', ')}`
         );
       }
     };

@@ -49,9 +49,9 @@ export const inscriptionService = {
 
   async getById(scope, id) {
     const ins = await prisma.inscription.findUnique({ where: { id }, include: INCLUDE });
-    if (!ins) throw new NotFoundError('Inscription not found');
+    if (!ins) throw new NotFoundError('Inscription introuvable');
     if (ins.schoolId !== scope) {
-      throw new ForbiddenError('Inscription belongs to another établissement');
+      throw new ForbiddenError('Inscription appartient à un autre établissement');
     }
     return ins;
   },
@@ -85,7 +85,7 @@ export const inscriptionService = {
   async update(scope, id, data) {
     const ins = await this.getById(scope, id);
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError('Only a pending inscription can be edited');
+      throw new ConflictError('Seule une inscription en attente peut être modifiée');
     }
     const { serviceIds, ...rest } = data;
     if (rest.levelId || rest.academicYearId) {
@@ -120,9 +120,9 @@ export const inscriptionService = {
   async validate(scope, id) {
     const ins = await this.getById(scope, id);
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Inscription is already ${ins.status}`);
+      throw new ConflictError(`Inscription est déjà ${ins.status}`);
     }
-    if (ins.facture) throw new ConflictError('A facture already exists for this inscription');
+    if (ins.facture) throw new ConflictError('Une facture existe déjà pour cette inscription');
 
     // Price each selected service from the niveau grille (snapshot into lines).
     const selected = ins.services ?? [];
@@ -176,7 +176,7 @@ export const inscriptionService = {
   async reject(scope, id) {
     const ins = await this.getById(scope, id);
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Inscription is already ${ins.status}`);
+      throw new ConflictError(`Inscription est déjà ${ins.status}`);
     }
     return prisma.inscription.update({
       where: { id },
@@ -189,11 +189,11 @@ export const inscriptionService = {
     const ins = await this.getById(scope, id);
     if (ins.status === INSCRIPTION_STATUS.COMPLETED) {
       throw new ConflictError(
-        'A completed inscription cannot be deleted; manage the student/enrollment instead'
+        "Une inscription complétée ne peut pas être supprimée ; gérez plutôt l'élève/l'inscription"
       );
     }
     console.info(
-      `[inscription:delete] ${ins.firstName} ${ins.lastName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+      `[inscription:delete] ${ins.firstName} ${ins.lastName} (${id}) dans l'école ${scope} — motif: ${reason ?? '—'}`
     );
     // Facture + lines + payments cascade via FK; the dossier is removed wholesale.
     await prisma.inscription.delete({ where: { id } });
@@ -225,17 +225,17 @@ async function assertLevelAndYear(scope, levelId, academicYearId) {
     prisma.level.findUnique({ where: { id: levelId } }),
     prisma.academicYear.findUnique({ where: { id: academicYearId } }),
   ]);
-  if (!level) throw new BadRequestError('Referenced level does not exist');
-  if (!year) throw new BadRequestError('Referenced academic year does not exist');
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
+  if (!year) throw new BadRequestError("L'année scolaire référencée n'existe pas");
   if (year.schoolId !== scope) {
-    throw new BadRequestError('Academic year does not belong to this établissement');
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
 }
 
 async function assertPreinscriptionInScope(scope, preinscriptionId) {
   const pre = await prisma.preinscription.findUnique({ where: { id: preinscriptionId } });
-  if (!pre) throw new BadRequestError('Referenced préinscription does not exist');
+  if (!pre) throw new BadRequestError("La préinscription référencée n'existe pas");
   if (pre.schoolId !== scope) {
-    throw new ForbiddenError('Préinscription belongs to another établissement');
+    throw new ForbiddenError('Préinscription appartient à un autre établissement');
   }
 }

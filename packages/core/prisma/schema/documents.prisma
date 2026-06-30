@@ -9,6 +9,10 @@ model DocumentType {
   id        String   @id @default(cuid())
   schoolId  String
   name      String
+  // What this document type is for:
+  //   "inscription" — pièces collected at admission (default)
+  //   "sortie"      — exit documents handed to a leaving student (départ)
+  category  String   @default("inscription")
   required  Boolean  @default(true) // obligatoire pour finaliser le dossier
   order     Int      @default(0)
   isActive  Boolean  @default(true)
@@ -17,6 +21,7 @@ model DocumentType {
 
   school    School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   documents InscriptionDocument[]
+  exitDocuments StudentExitDocument[] @relation("ExitDocType")
 
   @@unique([schoolId, name])
   @@index([schoolId])

@@ -8,8 +8,8 @@ function makeCrud(model, label) {
     },
     async getById(scope, id) {
       const row = await prisma[model].findUnique({ where: { id } });
-      if (!row) throw new NotFoundError(`${label} not found`);
-      if (row.schoolId !== scope) throw new ForbiddenError(`${label} belongs to another établissement`);
+      if (!row) throw new NotFoundError(`${label} introuvable`);
+      if (row.schoolId !== scope) throw new ForbiddenError(`${label} appartient à un autre établissement`);
       return row;
     },
     async create(scope, data) {
@@ -35,7 +35,7 @@ function makeCrud(model, label) {
   };
 }
 function mapDup(e, label) {
-  if (e?.code === 'P2002') return new ConflictError(`A ${label.toLowerCase()} with this name already exists`);
+  if (e?.code === 'P2002') return new ConflictError(`Un(e) ${label.toLowerCase()} avec ce nom existe déjà`);
   return e;
 }
 
@@ -116,8 +116,8 @@ export const discountService = {
   },
   async getById(scope, id) {
     const d = await prisma.discount.findUnique({ where: { id }, include: { reason: true } });
-    if (!d) throw new NotFoundError('Discount not found');
-    if (d.schoolId !== scope) throw new ForbiddenError('Discount belongs to another établissement');
+    if (!d) throw new NotFoundError('Remise introuvable');
+    if (d.schoolId !== scope) throw new ForbiddenError("La remise appartient à un autre établissement");
     return d;
   },
   async create(scope, data) {
@@ -137,7 +137,7 @@ export const discountService = {
 };
 async function assertReason(scope, reasonId) {
   const r = await prisma.discountReason.findUnique({ where: { id: reasonId } });
-  if (!r || r.schoolId !== scope) throw new BadRequestError('Referenced motif does not exist');
+  if (!r || r.schoolId !== scope) throw new BadRequestError("Le motif référencé n'existe pas");
 }
 
 /* -------------------------------------------- Tab 2: Grille tarifaire ------ */
@@ -163,7 +163,7 @@ export const tuitionService = {
   /** Set the monthly tuition for one niveau. */
   async save(scope, { levelId, monthlyTuition }) {
     const level = await prisma.level.findUnique({ where: { id: levelId } });
-    if (!level) throw new BadRequestError('Referenced niveau does not exist');
+    if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
     return prisma.level.update({
       where: { id: levelId },
       data: { monthlyTuition: Math.max(0, Number(monthlyTuition) || 0) },
@@ -211,9 +211,9 @@ export const grilleTarifService = {
       prisma.level.findUnique({ where: { id: levelId } }),
       prisma.service.findUnique({ where: { id: serviceId } }),
     ]);
-    if (!level) throw new BadRequestError('Referenced niveau does not exist');
+    if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
     if (!service || service.schoolId !== scope) {
-      throw new BadRequestError('Referenced service does not exist');
+      throw new BadRequestError("Le service référencé n'existe pas");
     }
     return prisma.grilleTarif.upsert({
       where: { serviceId_levelId: { serviceId, levelId } },

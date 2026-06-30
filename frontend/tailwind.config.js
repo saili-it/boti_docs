@@ -11,6 +11,9 @@ export default {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ['Poppins', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'],
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
@@ -51,6 +54,7 @@ export default {
           light: 'hsl(var(--brand-light))',
           green: 'hsl(var(--brand-green))',
           yellow: 'hsl(var(--brand-yellow))',
+          coral: 'hsl(var(--brand-coral))',
         },
       },
       borderRadius: {

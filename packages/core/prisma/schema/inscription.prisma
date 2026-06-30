@@ -68,6 +68,8 @@ model Inscription {
   facture       Facture?
   // Uploaded pièces (acte de naissance, photo…) collected on the dossier.
   documents     InscriptionDocument[]
+  // The end-of-year decision that produced this (réinscription), if any.
+  endOfYearDecision EndOfYearDecision?
 
   // A student has at most one inscription per année (blocks double re-enrollment).
   @@unique([studentId, academicYearId])

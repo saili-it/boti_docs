@@ -14,8 +14,8 @@ export const roomService = {
 
   async getById(scope, id) {
     const room = await prisma.room.findUnique({ where: { id }, include: INCLUDE });
-    if (!room) throw new NotFoundError('Room not found');
-    if (room.schoolId !== scope) throw new ForbiddenError('Room belongs to another établissement');
+    if (!room) throw new NotFoundError('Salle introuvable');
+    if (room.schoolId !== scope) throw new ForbiddenError("La salle appartient à un autre établissement");
     return room;
   },
 
@@ -47,10 +47,10 @@ export const roomService = {
 
 async function assertSite(scope, siteId) {
   const site = await prisma.site.findUnique({ where: { id: siteId } });
-  if (!site || site.schoolId !== scope) throw new BadRequestError('Referenced site does not exist');
+  if (!site || site.schoolId !== scope) throw new BadRequestError("Le site référencé n'existe pas");
 }
 
 function mapDup(e) {
-  if (e?.code === 'P2002') return new ConflictError('A room with this name already exists');
+  if (e?.code === 'P2002') return new ConflictError('Une salle avec ce nom existe déjà');
   return e;
 }

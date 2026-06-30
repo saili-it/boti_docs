@@ -60,9 +60,9 @@ export const classService = {
       where: { id },
       include: DETAIL_INCLUDE,
     });
-    if (!cls) throw new NotFoundError('Class not found');
+    if (!cls) throw new NotFoundError('Classe introuvable');
     if (cls.schoolId !== scope) {
-      throw new ForbiddenError('Class belongs to another établissement');
+      throw new ForbiddenError('Classe appartient à un autre établissement');
     }
     return cls;
   },
@@ -116,7 +116,7 @@ export const classService = {
   async archive(scope, id, reason) {
     const cls = await this.getById(scope, id);
     if (cls.status === CLASS_STATUS.ARCHIVED) {
-      throw new BadRequestError('Class is already archived');
+      throw new BadRequestError('La classe est déjà archivée');
     }
     return prisma.class.update({
       where: { id },
@@ -143,7 +143,7 @@ export const classService = {
   async remove(scope, id, reason) {
     const cls = await this.getById(scope, id);
     console.info(
-      `[class:delete] ${cls.displayName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+      `[class:delete] ${cls.displayName} (${id}) dans l'école ${scope} — motif: ${reason ?? '—'}`
     );
     await prisma.class.delete({ where: { id } });
   },
@@ -158,18 +158,18 @@ async function assertRefs(data) {
     prisma.level.findUnique({ where: { id: levelId } }),
     prisma.academicYear.findUnique({ where: { id: academicYearId } }),
   ]);
-  if (!school) throw new BadRequestError('Referenced school does not exist');
-  if (!level) throw new BadRequestError('Referenced level does not exist');
-  if (!year) throw new BadRequestError('Referenced academic year does not exist');
+  if (!school) throw new BadRequestError("L'établissement référencé n'existe pas");
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
+  if (!year) throw new BadRequestError("L'année scolaire référencée n'existe pas");
   if (year.schoolId !== schoolId) {
-    throw new BadRequestError('Academic year does not belong to this établissement');
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
 
   if (siteId) {
     const site = await prisma.site.findUnique({ where: { id: siteId } });
-    if (!site) throw new BadRequestError('Referenced site does not exist');
+    if (!site) throw new BadRequestError("Le site référencé n'existe pas");
     if (site.schoolId !== schoolId) {
-      throw new BadRequestError('Site does not belong to this établissement');
+      throw new BadRequestError("Le site n'appartient pas à cet établissement");
     }
   }
 }
@@ -178,7 +178,7 @@ async function assertRefs(data) {
 function mapUniqueError(err) {
   if (err?.code === 'P2002') {
     return new ConflictError(
-      'A class with this level, section and site already exists for this academic year'
+      'Une classe avec ce niveau, cette section et ce site existe déjà pour cette année scolaire'
     );
   }
   return err;

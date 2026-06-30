@@ -149,9 +149,9 @@ export const studentService = {
 
   async getById(scope, id) {
     const student = await prisma.student.findUnique({ where: { id }, include: INCLUDE });
-    if (!student) throw new NotFoundError('Student not found');
+    if (!student) throw new NotFoundError('Élève introuvable');
     if (student.schoolId !== scope) {
-      throw new ForbiddenError('Student belongs to another établissement');
+      throw new ForbiddenError('Élève appartient à un autre établissement');
     }
     const [enriched] = await enrichStudents(scope, [student], await currentYearId(scope));
     return enriched;
@@ -185,9 +185,9 @@ export const studentService = {
         },
       },
     });
-    if (!student) throw new NotFoundError('Student not found');
+    if (!student) throw new NotFoundError('Élève introuvable');
     if (student.schoolId !== scope) {
-      throw new ForbiddenError('Student belongs to another établissement');
+      throw new ForbiddenError('Élève appartient à un autre établissement');
     }
     const inscription = student.inscriptions?.[0] ?? null;
     const { inscriptions, ...rest } = student;
@@ -219,7 +219,7 @@ export const studentService = {
   async archive(scope, id, reason) {
     const student = await this.getById(scope, id);
     if (student.status === STUDENT_STATUS.ARCHIVED) {
-      throw new BadRequestError('Student is already archived');
+      throw new BadRequestError("L'élève est déjà archivé");
     }
     return prisma.student.update({
       where: { id },
@@ -252,7 +252,7 @@ export const studentService = {
     const student = await this.getById(scope, id);
     // Audit line (the row is about to be physically removed).
     console.info(
-      `[student:delete] ${student.firstName} ${student.lastName} (${id}) in école ${scope} — motif: ${reason ?? '—'}`
+      `[student:delete] ${student.firstName} ${student.lastName} (${id}) dans l'école ${scope} — motif: ${reason ?? '—'}`
     );
     await prisma.student.delete({ where: { id } });
   },
@@ -260,5 +260,5 @@ export const studentService = {
 
 async function assertParentExists(parentId) {
   const parent = await prisma.parent.findUnique({ where: { id: parentId } });
-  if (!parent) throw new BadRequestError('Referenced parent does not exist');
+  if (!parent) throw new BadRequestError("Le parent référencé n'existe pas");
 }

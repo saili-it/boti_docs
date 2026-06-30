@@ -49,7 +49,7 @@ export const authService = {
       where: { email: input.email },
     });
     if (existing) {
-      throw new ConflictError('A user with this email already exists');
+      throw new ConflictError('Un utilisateur avec cet email existe déjà');
     }
 
     const password = await hashPassword(input.password);
@@ -71,11 +71,11 @@ export const authService = {
   async validateCredentials(email, plainPassword) {
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !user.isActive) {
-      throw new UnauthorizedError('Invalid email or password');
+      throw new UnauthorizedError('Email ou mot de passe invalide');
     }
     const ok = await verifyPassword(plainPassword, user.password);
     if (!ok) {
-      throw new UnauthorizedError('Invalid email or password');
+      throw new UnauthorizedError('Email ou mot de passe invalide');
     }
     // Re-fetch the public shape (with employee) so the display name resolves.
     const safe = await prisma.user.findUnique({ where: { id: user.id }, select: PUBLIC_USER_SELECT });
@@ -102,7 +102,7 @@ export const authService = {
       include: { school: { select: { id: true, name: true, groupId: true } } },
     });
     if (!m) {
-      throw new ForbiddenError('You do not have access to this établissement');
+      throw new ForbiddenError("Vous n'avez pas accès à cet établissement");
     }
     return toMembership(m);
   },
@@ -113,7 +113,7 @@ export const authService = {
       where: { id },
       select: PUBLIC_USER_SELECT,
     });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('Utilisateur introuvable');
     return withDisplayName(user);
   },
 };

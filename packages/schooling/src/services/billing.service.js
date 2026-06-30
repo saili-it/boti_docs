@@ -26,8 +26,8 @@ export const billingService = {
   /** Fetch a facture (scoped) with its lines, payments and receipt. */
   async getFacture(scope, id) {
     const f = await prisma.facture.findUnique({ where: { id }, include: FACTURE_INCLUDE });
-    if (!f) throw new NotFoundError('Facture not found');
-    if (f.schoolId !== scope) throw new ForbiddenError('Facture belongs to another établissement');
+    if (!f) throw new NotFoundError('Facture introuvable');
+    if (f.schoolId !== scope) throw new ForbiddenError('Facture appartient à un autre établissement');
     return f;
   },
 
@@ -37,8 +37,8 @@ export const billingService = {
       where: { inscriptionId },
       include: FACTURE_INCLUDE,
     });
-    if (!f) throw new NotFoundError('No facture for this inscription');
-    if (f.schoolId !== scope) throw new ForbiddenError('Facture belongs to another établissement');
+    if (!f) throw new NotFoundError('Aucune facture pour cette inscription');
+    if (f.schoolId !== scope) throw new ForbiddenError('Facture appartient à un autre établissement');
     return f;
   },
 
@@ -49,15 +49,15 @@ export const billingService = {
   async addPayment(scope, factureId, data) {
     const facture = await this.getFacture(scope, factureId);
     if (facture.status === FACTURE_STATUS.SIGNED) {
-      throw new ConflictError('Facture is already signed; no further payment allowed');
+      throw new ConflictError('La facture est déjà signée ; aucun paiement supplémentaire autorisé');
     }
     const amount = round2(data.amount);
-    if (amount <= 0) throw new BadRequestError('Payment amount must be positive');
+    if (amount <= 0) throw new BadRequestError('Le montant du paiement doit être positif');
 
     const balance = round2(facture.totalAmount - facture.paidAmount);
     if (amount > balance + 0.001) {
       throw new BadRequestError(
-        `Payment ${amount} exceeds the remaining balance ${balance}`
+        `Le paiement ${amount} dépasse le solde restant ${balance}`
       );
     }
 
@@ -95,12 +95,12 @@ export const billingService = {
       where: { id: paymentId },
       include: { facture: true },
     });
-    if (!payment) throw new NotFoundError('Payment not found');
+    if (!payment) throw new NotFoundError('Paiement introuvable');
     if (payment.facture.schoolId !== scope) {
-      throw new ForbiddenError('Payment belongs to another établissement');
+      throw new ForbiddenError('Paiement appartient à un autre établissement');
     }
     if (payment.facture.status === FACTURE_STATUS.SIGNED) {
-      throw new ConflictError('Cannot alter payments of a signed facture');
+      throw new ConflictError("Impossible de modifier les paiements d'une facture signée");
     }
 
     return prisma.$transaction(async (tx) => {
@@ -130,16 +130,16 @@ export const billingService = {
   async sign(scope, factureId) {
     const facture = await this.getFacture(scope, factureId);
     if (facture.status === FACTURE_STATUS.SIGNED) {
-      throw new ConflictError('Facture is already signed');
+      throw new ConflictError('La facture est déjà signée');
     }
     if (round2(facture.paidAmount) < round2(facture.totalAmount)) {
       throw new ConflictError(
-        `Facture is not fully paid (${facture.paidAmount}/${facture.totalAmount})`
+        `La facture n'est pas entièrement payée (${facture.paidAmount}/${facture.totalAmount})`
       );
     }
 
     const ins = await prisma.inscription.findUnique({ where: { id: facture.inscriptionId } });
-    if (!ins) throw new NotFoundError('Inscription for this facture not found');
+    if (!ins) throw new NotFoundError('Inscription pour cette facture introuvable');
 
     return prisma.$transaction(async (tx) => {
       // 1. Sign the facture.

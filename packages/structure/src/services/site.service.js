@@ -22,14 +22,14 @@ export const siteService = {
 
   async getById(ctx, id) {
     const site = await prisma.site.findUnique({ where: { id }, include: INCLUDE });
-    if (!site) throw new NotFoundError('Site not found');
+    if (!site) throw new NotFoundError('Site introuvable');
     await assertSchoolAccess(ctx, site.schoolId);
     return site;
   },
 
   async create(ctx, data) {
     const { schoolId, ...rest } = data;
-    if (!schoolId) throw new BadRequestError('An établissement is required');
+    if (!schoolId) throw new BadRequestError('Un établissement est requis');
     await assertSchoolAccess(ctx, schoolId);
     return prisma.site.create({ data: { ...rest, schoolId }, include: INCLUDE });
   },
@@ -45,7 +45,7 @@ export const siteService = {
     await this.getById(ctx, id);
     const classes = await prisma.class.count({ where: { siteId: id } });
     if (classes > 0) {
-      throw new ConflictError(`Site has ${classes} class(es) and cannot be deleted`);
+      throw new ConflictError(`Impossible de supprimer le site : il a ${classes} classe(s)`);
     }
     await prisma.site.delete({ where: { id } });
   },
@@ -54,10 +54,10 @@ export const siteService = {
 /** Verify the établissement exists and the user may act on it. */
 async function assertSchoolAccess(ctx, schoolId) {
   const school = await prisma.school.findUnique({ where: { id: schoolId } });
-  if (!school) throw new BadRequestError('Referenced établissement does not exist');
+  if (!school) throw new BadRequestError("L'établissement référencé n'existe pas");
   if (ctx.isAdmin) return;
   const member = await prisma.userSchool.findUnique({
     where: { userId_schoolId: { userId: ctx.userId, schoolId } },
   });
-  if (!member) throw new ForbiddenError('You do not have access to this établissement');
+  if (!member) throw new ForbiddenError("Vous n'avez pas accès à cet établissement");
 }

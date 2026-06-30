@@ -108,7 +108,6 @@ export default function PlanificationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Objectifs d'inscriptions par niveau</h1>
         <p className="text-sm text-muted-foreground">
           Planifiez la capacité de l'année prochaine par niveau. <span className="text-foreground">Effectif cible</span> ={' '}
           Classes ciblées × Moyenne par classe.

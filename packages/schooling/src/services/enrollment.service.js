@@ -39,9 +39,9 @@ export const enrollmentService = {
       where: { id },
       include: { ...INCLUDE, student: { select: { id: true, schoolId: true } } },
     });
-    if (!enr) throw new NotFoundError('Enrollment not found');
+    if (!enr) throw new NotFoundError('Inscription introuvable');
     if (enr.student.schoolId !== scope) {
-      throw new ForbiddenError('Enrollment belongs to another établissement');
+      throw new ForbiddenError('Inscription appartient à un autre établissement');
     }
     // Re-fetch with the display include now that scope is verified.
     return prisma.enrollment.findUnique({ where: { id }, include: INCLUDE });
@@ -72,10 +72,10 @@ export const enrollmentService = {
       const cls = await assertClassInScope(scope, classId);
       // The class must be for the same niveau + année as the enrollment.
       if (cls.levelId !== enr.levelId) {
-        throw new BadRequestError('Class is not for the same niveau as the enrollment');
+        throw new BadRequestError("La classe n'est pas pour le même niveau que l'inscription");
       }
       if (cls.academicYearId !== enr.academicYearId) {
-        throw new BadRequestError('Class is not for the same année as the enrollment');
+        throw new BadRequestError("La classe n'est pas pour la même année que l'inscription");
       }
     }
     return prisma.enrollment.update({ where: { id }, data: { classId }, include: INCLUDE });
@@ -88,18 +88,18 @@ export const enrollmentService = {
    */
   async affectMany(scope, enrollmentIds, classId) {
     const ids = [...new Set(enrollmentIds)];
-    if (ids.length === 0) throw new BadRequestError('No enrollments given');
+    if (ids.length === 0) throw new BadRequestError('Aucune inscription fournie');
 
     const rows = await prisma.enrollment.findMany({
       where: { id: { in: ids } },
       include: { student: { select: { schoolId: true } } },
     });
     if (rows.length !== ids.length) {
-      throw new BadRequestError('One or more enrollments do not exist');
+      throw new BadRequestError("Une ou plusieurs inscriptions n'existent pas");
     }
     for (const r of rows) {
       if (r.student.schoolId !== scope) {
-        throw new ForbiddenError('An enrollment belongs to another établissement');
+        throw new ForbiddenError('Une inscription appartient à un autre établissement');
       }
     }
 
@@ -107,10 +107,10 @@ export const enrollmentService = {
       const cls = await assertClassInScope(scope, classId);
       for (const r of rows) {
         if (cls.levelId !== r.levelId) {
-          throw new BadRequestError('Class niveau does not match every selected enrollment');
+          throw new BadRequestError("Le niveau de la classe ne correspond pas à chaque inscription sélectionnée");
         }
         if (cls.academicYearId !== r.academicYearId) {
-          throw new BadRequestError('Class année does not match every selected enrollment');
+          throw new BadRequestError("L'année de la classe ne correspond pas à chaque inscription sélectionnée");
         }
       }
     }
@@ -135,32 +135,32 @@ async function assertRefs(scope, { studentId, levelId, academicYearId, classId }
     prisma.level.findUnique({ where: { id: levelId } }),
     prisma.academicYear.findUnique({ where: { id: academicYearId } }),
   ]);
-  if (!student) throw new BadRequestError('Referenced student does not exist');
+  if (!student) throw new BadRequestError("L'élève référencé n'existe pas");
   if (student.schoolId !== scope) {
-    throw new ForbiddenError('Student belongs to another établissement');
+    throw new ForbiddenError('Élève appartient à un autre établissement');
   }
-  if (!level) throw new BadRequestError('Referenced level does not exist');
-  if (!year) throw new BadRequestError('Referenced academic year does not exist');
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
+  if (!year) throw new BadRequestError("L'année scolaire référencée n'existe pas");
   if (year.schoolId !== scope) {
-    throw new BadRequestError('Academic year does not belong to this établissement');
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
 
   if (classId) {
     const cls = await assertClassInScope(scope, classId);
     if (cls.levelId !== levelId) {
-      throw new BadRequestError('Class is not for the same niveau as the enrollment');
+      throw new BadRequestError("La classe n'est pas pour le même niveau que l'inscription");
     }
     if (cls.academicYearId !== academicYearId) {
-      throw new BadRequestError('Class is not for the same année as the enrollment');
+      throw new BadRequestError("La classe n'est pas pour la même année que l'inscription");
     }
   }
 }
 
 async function assertClassInScope(scope, classId) {
   const cls = await prisma.class.findUnique({ where: { id: classId } });
-  if (!cls) throw new BadRequestError('Referenced class does not exist');
+  if (!cls) throw new BadRequestError("La classe référencée n'existe pas");
   if (cls.schoolId !== scope) {
-    throw new ForbiddenError('Class belongs to another établissement');
+    throw new ForbiddenError('Classe appartient à un autre établissement');
   }
   return cls;
 }
@@ -168,7 +168,7 @@ async function assertClassInScope(scope, classId) {
 /** A student can be enrolled at most once per niveau per année. */
 function mapUniqueError(err) {
   if (err?.code === 'P2002') {
-    return new ConflictError('Student is already enrolled in this niveau for this année');
+    return new ConflictError("L'élève est déjà inscrit dans ce niveau pour cette année");
   }
   return err;
 }

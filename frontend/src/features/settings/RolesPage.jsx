@@ -130,11 +130,7 @@ export default function RolesPage() {
     <div>
       {/* Header */}
       <div className="mb-6">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-brand" />
-          <h1 className="text-2xl font-bold text-gray-900">Rôles &amp; accès</h1>
-        </div>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="text-sm text-muted-foreground">
           Les permissions s'appliquent à{' '}
           <span className="font-medium text-brand-dark">{activeSchool || 'l’établissement actuel'}</span>.
           Changez d'établissement pour en gérer un autre.

@@ -19,7 +19,7 @@ export default async function documentRoutes(fastify) {
   // field "file" + the documentTypeId in the URL.
   fastify.post('/inscription/:inscriptionId/type/:documentTypeId', canWrite, async (r, reply) => {
     const part = await r.file();
-    if (!part) return reply.code(400).send({ error: 'BAD_REQUEST', message: 'No file uploaded' });
+    if (!part) return reply.code(400).send({ error: 'BAD_REQUEST', message: 'Aucun fichier téléversé' });
     const buffer = await part.toBuffer();
     const doc = await documentService.upload(
       activeSchoolId(r),
@@ -42,7 +42,7 @@ export default async function documentRoutes(fastify) {
     const scope = activeSchoolId(r);
     const inscriptionId = await documentService.inscriptionForStudent(scope, r.params.studentId);
     const part = await r.file();
-    if (!part) return reply.code(400).send({ error: 'BAD_REQUEST', message: 'No file uploaded' });
+    if (!part) return reply.code(400).send({ error: 'BAD_REQUEST', message: 'Aucun fichier téléversé' });
     const buffer = await part.toBuffer();
     const doc = await documentService.upload(scope, inscriptionId, r.params.documentTypeId, {
       buffer,

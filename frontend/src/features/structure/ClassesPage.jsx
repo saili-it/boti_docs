@@ -86,9 +86,9 @@ export default function ClassesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-muted-foreground">
-          Classes {currentYearLabel && <span className="text-foreground">&gt; {currentYearLabel}</span>}
-        </h1>
+        <p className="text-sm font-medium text-muted-foreground">
+          {currentYearLabel ? <>Année <span className="text-foreground">{currentYearLabel}</span></> : ' '}
+        </p>
         <div className="flex gap-2">
           <Button variant={status === 'active' ? 'default' : 'outline'} size="sm" onClick={() => setStatus('active')}>Actives</Button>
           <Button variant={status === 'archived' ? 'default' : 'outline'} size="sm" onClick={() => setStatus('archived')}>Archivées</Button>

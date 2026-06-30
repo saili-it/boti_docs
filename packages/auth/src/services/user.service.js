@@ -49,9 +49,9 @@ export const userService = {
 
   async getById(scope, id) {
     const user = await prisma.user.findUnique({ where: { id }, select: PUBLIC_SELECT });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('Utilisateur introuvable');
     if (user.schoolId !== scope && user.employee?.id == null) {
-      throw new ForbiddenError('User belongs to another établissement');
+      throw new ForbiddenError("L'utilisateur appartient à un autre établissement");
     }
     return withDisplayName(user);
   },
@@ -67,7 +67,7 @@ export const userService = {
       : null;
 
     if (await prisma.user.findUnique({ where: { email: data.email } })) {
-      throw new ConflictError('A user with this email already exists');
+      throw new ConflictError('Un utilisateur avec cet email existe déjà');
     }
 
     const password = await hashPassword(data.password);
@@ -111,7 +111,7 @@ export const userService = {
     if (data.email !== undefined) {
       const existing = await prisma.user.findUnique({ where: { email: data.email } });
       if (existing && existing.id !== id) {
-        throw new ConflictError('A user with this email already exists');
+        throw new ConflictError('Un utilisateur avec cet email existe déjà');
       }
       patch.email = data.email;
     }
@@ -127,11 +127,11 @@ export const userService = {
 };
 
 async function assertEmployeeInScope(employeeId, scope) {
-  if (!employeeId) throw new BadRequestError('An employee is required');
+  if (!employeeId) throw new BadRequestError('Un employé est requis');
   const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
-  if (!employee) throw new BadRequestError('Referenced employee does not exist');
+  if (!employee) throw new BadRequestError("L'employé référencé n'existe pas");
   if (employee.schoolId !== scope) {
-    throw new ForbiddenError('Employee belongs to another établissement');
+    throw new ForbiddenError("L'employé appartient à un autre établissement");
   }
   return employee;
 }

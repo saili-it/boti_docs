@@ -23,8 +23,6 @@ export default function TarificationPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Tarification</h1>
-
       {/* Tab cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {TABS.map(({ key, label, icon: Icon }) => (

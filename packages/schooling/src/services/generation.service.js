@@ -57,7 +57,7 @@ export const generationService = {
     });
     if (!objective || objective.targetClasses < 1) {
       throw new BadRequestError(
-        'No planification target for this niveau. Set "Classes ciblées" first.'
+        'Aucun objectif de planification pour ce niveau. Définissez d\'abord "Classes ciblées".'
       );
     }
 
@@ -93,7 +93,7 @@ export const generationService = {
     if (siteIds.length) {
       const ok = await prisma.site.count({ where: { id: { in: siteIds }, schoolId: scope } });
       if (ok !== siteIds.length) {
-        throw new BadRequestError('One or more sites do not belong to this établissement');
+        throw new BadRequestError("Un ou plusieurs sites n'appartiennent pas à cet établissement");
       }
     }
 
@@ -109,7 +109,7 @@ export const generationService = {
       select: { id: true },
     });
     if (enrollments.length === 0 && !allowEmpty) {
-      throw new BadRequestError('No enrollments to distribute for this niveau / année');
+      throw new BadRequestError('Aucune inscription à répartir pour ce niveau / année');
     }
 
     // Build the section -> enrollmentIds plan.
@@ -120,7 +120,7 @@ export const generationService = {
       const count = plan.get(s.section)?.length ?? 0;
       if (s.capacity != null && count > s.capacity) {
         throw new BadRequestError(
-          `Section "${s.section}" would hold ${count} students, exceeding capacity ${s.capacity}`
+          `La section "${s.section}" contiendrait ${count} élèves, dépassant la capacité ${s.capacity}`
         );
       }
     }
@@ -167,7 +167,7 @@ function buildPlan({ enrollments, sections, mode, assignments }) {
     for (const a of assignments) {
       if (!known.has(a.enrollmentId)) {
         throw new BadRequestError(
-          `Enrollment ${a.enrollmentId} is not an eligible (unassigned) enrollment for this niveau`
+          `L'inscription ${a.enrollmentId} n'est pas une inscription éligible (non affectée) pour ce niveau`
         );
       }
       plan.get(a.section).push(a.enrollmentId);
@@ -212,10 +212,10 @@ async function assertLevelAndYear(scope, levelId, academicYearId) {
     prisma.level.findUnique({ where: { id: levelId } }),
     prisma.academicYear.findUnique({ where: { id: academicYearId } }),
   ]);
-  if (!level) throw new NotFoundError('Level not found');
-  if (!year) throw new NotFoundError('Academic year not found');
+  if (!level) throw new NotFoundError('Niveau introuvable');
+  if (!year) throw new NotFoundError('Année scolaire introuvable');
   if (year.schoolId !== scope) {
-    throw new ForbiddenError('Academic year belongs to another établissement');
+    throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
   }
   return { level, year };
 }
