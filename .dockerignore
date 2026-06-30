@@ -1,0 +1,18 @@
+# Never copy host node_modules (platform-specific binaries) — installed in-image.
+**/node_modules
+# Build outputs (rebuilt in-image).
+frontend/dist
+backend/dist
+# Local env/secrets — container env comes from docker-compose.
+**/.env
+**/.env.*
+# Prisma generated client (regenerated via postinstall).
+packages/core/node_modules
+**/.prisma
+# Dev noise.
+.git
+.gitignore
+**/*.log
+scraper/out
+.vscode
+.idea

@@ -1,23 +1,19 @@
-# Boti Frontend Dockerfile
-FROM node:18-alpine
-
+# Boti frontend — Vite build served by nginx. Built from the monorepo root
+# context so workspace install resolves.
+FROM node:20-alpine AS build
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
 COPY frontend/package*.json ./frontend/
-
-# Install dependencies
+COPY . .
 RUN npm install
 
-# Copy source
-COPY frontend ./
+# Same-origin API: the app calls /api, nginx proxies it to the backend.
+ENV VITE_API_BASE_URL=/api
+RUN npm run build --workspace=frontend
 
-# Build
-RUN npm run build
-
-# Expose port
-EXPOSE 3001
-
-# Start dev server
-CMD ["npm", "run", "dev"]
+# --- serve ---
+FROM nginx:alpine
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
+EXPOSE 80

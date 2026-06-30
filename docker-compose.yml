@@ -36,6 +36,53 @@ services:
       timeout: 5s
       retries: 5
 
+  # Fastify API. On first boot it migrates, seeds roles, and bootstraps an
+  # admin + starter data (see backend/docker-entrypoint.sh).
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: boti_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: "3003"
+      HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://boti_user:boti_password@postgres:5432/boti_dev?schema=public"
+      JWT_SECRET: "demo_jwt_secret_change_me_for_real_deployments"
+      CORS_ORIGIN: "http://localhost:8080"
+      # MinIO (object storage)
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: boti
+      # Demo admin login (printed in logs on first boot).
+      ADMIN_EMAIL: "admin@boti.test"
+      ADMIN_PASSWORD: "admin123"
+      # Used by the entrypoint's pg_isready wait.
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: boti_user
+    ports:
+      - "3003:3003"
+
+  # Vite production build served by nginx; proxies /api → backend.
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: boti_frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
 volumes:
   postgres_data:
   minio_data:
