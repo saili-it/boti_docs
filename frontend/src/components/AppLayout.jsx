@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlobalSearch from '@/components/GlobalSearch';
-import SchoolSwitcher from '@/features/auth/SchoolSwitcher';
 import { useAuthStore } from '@/stores/auth.store';
 
 // Top-level standalone links (not inside a group).
@@ -111,7 +110,7 @@ function pageTitle(pathname) {
   const hit = TITLE_ENTRIES.find(
     (e) => pathname === e.to || (e.to !== '/' && pathname.startsWith(e.to)),
   );
-  return hit?.label ?? 'Boti';
+  return hit?.label ?? 'Accueil';
 }
 
 const linkClass = ({ isActive }) =>
@@ -225,9 +224,13 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen flex bg-background">
-      <aside className="w-64 shrink-0 border-r bg-white flex flex-col">
-        <div className="h-14 flex items-center px-5 border-b">
-          <span className="text-lg font-bold text-brand">SMAB</span>
+      <aside className="w-64 shrink-0 bg-white flex flex-col">
+        <div className="flex h-16 items-center justify-center px-4">
+          <img
+            src="/logo.png"
+            alt="Jean Cocteau International School"
+            className="h-full max-h-12 w-auto object-contain"
+          />
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
@@ -257,7 +260,7 @@ export default function AppLayout() {
                 </button>
 
                 {open && (
-                  <div className="mt-1 ml-3 space-y-1 border-l pl-2">
+                  <div className="mt-1 ml-3 space-y-1 pl-2">
                     {items.map(({ to, label: itemLabel, icon: ItemIcon, end }) => (
                       <NavLink key={to} to={to} end={end} className={linkClass} title={itemLabel}>
                         <ItemIcon className="h-4 w-4 shrink-0" />
@@ -273,11 +276,10 @@ export default function AppLayout() {
 
       </aside>
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 shrink-0 border-b bg-white flex items-center gap-4 px-6 shadow-[0_1px_3px_rgba(37,99,235,0.04)]">
+      <div className="flex-1 flex flex-col overflow-hidden bg-white">
+        <header className="h-16 shrink-0 bg-white flex items-center gap-4 px-6">
           <div className="min-w-0 shrink-0">
             <h1 className="truncate text-lg font-bold leading-tight text-foreground">{title}</h1>
-            <SchoolSwitcher />
           </div>
 
           <div className="hidden flex-1 justify-center md:flex">
@@ -297,7 +299,7 @@ export default function AppLayout() {
             <UserMenu user={user} onLogout={onLogout} />
           </div>
         </header>
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-auto bg-background rounded-tl-[2.5rem]">
           <div className="container mx-auto px-6 py-8 max-w-6xl">
             <Outlet />
           </div>

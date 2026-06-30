@@ -48,7 +48,11 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-light/15 via-gray-50 to-brand-green/10 px-4">
       <div className="w-full max-w-sm bg-white rounded-lg shadow-lg p-8 border-t-4 border-brand">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-brand">Boti</h1>
+          <img
+            src="/logo.png"
+            alt="Jean Cocteau International School"
+            className="mx-auto mb-3 w-44 object-contain"
+          />
           <p className="text-sm text-gray-500">Gestion scolaire — connexion</p>
         </div>
 
