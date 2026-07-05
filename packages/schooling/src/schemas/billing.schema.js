@@ -18,3 +18,12 @@ export const createPaymentSchema = z.object({
   paidAt: z.coerce.date().optional().nullable(),
   note: z.string().max(500).optional().nullable(),
 });
+
+// Payments journal filters (all across the école, most recent first). `q`
+// searches by student name OR parent name/phone.
+export const paymentsJournalQuery = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  q: z.string().max(120).optional(),
+});

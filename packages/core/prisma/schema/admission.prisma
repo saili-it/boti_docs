@@ -1,0 +1,108 @@
+// ============================================================================
+// Admission tests — a quiz per niveau, taken by an applicant via a public link
+// after an inscription is created. Auto-graded; the score is informational (the
+// admis/non-admis decision is made manually — see Inscription.admissionResult).
+// ============================================================================
+
+// A quiz template for a niveau (managed in "Gestion des tests"). At most one
+// active template per (école, niveau) — that is the one auto-assigned on
+// inscription. Questions are multiple-choice with one OR MORE correct options.
+model TestTemplate {
+  id       String  @id @default(cuid())
+  schoolId String
+  levelId  String
+  title    String
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  level     Level          @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  questions TestQuestion[]
+  attempts  TestAttempt[]
+
+  // One template per niveau per école (the active one auto-assigned on inscription).
+  @@unique([schoolId, levelId])
+  @@index([schoolId])
+  @@map("test_templates")
+}
+
+model TestQuestion {
+  id         String @id @default(cuid())
+  templateId String
+  text       String
+  note       String? // optional note/consigne shown with the question
+  points     Float   @default(1)
+  order      Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  template TestTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  options  TestOption[]
+  answers  TestAnswer[]
+
+  @@index([templateId])
+  @@map("test_questions")
+}
+
+model TestOption {
+  id         String  @id @default(cuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+  order      Int     @default(0)
+
+  question TestQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@map("test_options")
+}
+
+// The applicant's attempt at a niveau's test, created automatically when an
+// inscription is saved (if the niveau has an active template). Opened via a
+// public tokenised link; one submission then locked.
+model TestAttempt {
+  id            String @id @default(cuid())
+  inscriptionId String
+  templateId    String
+  token         String @unique // secret for the public /test/:token link
+
+  // pending -> submitted
+  status String @default("pending")
+
+  // Auto-computed on submit. scorePercent = score / maxScore * 100.
+  score        Float?
+  maxScore     Float?
+  scorePercent Float?
+  submittedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  inscription Inscription  @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  template    TestTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  answers     TestAnswer[]
+
+  @@index([inscriptionId])
+  @@index([templateId])
+  @@map("test_attempts")
+}
+
+model TestAnswer {
+  id                String   @id @default(cuid())
+  attemptId         String
+  questionId        String
+  selectedOptionIds String[] // the applicant's chosen options
+  awardedPoints     Float    @default(0) // points earned (full points only if the set matches exactly)
+
+  createdAt DateTime @default(now())
+
+  attempt  TestAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question TestQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@map("test_answers")
+}

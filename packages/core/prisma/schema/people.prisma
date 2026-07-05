@@ -61,15 +61,28 @@ model Teacher {
   @@map("teachers")
 }
 
+// A Parent is a CLIENT (responsable) of the école. It may optionally be backed by
+// a login (`userId`) but normally exists purely as a client record created from a
+// Prospect once an inscription completes. Its coordinates are copied from the
+// prospect at that point (see billing.service.sign).
 model Parent {
   id        String   @id @default(cuid())
-  userId    String   @unique
+  schoolId  String?
+  userId    String?  @unique
+  firstName String?
+  lastName  String?
+  phone     String?
+  email     String?
+  address   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  students Student[]
+  school    School?    @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+  user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students  Student[]
+  prospects Prospect[]
 
+  @@index([schoolId])
   @@map("parents")
 }
 

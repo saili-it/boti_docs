@@ -1,0 +1,41 @@
+// ============================================================================
+// Prospects (leads) — the "front door" for a new inscription
+// ============================================================================
+
+// A Prospect is the PARENT/lead captured at step 1 of an inscription:
+//   - "comment avez-vous connu Jean Cocteau" (source) + parent coordinates.
+// It persists as a lead even if the inscription is never finished, and it is
+// REUSABLE across siblings (inscribe a brother/sister -> pick the same prospect
+// and skip step 1). When an inscription is completed (the élève becomes a
+// client), the prospect's data is copied into a real Parent record and linked
+// back here via `parentId`.
+model Prospect {
+  id        String @id @default(cuid())
+  schoolId  String
+
+  // Parent / responsable coordinates.
+  firstName String
+  lastName  String
+  phone     String?
+  email     String?
+  address   String?
+
+  // "Comment avez-vous connu Jean Cocteau ?"
+  //   "fb" | "ig" | "google" | "reco" | "other"
+  source       String
+  sourceDetail String? // free text when source = "other"
+
+  // Set once this prospect has been converted to a real client (Parent).
+  parentId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  parent       Parent?       @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  inscriptions Inscription[]
+
+  @@index([schoolId])
+  @@index([schoolId, lastName])
+  @@map("prospects")
+}

@@ -45,8 +45,29 @@ model Inscription {
   // at which point the Student is created and the inscription is "completed".
   status String @default("pending_validation")
 
+  // Admission test outcome (advisory — the score is auto-computed, but the call
+  // below is made manually after the score is shown).
+  //   admissionResult:   null | "admis" | "non_admis"
+  //   directionDecision: null | "accepted" | "rejected" | "retest" (only for non_admis)
+  //   rejectionReason:   motif when the direction rejects
+  admissionResult   String?
+  directionDecision String?
+  rejectionReason   String?
+
+  // Negotiated remise (discount) captured during inscription, for traçabilité.
+  // On validation it becomes a negative FactureLine reducing the total.
+  //   discountType: "percent" | "fixed"
+  discountValue  Float?
+  discountType   String?
+  discountReason String? // motif de la remise
+  discountNote   String?
+
   // Optional origin: a préinscription this came from.
   preinscriptionId String? @unique
+
+  // The prospect (parent/lead) captured at step 1. The contact* fields above are
+  // snapshotted from it at creation so existing displays keep working.
+  prospectId String?
 
   // For "new": set ON validation. For "reinscription": studentId set at creation.
   studentId    String?
@@ -59,6 +80,7 @@ model Inscription {
   academicYear  AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
   level         Level          @relation(fields: [levelId], references: [id])
   preinscription Preinscription? @relation(fields: [preinscriptionId], references: [id], onDelete: SetNull)
+  prospect      Prospect?      @relation(fields: [prospectId], references: [id], onDelete: SetNull)
   student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
   enrollment    Enrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
 
@@ -70,11 +92,15 @@ model Inscription {
   documents     InscriptionDocument[]
   // The end-of-year decision that produced this (réinscription), if any.
   endOfYearDecision EndOfYearDecision?
+  // Admission test attempt(s) — auto-created if the niveau has a test template.
+  // Usually one; a retest decision creates another.
+  testAttempts      TestAttempt[]
 
   // A student has at most one inscription per année (blocks double re-enrollment).
   @@unique([studentId, academicYearId])
   @@index([schoolId, status])
   @@index([academicYearId, levelId])
+  @@index([prospectId])
   @@map("inscriptions")
 }
 

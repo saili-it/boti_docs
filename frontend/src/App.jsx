@@ -6,6 +6,8 @@ import DashboardPage from '@/features/dashboard/DashboardPage';
 import GroupsPage from '@/features/structure/GroupsPage';
 import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
+import EncaissementsPage from '@/features/finance/EncaissementsPage';
+import PaymentsJournalPage from '@/features/finance/PaymentsJournalPage';
 import PlanificationPage from '@/features/structure/PlanificationPage';
 import LevelsPage from '@/features/structure/LevelsPage';
 import AcademicYearsPage from '@/features/structure/AcademicYearsPage';
@@ -18,7 +20,10 @@ import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
 import InscriptionFormPage from '@/features/schooling/InscriptionFormPage';
+import InscriptionDetailPage from '@/features/schooling/InscriptionDetailPage';
 import ReinscriptionPage from '@/features/schooling/ReinscriptionPage';
+import TestTemplatesPage from '@/features/schooling/TestTemplatesPage';
+import PublicTestPage from '@/features/schooling/PublicTestPage';
 import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
 import EmployeesPage from '@/features/people/EmployeesPage';
@@ -41,6 +46,9 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/select-school" element={<RequireToken><SelectSchoolPage /></RequireToken>} />
 
+      {/* Public admission test — no auth, opened via the tokenised link. */}
+      <Route path="/test/:token" element={<PublicTestPage />} />
+
       <Route
         element={
           <ProtectedRoute>
@@ -56,12 +64,15 @@ function App() {
         <Route path="/inscriptions" element={<InscriptionsPage />} />
         <Route path="/inscriptions/new" element={<InscriptionFormPage />} />
         <Route path="/inscriptions/:id/edit" element={<InscriptionFormPage />} />
+        <Route path="/inscriptions/:id" element={<InscriptionDetailPage />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/students/:id" element={<StudentDetailPage />} />
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
+        <Route path="/finance/encaissements" element={<EncaissementsPage />} />
+        <Route path="/finance/journal" element={<PaymentsJournalPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
 
@@ -72,6 +83,7 @@ function App() {
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
+        <Route path="/settings/tests" element={<TestTemplatesPage />} />
         <Route path="/settings/salles" element={<RoomsPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
         <Route path="/settings/planification" element={<PlanificationPage />} />

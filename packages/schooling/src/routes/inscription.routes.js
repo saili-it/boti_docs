@@ -3,6 +3,8 @@ import {
   createInscriptionSchema,
   updateInscriptionSchema,
   listInscriptionQuery,
+  setAdmissionSchema,
+  directionDecisionSchema,
 } from '../schemas/inscription.schema.js';
 import { inscriptionService } from '../services/inscription.service.js';
 
@@ -49,6 +51,30 @@ export default async function inscriptionRoutes(fastify) {
   fastify.put('/:id/reject', canWrite, async (request) => ({
     inscription: await inscriptionService.reject(activeSchoolId(request), request.params.id),
   }));
+
+  // Admission decision (manual, after the test score is shown): admis | non_admis.
+  fastify.put('/:id/admission', canWrite, async (request) => {
+    const body = setAdmissionSchema.parse(request.body);
+    return {
+      inscription: await inscriptionService.setAdmission(
+        activeSchoolId(request),
+        request.params.id,
+        body.admissionResult
+      ),
+    };
+  });
+
+  // Direction's decision on a non-admis dossier: accepted | rejected(+motif) | retest.
+  fastify.put('/:id/direction-decision', canWrite, async (request) => {
+    const body = directionDecisionSchema.parse(request.body);
+    return {
+      inscription: await inscriptionService.setDirectionDecision(
+        activeSchoolId(request),
+        request.params.id,
+        body
+      ),
+    };
+  });
 
   fastify.delete('/:id', canDelete, async (request, reply) => {
     const reason = request.body?.reason ?? null;

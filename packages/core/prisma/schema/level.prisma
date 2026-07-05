@@ -28,6 +28,7 @@ model Level {
   preinscriptions Preinscription[]
   enrollmentObjectives EnrollmentObjective[]
   grilleTarifs    GrilleTarif[]
+  testTemplates   TestTemplate[]
 
   @@map("levels")
 }

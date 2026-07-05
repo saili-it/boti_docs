@@ -14,6 +14,28 @@ const INSCRIPTION_STATUSES = Object.values(INSCRIPTION_STATUS);
 // Inscription `type` discriminator.
 export const INSCRIPTION_TYPE = { NEW: 'new', REINSCRIPTION: 'reinscription' };
 
+// Admission-test outcome (chosen manually after the score is shown).
+export const ADMISSION_RESULT = { ADMIS: 'admis', NON_ADMIS: 'non_admis' };
+// The direction's call on a non-admis applicant.
+export const DIRECTION_DECISION = { ACCEPTED: 'accepted', REJECTED: 'rejected', RETEST: 'retest' };
+
+// Set the admission result. "non_admis" then goes to the direction (see below).
+export const setAdmissionSchema = z.object({
+  admissionResult: z.enum(Object.values(ADMISSION_RESULT)),
+});
+
+// The direction's decision on a non-admis dossier. A rejection needs a motif; a
+// retest generates a fresh test attempt/link (handled in the service).
+export const directionDecisionSchema = z
+  .object({
+    decision: z.enum(Object.values(DIRECTION_DECISION)),
+    rejectionReason: z.string().max(500).optional().nullable(),
+  })
+  .refine((d) => d.decision !== DIRECTION_DECISION.REJECTED || (d.rejectionReason && d.rejectionReason.trim()), {
+    message: 'Un motif est requis pour rejeter',
+    path: ['rejectionReason'],
+  });
+
 // Create a NEW inscription (en attente de validation). Full applicant "infos
 // personnel" + the optional services chosen. No student exists yet — it is
 // created only once the facture is fully paid and signed.
@@ -43,11 +65,20 @@ export const createInscriptionSchema = z.object({
   serviceIds: z.array(z.string().min(1)).max(50).optional(),
   // Optional origin (when converting from a préinscription).
   preinscriptionId: z.string().min(1).optional().nullable(),
+  // The prospect (parent captured at step 1). When set, its coordinates are
+  // snapshotted into the contact* fields at creation.
+  prospectId: z.string().min(1).optional().nullable(),
+  // Negotiated remise (discount) captured during inscription — for traçabilité.
+  // Applied as a negative FactureLine on validation.
+  discountValue: z.number().nonnegative().max(1000000).optional().nullable(),
+  discountType: z.enum(['percent', 'fixed']).optional().nullable(),
+  discountReason: z.string().max(160).optional().nullable(),
+  discountNote: z.string().max(500).optional().nullable(),
 });
 
 // Edit while pending (correct/complete data). Same fields, all optional.
 export const updateInscriptionSchema = createInscriptionSchema
-  .omit({ preinscriptionId: true })
+  .omit({ preinscriptionId: true, prospectId: true })
   .partial()
   .refine((d) => Object.keys(d).length > 0, { message: 'At least one field is required' });
 

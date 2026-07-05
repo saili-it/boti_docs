@@ -38,6 +38,10 @@ export {
   createInscriptionSchema,
   updateInscriptionSchema,
   listInscriptionQuery,
+  setAdmissionSchema,
+  directionDecisionSchema,
+  ADMISSION_RESULT,
+  DIRECTION_DECISION,
 } from './schemas/inscription.schema.js';
 
 // Préinscriptions (optional front door)
@@ -49,6 +53,28 @@ export {
   acceptPreinscriptionSchema,
   listPreinscriptionQuery,
 } from './schemas/preinscription.schema.js';
+
+// Prospects (leads / parents captured at step 1 of an inscription)
+export { default as prospectRoutes } from './routes/prospect.routes.js';
+export { prospectService } from './services/prospect.service.js';
+export {
+  createProspectSchema,
+  updateProspectSchema,
+  listProspectQuery,
+  PROSPECT_SOURCE,
+  PROSPECT_SOURCES,
+} from './schemas/prospect.schema.js';
+
+// Admission tests — quiz templates per niveau + public tokenised test-taking.
+export { default as testTemplateRoutes } from './routes/test-template.routes.js';
+export { testTemplateService } from './services/test-template.service.js';
+export {
+  createTestTemplateSchema,
+  updateTestTemplateSchema,
+  listTestTemplateQuery,
+} from './schemas/test-template.schema.js';
+export { default as publicTestRoutes } from './routes/public-test.routes.js';
+export { testAttemptService } from './services/test-attempt.service.js';
 
 // Réinscriptions (re-enroll existing students into another année)
 export { default as reinscriptionRoutes } from './routes/reinscription.routes.js';

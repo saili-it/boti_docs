@@ -5,10 +5,16 @@ import {
   ConflictError,
   ForbiddenError,
 } from '@boti/core';
-import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
+import {
+  INSCRIPTION_STATUS,
+  INSCRIPTION_TYPE,
+  ADMISSION_RESULT,
+  DIRECTION_DECISION,
+} from '../schemas/inscription.schema.js';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 import { nextSequence } from './sequence.service.js';
+import { testAttemptService } from './test-attempt.service.js';
 
 const INCLUDE = {
   level: { select: { id: true, labelFr: true, cycle: true } },
@@ -16,6 +22,22 @@ const INCLUDE = {
   student: { select: { id: true, firstName: true, lastName: true } },
   enrollment: { select: { id: true, classId: true } },
   services: { include: { service: { select: { id: true, name: true } } } },
+  prospect: {
+    select: { id: true, firstName: true, lastName: true, phone: true, email: true, source: true },
+  },
+  testAttempts: {
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      token: true,
+      status: true,
+      score: true,
+      maxScore: true,
+      scorePercent: true,
+      submittedAt: true,
+      createdAt: true,
+    },
+  },
   facture: {
     include: {
       lines: true,
@@ -57,9 +79,19 @@ export const inscriptionService = {
   },
 
   async create(scope, data) {
-    const { levelId, academicYearId, preinscriptionId, serviceIds, ...rest } = data;
+    const { levelId, academicYearId, preinscriptionId, prospectId, serviceIds, ...rest } = data;
     await assertLevelAndYear(scope, levelId, academicYearId);
     if (preinscriptionId) await assertPreinscriptionInScope(scope, preinscriptionId);
+
+    // When linked to a prospect (parent from step 1), snapshot its coordinates
+    // into the contact* fields so existing displays keep working even if the
+    // prospect is later edited/removed.
+    if (prospectId) {
+      const prospect = await assertProspectInScope(scope, prospectId);
+      rest.contactName = rest.contactName || `${prospect.firstName} ${prospect.lastName}`.trim();
+      rest.contactPhone = rest.contactPhone || prospect.phone;
+      rest.contactEmail = rest.contactEmail || prospect.email;
+    }
 
     // Resolve the services to attach: obligatoire services for the niveau (auto)
     // + the chosen optionnels. Validated against the niveau's grille.
@@ -72,6 +104,7 @@ export const inscriptionService = {
         academicYearId,
         schoolId: scope,
         preinscriptionId: preinscriptionId ?? null,
+        prospectId: prospectId ?? null,
         status: INSCRIPTION_STATUS.PENDING,
         services: {
           create: lines.map((l) => ({ serviceId: l.serviceId, obligatoire: l.obligatoire })),
@@ -79,7 +112,15 @@ export const inscriptionService = {
       },
       include: INCLUDE,
     });
-    return created;
+
+    // Auto-assign the niveau's admission test (if one is configured). The applicant
+    // takes it via the public tokenised link. Advisory — never blocks anything.
+    if (created.type !== INSCRIPTION_TYPE.REINSCRIPTION) {
+      await testAttemptService.createForInscription(scope, created.id, levelId);
+    }
+
+    // Re-fetch so the freshly created attempt is included in the response.
+    return prisma.inscription.findUnique({ where: { id: created.id }, include: INCLUDE });
   },
 
   async update(scope, id, data) {
@@ -141,7 +182,29 @@ export const inscriptionService = {
         obligatoire: s.obligatoire,
       };
     });
-    const totalAmount = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+    const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+
+    // Apply the negotiated remise as a NEGATIVE line, for traçabilité. Percent is
+    // taken on the services subtotal; either way the remise is clamped so the
+    // total never goes below zero.
+    let remise = 0;
+    if (ins.discountValue && ins.discountValue > 0) {
+      remise =
+        ins.discountType === 'percent'
+          ? (servicesTotal * ins.discountValue) / 100
+          : ins.discountValue;
+      remise = Math.min(Math.round(remise * 100) / 100, servicesTotal);
+      if (remise > 0) {
+        const motif = ins.discountReason ? ` — ${ins.discountReason}` : '';
+        lines.push({
+          serviceId: null,
+          label: `Remise${motif}`,
+          amount: -remise,
+          obligatoire: false,
+        });
+      }
+    }
+    const totalAmount = servicesTotal - remise;
 
     return prisma.$transaction(async (tx) => {
       const number = await nextSequence(tx, scope, 'FACTURE');
@@ -181,6 +244,72 @@ export const inscriptionService = {
     return prisma.inscription.update({
       where: { id },
       data: { status: INSCRIPTION_STATUS.REJECTED },
+      include: INCLUDE,
+    });
+  },
+
+  /**
+   * Set the admission result (manual, after the score is shown). "admis" clears
+   * any prior direction decision/rejection; "non_admis" leaves it to the
+   * direction (setDirectionDecision). Advisory — does not change `status`.
+   */
+  async setAdmission(scope, id, admissionResult) {
+    const ins = await this.getById(scope, id);
+    if (ins.status === INSCRIPTION_STATUS.COMPLETED || ins.status === INSCRIPTION_STATUS.REJECTED) {
+      throw new ConflictError(`Inscription est déjà ${ins.status}`);
+    }
+    const data = { admissionResult };
+    if (admissionResult === ADMISSION_RESULT.ADMIS) {
+      // A clean admis wipes any earlier direction verdict.
+      data.directionDecision = null;
+      data.rejectionReason = null;
+    }
+    return prisma.inscription.update({ where: { id }, data, include: INCLUDE });
+  },
+
+  /**
+   * The direction's decision on a NON-ADMIS applicant:
+   *   - accepted → treated like admis (may proceed to finance),
+   *   - rejected → dossier is rejected with a motif,
+   *   - retest   → a fresh test attempt/link is generated (old kept for history).
+   */
+  async setDirectionDecision(scope, id, { decision, rejectionReason }) {
+    const ins = await this.getById(scope, id);
+    if (ins.status === INSCRIPTION_STATUS.COMPLETED || ins.status === INSCRIPTION_STATUS.REJECTED) {
+      throw new ConflictError(`Inscription est déjà ${ins.status}`);
+    }
+    if (ins.admissionResult !== ADMISSION_RESULT.NON_ADMIS) {
+      throw new ConflictError(
+        "La décision de direction ne s'applique qu'à un dossier « non admis »"
+      );
+    }
+
+    if (decision === DIRECTION_DECISION.REJECTED) {
+      return prisma.inscription.update({
+        where: { id },
+        data: {
+          directionDecision: DIRECTION_DECISION.REJECTED,
+          rejectionReason: rejectionReason ?? null,
+          status: INSCRIPTION_STATUS.REJECTED,
+        },
+        include: INCLUDE,
+      });
+    }
+
+    if (decision === DIRECTION_DECISION.RETEST) {
+      // New attempt (new link); the old submitted attempt stays for traçabilité.
+      await testAttemptService.createForInscription(scope, id, ins.levelId);
+      return prisma.inscription.update({
+        where: { id },
+        data: { directionDecision: DIRECTION_DECISION.RETEST },
+        include: INCLUDE,
+      });
+    }
+
+    // accepted — proceed like admis (finance can validate).
+    return prisma.inscription.update({
+      where: { id },
+      data: { directionDecision: DIRECTION_DECISION.ACCEPTED, rejectionReason: null },
       include: INCLUDE,
     });
   },
@@ -238,4 +367,13 @@ async function assertPreinscriptionInScope(scope, preinscriptionId) {
   if (pre.schoolId !== scope) {
     throw new ForbiddenError('Préinscription appartient à un autre établissement');
   }
+}
+
+async function assertProspectInScope(scope, prospectId) {
+  const prospect = await prisma.prospect.findUnique({ where: { id: prospectId } });
+  if (!prospect) throw new BadRequestError("Le prospect référencé n'existe pas");
+  if (prospect.schoolId !== scope) {
+    throw new ForbiddenError('Prospect appartient à un autre établissement');
+  }
+  return prospect;
 }

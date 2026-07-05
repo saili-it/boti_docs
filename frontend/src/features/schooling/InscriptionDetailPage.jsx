@@ -1,0 +1,503 @@
+import { useMemo, useState } from 'react';
+import { useParams, useNavigate, Link } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft, Link2, ClipboardCheck, Check, X, RefreshCw, Pencil,
+  GraduationCap, User, Phone, CheckCircle2, XCircle, Clock, Trash2, ExternalLink,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
+import { Card, CardContent } from '@/components/ui/card';
+import { formatDate as fmt } from '@/lib/utils';
+import {
+  useSetAdmission,
+  useDirectionDecision,
+  useValidateInscription,
+  useRejectInscription,
+  useDeleteInscription,
+  useGrilleServices,
+} from './schooling.api';
+import {
+  Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+} from '@/components/ui/table';
+import { DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
+import { inscriptionsResource } from '@/lib/resources';
+import { useAuthStore } from '@/stores/auth.store';
+import { toast } from '@/stores/toast.store';
+
+const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', other: 'Autre' };
+
+/** Fetch one inscription (full detail). */
+function useInscription(id) {
+  return useQuery({
+    queryKey: ['/inscriptions', id],
+    enabled: Boolean(id),
+    queryFn: async () => (await api.get(`/inscriptions/${id}`)).inscription,
+  });
+}
+
+function Row({ label, value }) {
+  return (
+    <div className="flex justify-between gap-4 py-1 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value ?? '—'}</span>
+    </div>
+  );
+}
+
+/** The admission test panel: link (pending) or score (submitted) + decision. */
+function TestPanel({ inscription, canWrite }) {
+  const attempts = inscription.testAttempts ?? [];
+  const latest = attempts[0];
+  const setAdmission = useSetAdmission();
+  const direction = useDirectionDecision();
+  const [motif, setMotif] = useState('');
+
+  const copyLink = async (token) => {
+    const link = `${window.location.origin}/test/${token}`;
+    try { await navigator.clipboard.writeText(link); toast.success('Lien copié'); }
+    catch { toast.error(link); }
+  };
+
+  const result = inscription.admissionResult;
+  const dir = inscription.directionDecision;
+
+  const decide = (admissionResult) =>
+    setAdmission.mutate({ id: inscription.id, admissionResult }, {
+      onSuccess: () => toast.success(admissionResult === 'admis' ? 'Marqué admis' : 'Marqué non admis'),
+      onError: (e) => toast.error(e.message || 'Échec'),
+    });
+
+  const directionAct = (decision) => {
+    if (decision === 'rejected' && !motif.trim()) return toast.error('Motif requis pour rejeter');
+    direction.mutate({ id: inscription.id, decision, rejectionReason: decision === 'rejected' ? motif : null }, {
+      onSuccess: () => toast.success(
+        decision === 'retest' ? 'Nouveau test généré' : decision === 'rejected' ? 'Dossier rejeté' : 'Accepté par la direction'
+      ),
+      onError: (e) => toast.error(e.message || 'Échec'),
+    });
+  };
+
+  const busy = setAdmission.isPending || direction.isPending;
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 pt-5">
+        <div className="flex items-center gap-2">
+          <ClipboardCheck className="h-4 w-4 text-primary" />
+          <h3 className="font-semibold">Test d'admission</h3>
+        </div>
+
+        {!latest ? (
+          <p className="text-sm text-muted-foreground">Aucun test pour ce niveau.</p>
+        ) : (
+          <>
+            {/* Latest attempt status */}
+            {latest.status === 'submitted' ? (
+              <div className="flex items-center justify-between rounded-md border p-3">
+                <span className="text-sm text-muted-foreground">Score</span>
+                <Badge variant={(latest.scorePercent ?? 0) >= 50 ? 'success' : 'warning'} className="text-sm">
+                  {latest.score}/{latest.maxScore} ({latest.scorePercent}%)
+                </Badge>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between rounded-md border border-dashed p-3">
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Clock className="h-4 w-4" /> En attente de passage
+                </span>
+                <Button variant="outline" size="sm" onClick={() => copyLink(latest.token)}>
+                  <Link2 className="mr-1 h-3.5 w-3.5" /> Copier le lien
+                </Button>
+              </div>
+            )}
+
+            {/* Prior attempts (retests) */}
+            {attempts.length > 1 && (
+              <p className="text-xs text-muted-foreground">
+                {attempts.length} tentatives (historique conservé).
+              </p>
+            )}
+          </>
+        )}
+
+        {/* Admission decision (manual) */}
+        {canWrite && inscription.status !== 'completed' && inscription.status !== 'rejected' && (
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Décision d'admission</span>
+              {result && (
+                <Badge variant={result === 'admis' ? 'success' : 'warning'}>
+                  {result === 'admis' ? 'Admis' : 'Non admis'}
+                </Badge>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant={result === 'admis' ? 'default' : 'outline'} disabled={busy}
+                onClick={() => decide('admis')}>
+                <CheckCircle2 className="mr-1 h-4 w-4" /> Admis
+              </Button>
+              <Button size="sm" variant={result === 'non_admis' ? 'default' : 'outline'} disabled={busy}
+                onClick={() => decide('non_admis')}>
+                <XCircle className="mr-1 h-4 w-4" /> Non admis
+              </Button>
+            </div>
+
+            {result === 'admis' && (
+              <p className="text-xs text-green-700">Peut passer à la partie finance (validation).</p>
+            )}
+
+            {/* Direction sub-decision for non-admis */}
+            {result === 'non_admis' && (
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-sm font-medium">Décision de la direction</p>
+                {dir && <Badge variant={dir === 'rejected' ? 'muted' : 'secondary'}>{
+                  dir === 'accepted' ? 'Accepté' : dir === 'retest' ? 'Repasser le test' : 'Rejeté'
+                }</Badge>}
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => directionAct('accepted')}>
+                    <Check className="mr-1 h-4 w-4" /> Accepter quand même
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => directionAct('retest')}>
+                    <RefreshCw className="mr-1 h-4 w-4" /> Refaire le test
+                  </Button>
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="flex-1 space-y-1">
+                    <Label className="text-xs">Motif de rejet</Label>
+                    <Input value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Motif…" />
+                  </div>
+                  <Button size="sm" variant="destructive" disabled={busy} onClick={() => directionAct('rejected')}>
+                    <X className="mr-1 h-4 w-4" /> Rejeter
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {inscription.status === 'rejected' && inscription.rejectionReason && (
+          <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            Rejeté — motif : {inscription.rejectionReason}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Negotiated remise (discount) — editable while pending; frozen once validated. */
+function RemisePanel({ inscription, canWrite }) {
+  const update = inscriptionsResource.useUpdate();
+  const qc = useQueryClient();
+  const editable = canWrite && inscription.status === 'pending_validation';
+  const [value, setValue] = useState(inscription.discountValue ?? '');
+  const [type, setType] = useState(inscription.discountType ?? 'percent');
+  const [reason, setReason] = useState(inscription.discountReason ?? '');
+
+  const save = () => {
+    const v = value === '' ? null : Number(value);
+    update.mutate(
+      { id: inscription.id, discountValue: v, discountType: v ? type : null, discountReason: v ? (reason || null) : null },
+      {
+        onSuccess: () => {
+          toast.success('Remise enregistrée');
+          qc.invalidateQueries({ queryKey: ['/inscriptions', inscription.id] });
+        },
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
+  };
+
+  return (
+    <Card>
+      <CardContent className="space-y-3 pt-5">
+        <div className="flex items-center gap-2">
+          <Badge variant="warning">%</Badge>
+          <h3 className="font-semibold">Remise négociée</h3>
+        </div>
+
+        {!editable ? (
+          inscription.discountValue ? (
+            <p className="text-sm">
+              {inscription.discountType === 'percent'
+                ? `${inscription.discountValue}%`
+                : money(inscription.discountValue)}
+              {inscription.discountReason ? ` · ${inscription.discountReason}` : ''}
+              <span className="ml-2 text-xs text-muted-foreground">(appliquée à la facture)</span>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Aucune remise.</p>
+          )
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Négociée avec le parent. Appliquée comme ligne négative à la validation (traçabilité).
+            </p>
+            <div className="flex items-end gap-2">
+              <div className="w-24 space-y-1">
+                <Label className="text-xs">Valeur</Label>
+                <Input type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} />
+              </div>
+              <div className="w-28 space-y-1">
+                <Label className="text-xs">Type</Label>
+                <Select value={type} onChange={(e) => setType(e.target.value)}>
+                  <option value="percent">%</option>
+                  <option value="fixed">DH</option>
+                </Select>
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label className="text-xs">Motif</Label>
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex. Fratrie" />
+              </div>
+              <Button size="sm" disabled={update.isPending} onClick={save}>Enregistrer</Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Compute the remise amount off a subtotal, matching the backend rules. */
+function computeRemise(ins, subtotal) {
+  if (!ins.discountValue || ins.discountValue <= 0) return 0;
+  const raw = ins.discountType === 'percent' ? (subtotal * ins.discountValue) / 100 : ins.discountValue;
+  return Math.min(Math.round(raw * 100) / 100, subtotal);
+}
+
+/**
+ * Finance panel — the "prix à payer". Once a facture exists it shows the real
+ * lines. Before validation it shows an ESTIMATE from the chosen services (priced
+ * from the niveau grille) minus the negotiated remise, so the amount is visible
+ * up front.
+ */
+function FinancePanel({ ins, canWrite, canValidate, validate }) {
+  const hasFacture = Boolean(ins.facture);
+  // Prices for the niveau (only needed for the pre-validation estimate).
+  const { data: grille } = useGrilleServices(hasFacture ? null : ins.levelId);
+
+  const estimate = useMemo(() => {
+    if (hasFacture) return null;
+    const priceById = new Map((grille || []).map((g) => [g.serviceId, g.price]));
+    const lines = (ins.services || []).map((s) => ({
+      label: s.service?.name ?? 'Service',
+      obligatoire: s.obligatoire,
+      amount: priceById.get(s.serviceId) ?? 0,
+    }));
+    const subtotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+    const remise = computeRemise(ins, subtotal);
+    return { lines, subtotal, remise, total: subtotal - remise };
+  }, [hasFacture, grille, ins]);
+
+  return (
+    <Card>
+      <CardContent className="space-y-3 pt-5">
+        <div className="flex items-center gap-2">
+          <GraduationCap className="h-4 w-4 text-primary" />
+          <h3 className="font-semibold">{hasFacture ? 'Finance' : 'Prix à payer'}</h3>
+          {!hasFacture && <Badge variant="warning">Estimation</Badge>}
+        </div>
+
+        {hasFacture ? (
+          // Reception view is READ-ONLY. Payments + signature are handled by the
+          // finance team on the Encaissements page.
+          <>
+            <Row label="Facture" value={ins.facture.number} />
+            <Row label="Total" value={money(ins.facture.totalAmount)} />
+            <Row label="Payé" value={money(ins.facture.paidAmount)} />
+            <Row label="Reste" value={money(Math.max(0, ins.facture.totalAmount - ins.facture.paidAmount))} />
+            {ins.status === 'completed' && ins.facture.receipt && (
+              <p className="text-sm text-green-700">Reçu émis — élève créé.</p>
+            )}
+            <Link to={`/finance/encaissements?dossier=${ins.id}`}
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              Gérer le paiement dans Finance
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </>
+        ) : (
+          <>
+            {estimate?.lines?.length ? (
+              <div className="overflow-hidden rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Service</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead className="text-right">Montant</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {estimate.lines.map((l, i) => (
+                      <TableRow key={i}>
+                        <TableCell>{l.label}</TableCell>
+                        <TableCell>
+                          {l.obligatoire ? <Badge variant="secondary">Oblig.</Badge> : <Badge variant="warning">Option.</Badge>}
+                        </TableCell>
+                        <TableCell className="text-right">{money(l.amount)}</TableCell>
+                      </TableRow>
+                    ))}
+                    {estimate.remise > 0 && (
+                      <TableRow>
+                        <TableCell>Remise{ins.discountReason ? ` — ${ins.discountReason}` : ''}</TableCell>
+                        <TableCell><Badge variant="warning">Remise</Badge></TableCell>
+                        <TableCell className="text-right text-green-700">{money(-estimate.remise)}</TableCell>
+                      </TableRow>
+                    )}
+                    <TableRow>
+                      <TableCell colSpan={2} className="font-semibold">Total à payer</TableCell>
+                      <TableCell className="text-right font-semibold">{money(estimate.total)}</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Aucun service tarifé pour ce niveau.</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Montant estimé d'après la grille. La facture définitive est générée à la validation.
+            </p>
+            {canValidate && (
+              <Button disabled={validate.isPending}
+                onClick={() => validate.mutate(ins.id, {
+                  onSuccess: () => toast.success('Validée — facture générée'),
+                  onError: (e) => toast.error(e.message || 'Échec'),
+                })}>
+                <Check className="mr-1 h-4 w-4" /> Valider → finance
+              </Button>
+            )}
+            {ins.admissionResult === 'non_admis' && ins.directionDecision !== 'accepted' && (
+              <p className="text-xs text-amber-600">
+                Non admis — la direction doit accepter avant la validation.
+              </p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Fiche inscription — the hub to manage one dossier over time. */
+export default function InscriptionDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const canWrite = useAuthStore((s) => s.can('enrollment:write'));
+  const canDelete = useAuthStore((s) => s.can('enrollment:delete'));
+  const { data: ins, isLoading } = useInscription(id);
+  const validate = useValidateInscription();
+  const reject = useRejectInscription();
+  const del = useDeleteInscription();
+  const [deleting, setDeleting] = useState(false);
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
+  if (!ins) return <p className="text-sm text-muted-foreground">Inscription introuvable.</p>;
+
+  const statusLabel = {
+    pending_validation: 'en attente', validated: 'à payer', completed: 'complétée', rejected: 'rejetée',
+  }[ins.status] ?? ins.status;
+  const statusVariant =
+    ins.status === 'completed' ? 'success' : ins.status === 'validated' ? 'warning' : ins.status === 'rejected' ? 'muted' : 'secondary';
+
+  const canValidate = canWrite && ins.status === 'pending_validation';
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-3">
+        <Button variant="outline" size="icon" onClick={() => navigate('/inscriptions')} title="Retour">
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div className="flex-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-semibold">{ins.lastName} {ins.firstName}</h1>
+            <Badge variant={statusVariant}>{statusLabel}</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {ins.level?.labelFr} · {ins.academicYear?.label}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {canWrite && ins.status === 'pending_validation' && (
+            <>
+              <Button variant="outline" onClick={() => navigate(`/inscriptions/${ins.id}/edit`)}>
+                <Pencil className="mr-1 h-4 w-4" /> Modifier
+              </Button>
+              <Button variant="outline" className="text-red-600 hover:text-red-700"
+                onClick={() => reject.mutate(ins.id, {
+                  onSuccess: () => toast.success('Inscription rejetée'),
+                  onError: (e) => toast.error(e.message || 'Échec'),
+                })}>
+                <X className="mr-1 h-4 w-4" /> Rejeter
+              </Button>
+            </>
+          )}
+          {canDelete && ins.status !== 'completed' && (
+            <Button variant="outline" size="icon" title="Supprimer le dossier"
+              onClick={() => setDeleting(true)}>
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Identity */}
+        <Card>
+          <CardContent className="space-y-1 pt-5">
+            <div className="mb-2 flex items-center gap-2">
+              <User className="h-4 w-4 text-primary" />
+              <h3 className="font-semibold">Élève</h3>
+            </div>
+            <Row label="Nom / Prénom" value={`${ins.lastName} ${ins.firstName}`} />
+            <Row label="Sexe" value={ins.gender === 'M' ? 'Garçon' : ins.gender === 'F' ? 'Fille' : '—'} />
+            <Row label="Date de naissance" value={fmt(ins.dateOfBirth)} />
+            <Row label="Massar" value={ins.masarCode} />
+            <Row label="Ancien établissement" value={ins.previousSchool} />
+            <Row label="Adresse" value={ins.address} />
+          </CardContent>
+        </Card>
+
+        {/* Parent / prospect */}
+        <Card>
+          <CardContent className="space-y-1 pt-5">
+            <div className="mb-2 flex items-center gap-2">
+              <Phone className="h-4 w-4 text-primary" />
+              <h3 className="font-semibold">Parent / contact</h3>
+            </div>
+            <Row label="Nom" value={ins.contactName} />
+            <Row label="Téléphone" value={ins.contactPhone} />
+            <Row label="Email" value={ins.contactEmail} />
+            {ins.prospect && <Row label="Source" value={SOURCE_LABEL[ins.prospect.source] ?? ins.prospect.source} />}
+          </CardContent>
+        </Card>
+
+        {/* Admission test + decision */}
+        <TestPanel inscription={ins} canWrite={canWrite} />
+
+        {/* Negotiated remise — only while pending (frozen into the facture after) */}
+        {!ins.facture && <RemisePanel inscription={ins} canWrite={canWrite} />}
+
+        {/* Prix à payer (estimate) before validation; read-only finance summary
+            + link to the finance page after. */}
+        <FinancePanel ins={ins} canWrite={canWrite} canValidate={canValidate} validate={validate} />
+      </div>
+
+      {deleting && (
+        <DeleteDialog
+          title={`Supprimer le dossier — ${ins.lastName} ${ins.firstName}`}
+          description="Suppression DÉFINITIVE de l’inscription et de sa facture/paiements. Irréversible."
+          busy={del.isPending}
+          onDelete={(reason) =>
+            del.mutateAsync({ id: ins.id, reason }).then(() => navigate('/inscriptions'))
+          }
+          onClose={() => setDeleting(false)}
+        />
+      )}
+    </div>
+  );
+}

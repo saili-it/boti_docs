@@ -43,7 +43,9 @@ export default function InscriptionFormPage() {
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Informations personnelles + services. Aucun élève n’est créé avant paiement et signature.
+            {isEdit
+              ? 'Informations personnelles + services. Aucun élève n’est créé avant paiement et signature.'
+              : 'Parent → Élève → Services. Aucun élève n’est créé avant paiement et signature.'}
           </p>
         </div>
       </div>

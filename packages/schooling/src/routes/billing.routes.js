@@ -1,5 +1,5 @@
 import { activeSchoolId } from '@boti/core';
-import { createPaymentSchema } from '../schemas/billing.schema.js';
+import { createPaymentSchema, paymentsJournalQuery } from '../schemas/billing.schema.js';
 import { billingService } from '../services/billing.service.js';
 
 /**
@@ -11,6 +11,12 @@ export default async function billingRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('finance:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('finance:write')] };
   const scope = (r) => activeSchoolId(r);
+
+  // Payments journal — all payments across the école (finance-owned view).
+  fastify.get('/payments', canRead, async (r) => {
+    const query = paymentsJournalQuery.parse(r.query);
+    return billingService.listPayments(scope(r), query);
+  });
 
   // The facture for an inscription (the dossier view loads this).
   fastify.get('/inscription/:inscriptionId/facture', canRead, async (r) => ({

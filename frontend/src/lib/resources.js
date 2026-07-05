@@ -78,6 +78,18 @@ export const preinscriptionsResource = createResource({
   itemKey: 'preinscription',
 });
 
+export const prospectsResource = createResource({
+  path: '/prospects',
+  listKey: 'prospects',
+  itemKey: 'prospect',
+});
+
+export const testTemplatesResource = createResource({
+  path: '/test-templates',
+  listKey: 'testTemplates',
+  itemKey: 'testTemplate',
+});
+
 export const documentTypesResource = createResource({
   path: '/document-types',
   listKey: 'documentTypes',

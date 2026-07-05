@@ -26,6 +26,9 @@ import {
   generationRoutes,
   inscriptionRoutes,
   preinscriptionRoutes,
+  prospectRoutes,
+  testTemplateRoutes,
+  publicTestRoutes,
   reinscriptionRoutes,
   billingRoutes,
   documentRoutes,
@@ -124,6 +127,9 @@ export async function buildApp(opts = {}) {
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.
+  await app.register(prospectRoutes, { prefix: '/api/prospects' });
+  await app.register(testTemplateRoutes, { prefix: '/api/test-templates' });
+  await app.register(publicTestRoutes, { prefix: '/api/public' });
   await app.register(preinscriptionRoutes, { prefix: '/api/preinscriptions' });
   await app.register(inscriptionRoutes, { prefix: '/api/inscriptions' });
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });

@@ -24,6 +24,9 @@ import {
   ReceiptText,
   DoorOpen,
   Bell,
+  FileQuestion,
+  Wallet,
+  Receipt,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlobalSearch from '@/components/GlobalSearch';
@@ -59,6 +62,8 @@ const GROUPS = [
     label: 'Gestion financière',
     icon: ReceiptText,
     items: [
+      { to: '/finance/encaissements', label: 'Encaissements', icon: Wallet, perm: 'finance:read' },
+      { to: '/finance/journal', label: 'Journal des paiements', icon: Receipt, perm: 'finance:read' },
       { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
     ],
   },
@@ -80,6 +85,7 @@ const GROUPS = [
       { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
       { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
       { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
+      { to: '/settings/tests', label: "Tests d'admission", icon: FileQuestion, perm: 'enrollment:read' },
       { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
       { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
       { to: '/settings/users', label: 'Utilisateurs', icon: UserCog, perm: 'user:read' },

@@ -105,6 +105,17 @@ export function useFacture(inscriptionId) {
   });
 }
 
+/** Payments journal — all payments across the école, filterable by date/method/search. */
+export function usePaymentsJournal({ from, to, method, q } = {}) {
+  const qs = new URLSearchParams(
+    Object.entries({ from, to, method, q }).filter(([, v]) => v)
+  ).toString();
+  return useQuery({
+    queryKey: ['/billing/payments', { from, to, method, q }],
+    queryFn: () => api.get(`/billing/payments${qs ? `?${qs}` : ''}`),
+  });
+}
+
 /** Record a payment installment against a facture. */
 export function useAddPayment() {
   const qc = useQueryClient();
@@ -160,6 +171,32 @@ export function useRejectInscription() {
   return useMutation({
     mutationFn: (id) => api.put(`/inscriptions/${id}/reject`),
     onSuccess: () => qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey }),
+  });
+}
+
+/** Set the admission result (admis | non_admis) after the test score is shown. */
+export function useSetAdmission() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, admissionResult }) =>
+      api.put(`/inscriptions/${id}/admission`, { admissionResult }),
+    onSuccess: (_d, { id }) => {
+      qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
+      qc.invalidateQueries({ queryKey: ['/inscriptions', id] });
+    },
+  });
+}
+
+/** Direction decision on a non-admis dossier: accepted | rejected(+motif) | retest. */
+export function useDirectionDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, rejectionReason }) =>
+      api.put(`/inscriptions/${id}/direction-decision`, { decision, rejectionReason }),
+    onSuccess: (_d, { id }) => {
+      qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
+      qc.invalidateQueries({ queryKey: ['/inscriptions', id] });
+    },
   });
 }
 

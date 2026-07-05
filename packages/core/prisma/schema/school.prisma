@@ -23,6 +23,9 @@ model School {
   classes         Class[]
   inscriptions    Inscription[]
   preinscriptions Preinscription[]
+  prospects       Prospect[]
+  parents         Parent[]
+  testTemplates   TestTemplate[]
   bankAccounts    BankAccount[]
   enrollmentObjectives EnrollmentObjective[]
   semesterTemplate     SemesterTemplate?

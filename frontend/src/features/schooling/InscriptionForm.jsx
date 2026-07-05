@@ -1,16 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
-import { inscriptionsResource, levelsResource, academicYearsResource } from '@/lib/resources';
+import {
+  inscriptionsResource,
+  levelsResource,
+  academicYearsResource,
+  prospectsResource,
+} from '@/lib/resources';
 import { formatDate as fmt, cn } from '@/lib/utils';
 import { useGrilleServices, useNiveauCapacity } from './schooling.api';
 import { toast } from '@/stores/toast.store';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+
+// "Comment avez-vous connu Jean Cocteau ?" — mirrors PROSPECT_SOURCE on the backend.
+const SOURCES = [
+  { value: 'fb', label: 'Facebook' },
+  { value: 'ig', label: 'Instagram' },
+  { value: 'google', label: 'Google' },
+  { value: 'reco', label: 'Recommandation' },
+  { value: 'other', label: 'Autre' },
+];
+const sourceLabel = (v) => SOURCES.find((s) => s.value === v)?.label ?? v;
 
 /**
  * A labelled form field (module scope on purpose — defining it inside the parent
@@ -25,14 +41,18 @@ function F({ label, children, required }) {
   );
 }
 
-const emptyForm = (years) => ({
+const emptyStudent = (years) => ({
   firstName: '', lastName: '', firstNameAr: '', lastNameAr: '',
   levelId: '', academicYearId: years?.find((y) => y.isCurrent)?.id ?? '',
   gender: '', dateOfBirth: '', birthPlace: '',
   masarCode: '', matricule: '', previousSchool: '',
   frenchLanguage: false, address: '',
-  inscriptionDate: '', entryDate: '',
-  contactName: '', contactPhone: '', contactEmail: '', notes: '',
+  inscriptionDate: '', entryDate: '', notes: '',
+});
+
+const emptyProspect = () => ({
+  firstName: '', lastName: '', phone: '', email: '', address: '',
+  source: '', sourceDetail: '',
 });
 
 /** Soft capacity warning vs the planification target for the chosen niveau/année. */
@@ -53,99 +73,120 @@ function CapacityBanner({ levelId, academicYearId }) {
   return <div className={`rounded-md border px-3 py-2 text-sm ${styles[cap.status] ?? ''}`}>{msg}</div>;
 }
 
-/**
- * The inscription form (create or edit a pending dossier). Full infos personnelles
- * + service selection. `inscription` = the row to edit (null/undefined = create).
- * `onDone(savedInscription)` is called after a successful save; `onCancel` backs out.
- */
-export default function InscriptionForm({ inscription, onDone, onCancel }) {
-  const isEdit = Boolean(inscription);
-  const { data: levels } = levelsResource.useList();
-  const { data: years } = academicYearsResource.useList();
-  const create = inscriptionsResource.useCreate();
-  const update = inscriptionsResource.useUpdate();
+/** The stepper header (Prospect → Élève → Services). */
+function Stepper({ step, steps }) {
+  return (
+    <div className="flex items-center gap-2">
+      {steps.map((label, i) => {
+        const n = i + 1;
+        const done = n < step;
+        const active = n === step;
+        return (
+          <div key={label} className="flex items-center gap-2">
+            <div
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold',
+                done && 'bg-primary text-primary-foreground',
+                active && 'bg-primary/15 text-primary ring-2 ring-primary/40',
+                !done && !active && 'bg-muted text-muted-foreground'
+              )}
+            >
+              {done ? <Check className="h-4 w-4" /> : n}
+            </div>
+            <span className={cn('text-sm', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+              {label}
+            </span>
+            {n < steps.length && <span className="mx-1 h-px w-6 bg-border" />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
-  const [form, setForm] = useState(() => {
-    const base = emptyForm(years);
-    if (!inscription) return base;
-    return {
-      ...base,
-      firstName: inscription.firstName ?? '',
-      lastName: inscription.lastName ?? '',
-      firstNameAr: inscription.firstNameAr ?? '',
-      lastNameAr: inscription.lastNameAr ?? '',
-      levelId: inscription.level?.id ?? inscription.levelId ?? '',
-      academicYearId: inscription.academicYear?.id ?? inscription.academicYearId ?? base.academicYearId,
-      gender: inscription.gender ?? '',
-      dateOfBirth: fmt(inscription.dateOfBirth),
-      birthPlace: inscription.birthPlace ?? '',
-      masarCode: inscription.masarCode ?? '',
-      matricule: inscription.matricule ?? '',
-      previousSchool: inscription.previousSchool ?? '',
-      frenchLanguage: inscription.frenchLanguage ?? false,
-      address: inscription.address ?? '',
-      inscriptionDate: fmt(inscription.inscriptionDate),
-      entryDate: fmt(inscription.entryDate),
-      contactName: inscription.contactName ?? '',
-      contactPhone: inscription.contactPhone ?? '',
-      contactEmail: inscription.contactEmail ?? '',
-      notes: inscription.notes ?? '',
-    };
-  });
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-
-  const { data: services } = useGrilleServices(form.levelId);
-  const [chosen, setChosen] = useState(() => new Set());
-  useEffect(() => {
-    if (isEdit && inscription?.services) {
-      setChosen(new Set(inscription.services.filter((s) => !s.obligatoire).map((s) => s.serviceId)));
-    }
-  }, [isEdit, inscription]);
-
-  const toggleService = (id) =>
-    setChosen((s) => {
-      const next = new Set(s);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-
-  const totalEstimate = useMemo(() => {
-    if (!services) return 0;
-    return services
-      .filter((s) => s.obligatoire || chosen.has(s.serviceId))
-      .reduce((sum, s) => sum + (s.price || 0), 0);
-  }, [services, chosen]);
-
-  const submit = () => {
-    if (!form.firstName || !form.lastName || !form.levelId || !form.academicYearId || !form.gender) {
-      return toast.error('Niveau, sexe, nom et prénom et année sont requis');
-    }
-    const payload = {
-      ...form,
-      dateOfBirth: form.dateOfBirth || null,
-      inscriptionDate: form.inscriptionDate || null,
-      entryDate: form.entryDate || null,
-      contactEmail: form.contactEmail || null,
-      serviceIds: [...chosen],
-    };
-    const opts = {
-      onSuccess: (saved) => {
-        toast.success(isEdit ? 'Inscription mise à jour' : 'Inscription créée (en attente)');
-        onDone?.(saved);
-      },
-      onError: (e) => toast.error(e.message || 'Échec'),
-    };
-    if (isEdit) update.mutate({ id: inscription.id, ...payload }, opts);
-    else create.mutate(payload, opts);
-  };
-
-  const busy = create.isPending || update.isPending;
+/** Step 1 — the prospect (parent) + source. Or reuse an existing prospect. */
+function ProspectStep({ prospects, existingId, setExistingId, prospect, setP, onNext, onCancel, busy }) {
+  const reuse = Boolean(existingId);
+  const validNew =
+    prospect.firstName && prospect.lastName && prospect.source &&
+    (prospect.source !== 'other' || prospect.sourceDetail.trim());
 
   return (
     <div className="space-y-5">
       <Card>
+        <CardContent className="space-y-4 pt-6">
+          <F label="Parent existant (frère/sœur déjà inscrit)">
+            <Select value={existingId} onChange={(e) => setExistingId(e.target.value)}>
+              <option value="">— Nouveau parent —</option>
+              {(prospects || []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.lastName} {p.firstName}
+                  {p.phone ? ` · ${p.phone}` : ''}
+                  {p._count?.inscriptions ? ` · ${p._count.inscriptions} inscription(s)` : ''}
+                </option>
+              ))}
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Choisissez un parent déjà enregistré pour inscrire un autre enfant, ou laissez «&nbsp;Nouveau parent&nbsp;».
+            </p>
+          </F>
+
+          {!reuse && (
+            <>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <F label="Nom du parent" required>
+                  <Input value={prospect.lastName} onChange={(e) => setP('lastName', e.target.value)} />
+                </F>
+                <F label="Prénom du parent" required>
+                  <Input value={prospect.firstName} onChange={(e) => setP('firstName', e.target.value)} />
+                </F>
+                <F label="Téléphone">
+                  <Input value={prospect.phone} onChange={(e) => setP('phone', e.target.value)} />
+                </F>
+                <F label="Email">
+                  <Input value={prospect.email} onChange={(e) => setP('email', e.target.value)} />
+                </F>
+                <F label="Adresse">
+                  <Input value={prospect.address} onChange={(e) => setP('address', e.target.value)} />
+                </F>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <F label="Comment avez-vous connu Jean Cocteau ?" required>
+                  <Select value={prospect.source} onChange={(e) => setP('source', e.target.value)}>
+                    <option value="">— Choisir —</option>
+                    {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </Select>
+                </F>
+                {prospect.source === 'other' && (
+                  <F label="Précisez" required>
+                    <Input value={prospect.sourceDetail} onChange={(e) => setP('sourceDetail', e.target.value)} />
+                  </F>
+                )}
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel} disabled={busy}>Annuler</Button>
+        <Button onClick={onNext} disabled={busy || (!reuse && !validNew)}>
+          {busy ? 'Enregistrement…' : 'Suivant'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Step 2 — the élève (student) infos personnelles. `hideNav` hides the wizard
+ *  footer so the same fields can be reused inside the flat edit form. */
+function StudentStep({ form, set, levels, years, onBack, onNext, hideNav }) {
+  const valid = form.firstName && form.lastName && form.levelId && form.academicYearId && form.gender;
+  return (
+    <div className="space-y-5">
+      <Card>
         <CardContent className="space-y-5 pt-6">
-          {/* Identity */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <F label="Niveau" required>
               <Select value={form.levelId} onChange={(e) => set('levelId', e.target.value)}>
@@ -186,25 +227,45 @@ export default function InscriptionForm({ inscription, onDone, onCancel }) {
           </div>
 
           <CapacityBanner levelId={form.levelId} academicYearId={form.academicYearId} />
-
-          {/* Contact */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            <F label="Contact (nom)"><Input value={form.contactName} onChange={(e) => set('contactName', e.target.value)} /></F>
-            <F label="Contact (téléphone)"><Input value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} /></F>
-            <F label="Contact (email)"><Input value={form.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} /></F>
-          </div>
           <F label="Note"><Input value={form.notes} onChange={(e) => set('notes', e.target.value)} /></F>
         </CardContent>
       </Card>
 
-      {/* Services */}
+      {!hideNav && (
+        <div className="flex justify-between gap-2">
+          <Button variant="outline" onClick={onBack}>Précédent</Button>
+          <Button
+            onClick={() =>
+              valid ? onNext() : toast.error('Niveau, sexe, nom et prénom et année sont requis')
+            }
+          >
+            Suivant
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Step 3 — services + submit. `hideNav` hides the wizard footer (edit form). */
+function ServicesStep({ levelId, chosen, toggleService, onBack, onSubmit, busy, submitLabel, hideNav }) {
+  const { data: services } = useGrilleServices(levelId);
+  const totalEstimate = useMemo(() => {
+    if (!services) return 0;
+    return services
+      .filter((s) => s.obligatoire || chosen.has(s.serviceId))
+      .reduce((sum, s) => sum + (s.price || 0), 0);
+  }, [services, chosen]);
+
+  return (
+    <div className="space-y-5">
       <Card>
         <CardContent className="pt-6">
           <Label>Services</Label>
           <p className="mb-2 text-xs text-muted-foreground">
             Les services obligatoires sont déjà inclus. Cochez les services optionnels souhaités.
           </p>
-          {!form.levelId ? (
+          {!levelId ? (
             <p className="rounded-md border p-3 text-sm text-muted-foreground">Choisissez un niveau pour voir les services.</p>
           ) : !services?.length ? (
             <p className="rounded-md border p-3 text-sm text-muted-foreground">Aucun service tarifé pour ce niveau.</p>
@@ -236,11 +297,179 @@ export default function InscriptionForm({ inscription, onDone, onCancel }) {
         </CardContent>
       </Card>
 
-      {/* Footer actions */}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel} disabled={busy}>Annuler</Button>
-        <Button onClick={submit} disabled={busy}>{isEdit ? 'Enregistrer' : 'Créer l’inscription'}</Button>
+      {!hideNav && (
+        <div className="flex justify-between gap-2">
+          <Button variant="outline" onClick={onBack} disabled={busy}>Précédent</Button>
+          <Button onClick={onSubmit} disabled={busy}>{busy ? 'Enregistrement…' : submitLabel}</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Inscription form. CREATE mode is a 3-step wizard:
+ *   1. Prospect (parent + "comment avez-vous connu") — or reuse an existing one,
+ *   2. Élève (infos personnelles + niveau/année),
+ *   3. Services (basket the facture is built from).
+ * EDIT mode keeps a single flat form (no prospect step — the dossier already exists).
+ * `onDone(saved)` runs after a successful save; `onCancel` backs out.
+ */
+export default function InscriptionForm({ inscription, onDone, onCancel }) {
+  const isEdit = Boolean(inscription);
+  const { data: levels } = levelsResource.useList();
+  const { data: years } = academicYearsResource.useList();
+  const { data: prospects } = prospectsResource.useList();
+  const create = inscriptionsResource.useCreate();
+  const update = inscriptionsResource.useUpdate();
+  const createProspect = prospectsResource.useCreate();
+
+  const [step, setStep] = useState(1);
+
+  // Prospect state (create mode step 1).
+  const [prospect, setProspect] = useState(emptyProspect);
+  const [existingProspectId, setExistingProspectId] = useState('');
+  const [prospectId, setProspectId] = useState(null); // resolved id used at submit
+  const setP = (k, v) => setProspect((p) => ({ ...p, [k]: v }));
+
+  // Student/dossier state.
+  const [form, setForm] = useState(() => {
+    const base = emptyStudent(years);
+    if (!inscription) return base;
+    return {
+      ...base,
+      firstName: inscription.firstName ?? '',
+      lastName: inscription.lastName ?? '',
+      firstNameAr: inscription.firstNameAr ?? '',
+      lastNameAr: inscription.lastNameAr ?? '',
+      levelId: inscription.level?.id ?? inscription.levelId ?? '',
+      academicYearId: inscription.academicYear?.id ?? inscription.academicYearId ?? base.academicYearId,
+      gender: inscription.gender ?? '',
+      dateOfBirth: fmt(inscription.dateOfBirth),
+      birthPlace: inscription.birthPlace ?? '',
+      masarCode: inscription.masarCode ?? '',
+      matricule: inscription.matricule ?? '',
+      previousSchool: inscription.previousSchool ?? '',
+      frenchLanguage: inscription.frenchLanguage ?? false,
+      address: inscription.address ?? '',
+      inscriptionDate: fmt(inscription.inscriptionDate),
+      entryDate: fmt(inscription.entryDate),
+      notes: inscription.notes ?? '',
+    };
+  });
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const [chosen, setChosen] = useState(() => new Set());
+  useEffect(() => {
+    if (isEdit && inscription?.services) {
+      setChosen(new Set(inscription.services.filter((s) => !s.obligatoire).map((s) => s.serviceId)));
+    }
+  }, [isEdit, inscription]);
+
+  const toggleService = (id) =>
+    setChosen((s) => {
+      const next = new Set(s);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+
+  const busy = create.isPending || update.isPending || createProspect.isPending;
+
+  // Step 1 → 2: persist the prospect now (lead is kept even if abandoned), or
+  // reuse the selected existing prospect.
+  const goFromProspect = () => {
+    if (existingProspectId) {
+      setProspectId(existingProspectId);
+      setStep(2);
+      return;
+    }
+    createProspect.mutate(prospect, {
+      onSuccess: (saved) => {
+        setProspectId(saved.id);
+        setStep(2);
+      },
+      onError: (e) => toast.error(e.message || 'Échec de l’enregistrement du parent'),
+    });
+  };
+
+  const buildPayload = () => ({
+    ...form,
+    dateOfBirth: form.dateOfBirth || null,
+    inscriptionDate: form.inscriptionDate || null,
+    entryDate: form.entryDate || null,
+    serviceIds: [...chosen],
+    ...(prospectId ? { prospectId } : {}),
+  });
+
+  const submit = () => {
+    if (!form.firstName || !form.lastName || !form.levelId || !form.academicYearId || !form.gender) {
+      return toast.error('Niveau, sexe, nom et prénom et année sont requis');
+    }
+    const opts = {
+      onSuccess: (saved) => {
+        toast.success(isEdit ? 'Inscription mise à jour' : 'Inscription créée (en attente)');
+        onDone?.(saved);
+      },
+      onError: (e) => toast.error(e.message || 'Échec'),
+    };
+    if (isEdit) update.mutate({ id: inscription.id, ...buildPayload() }, opts);
+    else create.mutate(buildPayload(), opts);
+  };
+
+  // EDIT mode: single flat form (student fields + services, no prospect step).
+  if (isEdit) {
+    return (
+      <div className="space-y-5">
+        <StudentStep form={form} set={set} levels={levels} years={years} hideNav />
+        <ServicesStep levelId={form.levelId} chosen={chosen} toggleService={toggleService} hideNav />
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onCancel} disabled={busy}>Annuler</Button>
+          <Button onClick={submit} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</Button>
+        </div>
       </div>
+    );
+  }
+
+  // CREATE mode: the 3-step wizard.
+  return (
+    <div className="space-y-5">
+      <Stepper step={step} steps={['Parent', 'Élève', 'Services']} />
+
+      {step === 1 && (
+        <ProspectStep
+          prospects={prospects}
+          existingId={existingProspectId}
+          setExistingId={setExistingProspectId}
+          prospect={prospect}
+          setP={setP}
+          onNext={goFromProspect}
+          onCancel={onCancel}
+          busy={busy}
+        />
+      )}
+
+      {step === 2 && (
+        <StudentStep
+          form={form}
+          set={set}
+          levels={levels}
+          years={years}
+          onBack={() => setStep(1)}
+          onNext={() => setStep(3)}
+        />
+      )}
+
+      {step === 3 && (
+        <ServicesStep
+          levelId={form.levelId}
+          chosen={chosen}
+          toggleService={toggleService}
+          onBack={() => setStep(2)}
+          onSubmit={submit}
+          busy={busy}
+          submitLabel="Créer l’inscription"
+        />
+      )}
     </div>
   );
 }

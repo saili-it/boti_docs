@@ -31,6 +31,100 @@ export const billingService = {
     return f;
   },
 
+  /**
+   * Payments journal — every payment recorded across the école, most recent
+   * first, with the facture number + the élève/candidat it belongs to. Optional
+   * date-range and method filters. Also returns totals (global + per method).
+   */
+  async listPayments(scope, { from, to, method, q } = {}) {
+    const paidAt = {};
+    if (from) paidAt.gte = from;
+    if (to) {
+      // Make `to` inclusive of the whole day.
+      const end = new Date(to);
+      end.setHours(23, 59, 59, 999);
+      paidAt.lte = end;
+    }
+
+    // Search by student (inscription name) OR parent (contact snapshot or the
+    // linked prospect's name/phone).
+    const search = q?.trim();
+    const inscriptionFilter = search
+      ? {
+          OR: [
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            { contactName: { contains: search, mode: 'insensitive' } },
+            { contactPhone: { contains: search, mode: 'insensitive' } },
+            { prospect: { firstName: { contains: search, mode: 'insensitive' } } },
+            { prospect: { lastName: { contains: search, mode: 'insensitive' } } },
+            { prospect: { phone: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : undefined;
+
+    const payments = await prisma.payment.findMany({
+      where: {
+        facture: {
+          schoolId: scope,
+          ...(inscriptionFilter ? { inscription: inscriptionFilter } : {}),
+        },
+        ...(Object.keys(paidAt).length ? { paidAt } : {}),
+        ...(method ? { method } : {}),
+      },
+      orderBy: { paidAt: 'desc' },
+      include: {
+        facture: {
+          select: {
+            number: true,
+            inscription: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                contactName: true,
+                contactPhone: true,
+                prospect: {
+                  select: { id: true, firstName: true, lastName: true, phone: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const rows = payments.map((p) => {
+      const ins = p.facture?.inscription;
+      const pr = ins?.prospect;
+      // Parent = the prospect when linked, else the contact snapshot.
+      const parentName = pr
+        ? `${pr.lastName} ${pr.firstName}`.trim()
+        : ins?.contactName || null;
+      const parentPhone = pr?.phone ?? ins?.contactPhone ?? null;
+      return {
+        id: p.id,
+        paidAt: p.paidAt,
+        amount: p.amount,
+        method: p.method,
+        reference: p.reference,
+        note: p.note,
+        factureNumber: p.facture?.number ?? null,
+        inscriptionId: ins?.id ?? null,
+        student: ins ? `${ins.lastName} ${ins.firstName}`.trim() : null,
+        parentId: pr?.id ?? null,
+        parentName,
+        parentPhone,
+      };
+    });
+
+    const total = round2(rows.reduce((s, r) => s + r.amount, 0));
+    const byMethod = {};
+    for (const r of rows) byMethod[r.method] = round2((byMethod[r.method] ?? 0) + r.amount);
+
+    return { payments: rows, total, count: rows.length, byMethod };
+  },
+
   /** Fetch the facture for an inscription (the dossier's commande). */
   async getFactureForInscription(scope, inscriptionId) {
     const f = await prisma.facture.findUnique({
@@ -157,9 +251,14 @@ export const billingService = {
       // 3. Create the élève (unless a réinscription, where the student exists).
       let studentId = ins.studentId;
       if (ins.type !== INSCRIPTION_TYPE.REINSCRIPTION && !studentId) {
+        // Convert the prospect (lead) into a real Parent (client) if the
+        // inscription came from one — reusing the same Parent across siblings.
+        const parentId = await resolveParentFromProspect(tx, scope, ins.prospectId);
+
         const student = await tx.student.create({
           data: {
             schoolId: scope,
+            parentId,
             firstName: ins.firstName,
             lastName: ins.lastName,
             dateOfBirth: ins.dateOfBirth,
@@ -195,3 +294,29 @@ export const billingService = {
     });
   },
 };
+
+/**
+ * Turn a Prospect (lead) into a real Parent (client) the first time one of its
+ * inscriptions completes. Idempotent: if the prospect already has a Parent, that
+ * one is reused (so siblings share a single Parent). Returns the parentId, or
+ * null when the inscription has no prospect. Runs inside the sign() transaction.
+ */
+async function resolveParentFromProspect(tx, scope, prospectId) {
+  if (!prospectId) return null;
+  const prospect = await tx.prospect.findUnique({ where: { id: prospectId } });
+  if (!prospect || prospect.schoolId !== scope) return null;
+  if (prospect.parentId) return prospect.parentId;
+
+  const parent = await tx.parent.create({
+    data: {
+      schoolId: scope,
+      firstName: prospect.firstName,
+      lastName: prospect.lastName,
+      phone: prospect.phone,
+      email: prospect.email,
+      address: prospect.address,
+    },
+  });
+  await tx.prospect.update({ where: { id: prospectId }, data: { parentId: parent.id } });
+  return parent.id;
+}
