@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FilePlus, Check, X } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { FilePlus, ChevronRight, CalendarClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -20,25 +21,35 @@ import {
   levelsResource,
   academicYearsResource,
 } from '@/lib/resources';
-import { useAcceptPreinscription, useRejectPreinscription } from './schooling.api';
+import { formatDate as fmt } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
 const STATUS_TABS = [
-  { value: 'pending', label: 'En attente' },
+  { value: 'pending', label: 'Nouveaux' },
+  { value: 'scheduled', label: 'RDV planifiés' },
+  { value: 'to_recontact', label: 'À rappeler' },
   { value: 'accepted', label: 'Acceptées' },
   { value: 'converted', label: 'Converties' },
+  { value: 'lost', label: 'Perdues' },
   { value: 'rejected', label: 'Rejetées' },
 ];
 
-const statusBadge = (s) =>
-  s === 'converted' ? 'success' : s === 'rejected' ? 'muted' : s === 'accepted' ? 'secondary' : 'secondary';
+const STATUS_META = {
+  pending: { label: 'Nouveau', variant: 'secondary' },
+  scheduled: { label: 'RDV planifié', variant: 'warning' },
+  to_recontact: { label: 'À rappeler', variant: 'warning' },
+  accepted: { label: 'Accepté', variant: 'success' },
+  converted: { label: 'Converti', variant: 'success' },
+  lost: { label: 'Perdu', variant: 'muted' },
+  rejected: { label: 'Rejeté', variant: 'muted' },
+};
 
 export default function PreinscriptionsPage() {
+  const navigate = useNavigate();
   const canWrite = useAuthStore((s) => s.can('preinscription:write'));
   const [status, setStatus] = useState('pending');
   const [createOpen, setCreateOpen] = useState(false);
-  const [acceptFor, setAcceptFor] = useState(null);
 
   const { data: preinscriptions, isLoading } = preinscriptionsResource.useList({ status });
 
@@ -47,8 +58,8 @@ export default function PreinscriptionsPage() {
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-muted-foreground">
-            Demandes d'admission facultatives. En accepter une crée une inscription (qui passe
-            ensuite par la validation).
+            Leads d'admission. Appelez le parent puis suivez le lead : planifiez un RDV, à rappeler,
+            acceptez (→ inscription) ou marquez perdu. Ouvrez une fiche pour agir.
           </p>
         </div>
         {canWrite && (
@@ -87,35 +98,35 @@ export default function PreinscriptionsPage() {
                 <TableRow>
                   <TableHead>Candidat</TableHead>
                   <TableHead>Niveau souhaité</TableHead>
-                  <TableHead>Année</TableHead>
                   <TableHead>Contact</TableHead>
+                  <TableHead>RDV</TableHead>
                   <TableHead>Statut</TableHead>
-                  {canWrite && <TableHead className="text-right">Actions</TableHead>}
+                  <TableHead className="w-8" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {preinscriptions.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium">
-                      {p.lastName} {p.firstName}
-                    </TableCell>
-                    <TableCell>{p.level?.labelFr ?? '—'}</TableCell>
-                    <TableCell>{p.academicYear?.label ?? '—'}</TableCell>
-                    <TableCell>{p.contactName || p.contactPhone || '—'}</TableCell>
-                    <TableCell>
-                      <Badge variant={statusBadge(p.status)}>{p.status}</Badge>
-                    </TableCell>
-                    {canWrite && (
-                      <TableCell className="text-right">
-                        {p.status === 'pending' ? (
-                          <PendingActions pre={p} onAccept={() => setAcceptFor(p)} />
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
+                {preinscriptions.map((p) => {
+                  const meta = STATUS_META[p.status] ?? { label: p.status, variant: 'secondary' };
+                  return (
+                    <TableRow key={p.id} className="cursor-pointer hover:bg-muted/40"
+                      onClick={() => navigate(`/preinscriptions/${p.id}`)}>
+                      <TableCell className="font-medium">{p.lastName} {p.firstName}</TableCell>
+                      <TableCell>{p.level?.labelFr ?? '—'}</TableCell>
+                      <TableCell>{p.contactName || p.contactPhone || '—'}</TableCell>
+                      <TableCell>
+                        {p.appointmentAt ? (
+                          <span className="inline-flex items-center gap-1 text-amber-600">
+                            <CalendarClock className="h-3.5 w-3.5" />{fmt(p.appointmentAt)}
+                          </span>
+                        ) : '—'}
                       </TableCell>
-                    )}
-                  </TableRow>
-                ))}
+                      <TableCell><Badge variant={meta.variant}>{meta.label}</Badge></TableCell>
+                      <TableCell className="text-right text-muted-foreground">
+                        <ChevronRight className="ml-auto h-4 w-4" />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </CardContent>
@@ -125,87 +136,7 @@ export default function PreinscriptionsPage() {
       {createOpen && (
         <CreateDialog open={createOpen} onClose={() => setCreateOpen(false)} />
       )}
-      {acceptFor && (
-        <AcceptDialog pre={acceptFor} open onClose={() => setAcceptFor(null)} />
-      )}
     </div>
-  );
-}
-
-function PendingActions({ pre, onAccept }) {
-  const reject = useRejectPreinscription();
-  return (
-    <div className="flex justify-end gap-1">
-      <Button
-        variant="ghost"
-        size="icon"
-        title="Rejeter"
-        disabled={reject.isPending}
-        onClick={() =>
-          reject.mutate(pre.id, {
-            onSuccess: () => toast.success('Préinscription rejetée'),
-            onError: (e) => toast.error(e.message || 'Échec du rejet'),
-          })
-        }
-      >
-        <X className="h-4 w-4 text-red-600" />
-      </Button>
-      <Button size="sm" onClick={onAccept}>
-        <Check className="h-4 w-4" /> Accepter
-      </Button>
-    </div>
-  );
-}
-
-/** Accept requires choosing the target niveau (it spawns an inscription). */
-function AcceptDialog({ pre, open, onClose }) {
-  const { data: levels } = levelsResource.useList();
-  const accept = useAcceptPreinscription();
-  const [levelId, setLevelId] = useState(pre.level?.id ?? pre.levelId ?? '');
-
-  const submit = () => {
-    if (!levelId) {
-      toast.error('Choisissez un niveau');
-      return;
-    }
-    accept.mutate(
-      { id: pre.id, levelId },
-      {
-        onSuccess: () => {
-          toast.success('Acceptée — inscription créée (en attente de validation)');
-          onClose();
-        },
-        onError: (e) => toast.error(e.message || "Échec de l'acceptation"),
-      }
-    );
-  };
-
-  return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogHeader
-        title={`Accepter ${pre.firstName} ${pre.lastName}`}
-        description="Crée une inscription pour le niveau choisi. Elle restera en attente de validation."
-      />
-      <div className="space-y-1">
-        <Label>Niveau cible</Label>
-        <Select value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-          <option value="">Sélectionner un niveau…</option>
-          {(levels || []).map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.labelFr} ({l.cycle})
-            </option>
-          ))}
-        </Select>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={accept.isPending}>
-          Annuler
-        </Button>
-        <Button onClick={submit} disabled={accept.isPending}>
-          <Check className="h-4 w-4" /> Accepter &amp; créer l'inscription
-        </Button>
-      </DialogFooter>
-    </Dialog>
   );
 }
 

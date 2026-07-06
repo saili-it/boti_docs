@@ -30,7 +30,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
-const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', other: 'Autre' };
+const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', preinscription: 'Préinscription', other: 'Autre' };
 
 /** Fetch one inscription (full detail). */
 function useInscription(id) {

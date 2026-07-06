@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
 // "Comment avez-vous connu Jean Cocteau ?" — fixed channels + a free-text "other".
+// "preinscription" tags a prospect converted from a préinscription lead.
 export const PROSPECT_SOURCE = {
   FACEBOOK: 'fb',
   INSTAGRAM: 'ig',
   GOOGLE: 'google',
   RECOMMENDATION: 'reco',
+  PREINSCRIPTION: 'preinscription',
   OTHER: 'other',
 };
 const PROSPECT_SOURCES = Object.values(PROSPECT_SOURCE);

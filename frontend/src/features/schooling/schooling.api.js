@@ -233,6 +233,31 @@ export function useRejectPreinscription() {
   });
 }
 
+/** Commercial follow-up on a préinscription lead (schedule RDV / recontact / lost). */
+export function usePreinscriptionFollowup() {
+  const qc = useQueryClient();
+  const invalidate = (_d, { id }) => {
+    qc.invalidateQueries({ queryKey: preinscriptionsResource.queryKey });
+    qc.invalidateQueries({ queryKey: ['/preinscriptions', id] });
+  };
+  return {
+    schedule: useMutation({
+      mutationFn: ({ id, appointmentAt, followupNote }) =>
+        api.put(`/preinscriptions/${id}/schedule`, { appointmentAt, followupNote }),
+      onSuccess: invalidate,
+    }),
+    recontact: useMutation({
+      mutationFn: ({ id, followupNote }) =>
+        api.put(`/preinscriptions/${id}/recontact`, { followupNote }),
+      onSuccess: invalidate,
+    }),
+    lost: useMutation({
+      mutationFn: ({ id, lostReason }) => api.put(`/preinscriptions/${id}/lost`, { lostReason }),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
 /** Réinscription cohort: students eligible to re-enroll from one année to the next. */
 export function useReinscriptionCohort({ fromYearId, toYearId, fromLevelId }, enabled) {
   const qs = new URLSearchParams(

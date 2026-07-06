@@ -18,6 +18,7 @@ import RoomsPage from '@/features/structure/RoomsPage';
 import StudentsPage from '@/features/schooling/StudentsPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
+import PreinscriptionDetailPage from '@/features/schooling/PreinscriptionDetailPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
 import InscriptionFormPage from '@/features/schooling/InscriptionFormPage';
 import InscriptionDetailPage from '@/features/schooling/InscriptionDetailPage';
@@ -61,6 +62,7 @@ function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
         <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
+        <Route path="/preinscriptions/:id" element={<PreinscriptionDetailPage />} />
         <Route path="/inscriptions" element={<InscriptionsPage />} />
         <Route path="/inscriptions/new" element={<InscriptionFormPage />} />
         <Route path="/inscriptions/:id/edit" element={<InscriptionFormPage />} />

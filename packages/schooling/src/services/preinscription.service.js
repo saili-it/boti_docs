@@ -6,7 +6,7 @@ import {
   ForbiddenError,
 } from '@boti/core';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
-import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
+import { inscriptionService } from './inscription.service.js';
 
 const INCLUDE = {
   level: { select: { id: true, labelFr: true } },
@@ -52,54 +52,102 @@ export const preinscriptionService = {
 
   async update(scope, id, data) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError('Seule une préinscription en attente peut être modifiée');
-    }
+    this._assertOpen(pre);
     if (data.academicYearId) await assertYear(scope, data.academicYearId);
     if (data.levelId) await assertLevel(data.levelId);
     return prisma.preinscription.update({ where: { id }, data, include: INCLUDE });
   },
 
+  /** Statuses from which the lead is still "open" and can be worked/converted. */
+  _assertOpen(pre) {
+    const open = [
+      PREINSCRIPTION_STATUS.PENDING,
+      PREINSCRIPTION_STATUS.SCHEDULED,
+      PREINSCRIPTION_STATUS.TO_RECONTACT,
+    ];
+    if (!open.includes(pre.status)) {
+      throw new ConflictError(`Préinscription est déjà ${pre.status}`);
+    }
+  },
+
+  /** Schedule a rendez-vous for the parent to come do the inscription. */
+  async schedule(scope, id, { appointmentAt, followupNote }) {
+    const pre = await this.getById(scope, id);
+    this._assertOpen(pre);
+    return prisma.preinscription.update({
+      where: { id },
+      data: {
+        status: PREINSCRIPTION_STATUS.SCHEDULED,
+        appointmentAt,
+        lastContactedAt: new Date(),
+        ...(followupNote !== undefined ? { followupNote } : {}),
+      },
+      include: INCLUDE,
+    });
+  },
+
+  /** Called but undecided — mark to recontact, log the call. */
+  async recontact(scope, id, { followupNote }) {
+    const pre = await this.getById(scope, id);
+    this._assertOpen(pre);
+    return prisma.preinscription.update({
+      where: { id },
+      data: {
+        status: PREINSCRIPTION_STATUS.TO_RECONTACT,
+        lastContactedAt: new Date(),
+        ...(followupNote !== undefined ? { followupNote } : {}),
+      },
+      include: INCLUDE,
+    });
+  },
+
+  /** Parent no longer interested — a lost lead (distinct from a school reject). */
+  async markLost(scope, id, { lostReason }) {
+    const pre = await this.getById(scope, id);
+    this._assertOpen(pre);
+    return prisma.preinscription.update({
+      where: { id },
+      data: {
+        status: PREINSCRIPTION_STATUS.LOST,
+        lastContactedAt: new Date(),
+        ...(lostReason !== undefined ? { lostReason } : {}),
+      },
+      include: INCLUDE,
+    });
+  },
+
   /**
-   * Accept → create an Inscription (pending_validation) from this application,
-   * and mark the préinscription accepted. The target niveau is required here.
+   * Accept → create an Inscription from this lead, running the SAME pipeline as a
+   * normal inscription (prospect/contact snapshot, obligatoire services, admission
+   * test auto-assignment). Delegates to inscriptionService.create, which also
+   * flips this lead to CONVERTED via the preinscriptionId. The target niveau is
+   * required.
+   *
+   * NOTE: the primary UI path seeds the 3-step wizard (which calls create directly
+   * with a prospect). This server-side accept is kept as a safety net for direct
+   * API use so it can never produce the old "bare" inscription.
    */
   async accept(scope, id, levelId) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Préinscription est déjà ${pre.status}`);
-    }
+    this._assertOpen(pre);
     await assertLevel(levelId);
 
-    return prisma.$transaction(async (tx) => {
-      const inscription = await tx.inscription.create({
-        data: {
-          schoolId: scope,
-          academicYearId: pre.academicYearId,
-          levelId,
-          firstName: pre.firstName,
-          lastName: pre.lastName,
-          contactName: pre.contactName,
-          contactPhone: pre.contactPhone,
-          contactEmail: pre.contactEmail,
-          notes: pre.notes,
-          status: INSCRIPTION_STATUS.PENDING,
-          preinscriptionId: pre.id,
-        },
-      });
-      await tx.preinscription.update({
-        where: { id },
-        data: { status: PREINSCRIPTION_STATUS.ACCEPTED },
-      });
-      return inscription;
+    return inscriptionService.create(scope, {
+      levelId,
+      academicYearId: pre.academicYearId,
+      firstName: pre.firstName,
+      lastName: pre.lastName,
+      contactName: pre.contactName,
+      contactPhone: pre.contactPhone,
+      contactEmail: pre.contactEmail,
+      notes: pre.notes,
+      preinscriptionId: pre.id,
     });
   },
 
   async reject(scope, id) {
     const pre = await this.getById(scope, id);
-    if (pre.status !== PREINSCRIPTION_STATUS.PENDING) {
-      throw new ConflictError(`Préinscription est déjà ${pre.status}`);
-    }
+    this._assertOpen(pre);
     return prisma.preinscription.update({
       where: { id },
       data: { status: PREINSCRIPTION_STATUS.REJECTED },

@@ -24,6 +24,7 @@ const SOURCES = [
   { value: 'ig', label: 'Instagram' },
   { value: 'google', label: 'Google' },
   { value: 'reco', label: 'Recommandation' },
+  { value: 'preinscription', label: 'Préinscription' },
   { value: 'other', label: 'Autre' },
 ];
 const sourceLabel = (v) => SOURCES.find((s) => s.value === v)?.label ?? v;
@@ -315,7 +316,7 @@ function ServicesStep({ levelId, chosen, toggleService, onBack, onSubmit, busy, 
  * EDIT mode keeps a single flat form (no prospect step — the dossier already exists).
  * `onDone(saved)` runs after a successful save; `onCancel` backs out.
  */
-export default function InscriptionForm({ inscription, onDone, onCancel }) {
+export default function InscriptionForm({ inscription, seed, onDone, onCancel }) {
   const isEdit = Boolean(inscription);
   const { data: levels } = levelsResource.useList();
   const { data: years } = academicYearsResource.useList();
@@ -326,8 +327,20 @@ export default function InscriptionForm({ inscription, onDone, onCancel }) {
 
   const [step, setStep] = useState(1);
 
-  // Prospect state (create mode step 1).
-  const [prospect, setProspect] = useState(emptyProspect);
+  // Prospect state (create mode step 1). Seeded from a préinscription lead when
+  // present — contact prefilled, source defaulted to "preinscription".
+  const [prospect, setProspect] = useState(() => {
+    const base = emptyProspect();
+    if (!seed?.prospect) return base;
+    return {
+      ...base,
+      firstName: seed.prospect.firstName ?? '',
+      lastName: seed.prospect.lastName ?? '',
+      phone: seed.prospect.phone ?? '',
+      email: seed.prospect.email ?? '',
+      source: 'preinscription',
+    };
+  });
   const [existingProspectId, setExistingProspectId] = useState('');
   const [prospectId, setProspectId] = useState(null); // resolved id used at submit
   const setP = (k, v) => setProspect((p) => ({ ...p, [k]: v }));
@@ -335,6 +348,15 @@ export default function InscriptionForm({ inscription, onDone, onCancel }) {
   // Student/dossier state.
   const [form, setForm] = useState(() => {
     const base = emptyStudent(years);
+    if (seed?.student) {
+      return {
+        ...base,
+        firstName: seed.student.firstName ?? '',
+        lastName: seed.student.lastName ?? '',
+        levelId: seed.student.levelId ?? '',
+        academicYearId: seed.student.academicYearId ?? base.academicYearId,
+      };
+    }
     if (!inscription) return base;
     return {
       ...base,
@@ -399,6 +421,7 @@ export default function InscriptionForm({ inscription, onDone, onCancel }) {
     entryDate: form.entryDate || null,
     serviceIds: [...chosen],
     ...(prospectId ? { prospectId } : {}),
+    ...(seed?.preinscriptionId ? { preinscriptionId: seed.preinscriptionId } : {}),
   });
 
   const submit = () => {

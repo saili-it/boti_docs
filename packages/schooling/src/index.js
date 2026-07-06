@@ -52,6 +52,10 @@ export {
   updatePreinscriptionSchema,
   acceptPreinscriptionSchema,
   listPreinscriptionQuery,
+  scheduleFollowupSchema,
+  recontactFollowupSchema,
+  lostFollowupSchema,
+  PREINSCRIPTION_STATUS,
 } from './schemas/preinscription.schema.js';
 
 // Prospects (leads / parents captured at step 1 of an inscription)

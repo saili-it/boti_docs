@@ -4,6 +4,9 @@ import {
   updatePreinscriptionSchema,
   acceptPreinscriptionSchema,
   listPreinscriptionQuery,
+  scheduleFollowupSchema,
+  recontactFollowupSchema,
+  lostFollowupSchema,
 } from '../schemas/preinscription.schema.js';
 import { preinscriptionService } from '../services/preinscription.service.js';
 
@@ -52,6 +55,28 @@ export default async function preinscriptionRoutes(fastify) {
     const { levelId } = acceptPreinscriptionSchema.parse(request.body);
     const inscription = await preinscriptionService.accept(scope, request.params.id, levelId);
     return reply.code(201).send({ inscription });
+  });
+
+  // Follow-up (commercial calls the lead and records the outcome).
+  fastify.put('/:id/schedule', canWrite, async (request) => {
+    const body = scheduleFollowupSchema.parse(request.body);
+    return {
+      preinscription: await preinscriptionService.schedule(activeSchoolId(request), request.params.id, body),
+    };
+  });
+
+  fastify.put('/:id/recontact', canWrite, async (request) => {
+    const body = recontactFollowupSchema.parse(request.body);
+    return {
+      preinscription: await preinscriptionService.recontact(activeSchoolId(request), request.params.id, body),
+    };
+  });
+
+  fastify.put('/:id/lost', canWrite, async (request) => {
+    const body = lostFollowupSchema.parse(request.body);
+    return {
+      preinscription: await preinscriptionService.markLost(activeSchoolId(request), request.params.id, body),
+    };
   });
 
   fastify.put('/:id/reject', canWrite, async (request) => ({

@@ -113,6 +113,15 @@ export const inscriptionService = {
       include: INCLUDE,
     });
 
+    // If this inscription came from a préinscription lead, that lead is now
+    // converted (it went all the way through the real inscription workflow).
+    if (preinscriptionId) {
+      await prisma.preinscription.update({
+        where: { id: preinscriptionId },
+        data: { status: PREINSCRIPTION_STATUS.CONVERTED },
+      });
+    }
+
     // Auto-assign the niveau's admission test (if one is configured). The applicant
     // takes it via the public tokenised link. Advisory — never blocks anything.
     if (created.type !== INSCRIPTION_TYPE.REINSCRIPTION) {

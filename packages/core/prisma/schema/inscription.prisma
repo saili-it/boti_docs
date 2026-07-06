@@ -137,8 +137,22 @@ model Preinscription {
   contactEmail String?
   notes        String?
 
-  // pending -> accepted | rejected | converted
+  // Lead lifecycle. The parent submits their coordinates; the reception/commercial
+  // then calls and records the outcome:
+  //   pending       -> a fresh lead, not yet contacted
+  //   scheduled     -> a rendez-vous is set (see appointmentAt) to come inscribe
+  //   to_recontact  -> called but undecided, to call back
+  //   accepted      -> proceed now: an Inscription is created
+  //   converted     -> the accepted inscription reached validation
+  //   lost          -> parent no longer interested (see lostReason)
+  //   rejected      -> refused by the school
   status String @default("pending")
+
+  // Commercial follow-up (latest state — no multi-entry history).
+  appointmentAt   DateTime? // scheduled rendez-vous to come do the inscription
+  lastContactedAt DateTime? // when the lead was last called
+  followupNote    String? // free note from the call(s)
+  lostReason      String? // motif when the lead is lost
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

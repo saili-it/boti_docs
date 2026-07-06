@@ -2,12 +2,27 @@ import { z } from 'zod';
 
 // Single source of truth for préinscription statuses: named values + derived list.
 export const PREINSCRIPTION_STATUS = {
-  PENDING: 'pending',
-  ACCEPTED: 'accepted',
-  REJECTED: 'rejected',
-  CONVERTED: 'converted',
+  PENDING: 'pending', // fresh lead, not yet contacted
+  SCHEDULED: 'scheduled', // a rendez-vous is set
+  TO_RECONTACT: 'to_recontact', // called, undecided — call back
+  ACCEPTED: 'accepted', // proceed now — an inscription is created
+  CONVERTED: 'converted', // the accepted inscription reached validation
+  LOST: 'lost', // parent no longer interested
+  REJECTED: 'rejected', // refused by the school
 };
 const PREINSCRIPTION_STATUSES = Object.values(PREINSCRIPTION_STATUS);
+
+// Commercial follow-up outcomes recorded after calling the lead.
+export const scheduleFollowupSchema = z.object({
+  appointmentAt: z.coerce.date(),
+  followupNote: z.string().max(1000).optional().nullable(),
+});
+export const recontactFollowupSchema = z.object({
+  followupNote: z.string().max(1000).optional().nullable(),
+});
+export const lostFollowupSchema = z.object({
+  lostReason: z.string().max(500).optional().nullable(),
+});
 
 // An optional front-door application. Light data; levelId optional at this stage.
 export const createPreinscriptionSchema = z.object({
