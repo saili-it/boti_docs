@@ -52,3 +52,6 @@ export {
   grilleTarifService,
   tuitionService,
 } from './services/finance.service.js';
+
+export { default as expenseRoutes } from './routes/expense.routes.js';
+export { expenseService, expenseRubriqueService } from './services/expense.service.js';

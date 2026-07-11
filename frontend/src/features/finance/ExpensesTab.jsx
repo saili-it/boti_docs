@@ -1,0 +1,354 @@
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Wallet, Plus, Pencil, Trash2, TrendingDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
+import ConfirmDialog from '@/components/ui/confirm-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+} from '@/components/ui/table';
+import { formatDate as fmt } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth.store';
+import { toast } from '@/stores/toast.store';
+import {
+  expensesResource,
+  rubriquesResource,
+  useExpenseSummary,
+  EXPENSE_CATEGORIES,
+  CATEGORY_LABEL,
+  EXPENSE_METHOD_LABEL,
+  EXPENSE_METHODS,
+} from './expenses.api';
+
+const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+// Each catégorie gets one of the Jean Cocteau logo accent colours.
+const CATEGORY_ACCENT = {
+  PERSONNEL: '--brand-cyan',
+  FONCTIONNEMENT: '--brand-green',
+  INVESTISSEMENT: '--brand-yellow',
+  DIVERS: '--brand-coral',
+};
+
+const EMPTY = { category: '', rubriqueId: '', amount: '', spentAt: todayISO(), method: 'cash', reference: '', note: '' };
+
+/**
+ * Dépenses tab — recorded outgoing transactions. Summary cards (total + per
+ * catégorie), filters (catégorie + date window), a filterable table, and an
+ * add/edit dialog whose rubrique list is scoped to the chosen catégorie.
+ */
+export default function ExpensesTab() {
+  const can = useAuthStore((s) => s.can);
+  const canWrite = can('finance:write');
+  const qc = useQueryClient();
+  // The summary is a separate query from the expenses list, so the resource's
+  // own list-only invalidation doesn't refresh it — do it explicitly.
+  const refreshSummary = () => qc.invalidateQueries({ queryKey: ['/finance/expenses/summary'] });
+
+  const [category, setCategory] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [editing, setEditing] = useState(null); // form values or null
+  const [confirming, setConfirming] = useState(null); // row pending delete
+
+  const listParams = { category, from, to };
+  const { data: rows, isLoading } = expensesResource.useList(listParams);
+  const { data: summary } = useExpenseSummary({ category, from, to });
+  const { data: allRubriques } = rubriquesResource.useList();
+
+  const create = expensesResource.useCreate();
+  const update = expensesResource.useUpdate();
+  const remove = expensesResource.useRemove();
+
+  const expenses = rows ?? [];
+  const byCategory = summary?.byCategory ?? {};
+  const hasFilter = category || from || to;
+  const reset = () => { setCategory(''); setFrom(''); setTo(''); };
+
+  const openNew = () => setEditing({ ...EMPTY });
+  const openEdit = (r) =>
+    setEditing({
+      id: r.id,
+      category: r.category,
+      rubriqueId: r.rubriqueId ?? '',
+      amount: String(r.amount ?? ''),
+      spentAt: r.spentAt ? r.spentAt.slice(0, 10) : todayISO(),
+      method: r.method ?? 'cash',
+      reference: r.reference ?? '',
+      note: r.note ?? '',
+    });
+
+  const onConfirmDelete = async () => {
+    try {
+      await remove.mutateAsync(confirming.id);
+      refreshSummary();
+      toast.success('Dépense supprimée');
+    } catch (e) {
+      toast.error(e?.message || 'Échec de la suppression');
+    }
+    setConfirming(null);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Summary cards */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardContent className="flex items-center gap-3 pt-5">
+            <div className="rounded-lg bg-primary/10 p-2 text-primary"><TrendingDown className="h-5 w-5" /></div>
+            <div>
+              <p className="text-xs text-muted-foreground">Total dépenses</p>
+              <p className="text-lg font-semibold">{money(summary?.total)}</p>
+              <p className="text-xs text-muted-foreground">{summary?.count ?? 0} dépense(s)</p>
+            </div>
+          </CardContent>
+        </Card>
+        {EXPENSE_CATEGORIES.map((c) => (
+          <Card key={c.code} className="border-l-4" style={{ borderLeftColor: `hsl(var(${CATEGORY_ACCENT[c.code]}))` }}>
+            <CardContent className="pt-5">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: `hsl(var(${CATEGORY_ACCENT[c.code]}))` }} />
+                <p className="text-xs text-muted-foreground">{c.label}</p>
+              </div>
+              <p className="text-lg font-semibold">{money(byCategory[c.code]?.total ?? 0)}</p>
+              <p className="text-xs text-muted-foreground">{byCategory[c.code]?.count ?? 0} dépense(s)</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Filters + action */}
+      <Card>
+        <CardContent className="flex flex-wrap items-end gap-3 pt-5">
+          <div className="space-y-1">
+            <Label className="text-xs">Catégorie</Label>
+            <Select className="w-48" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">Toutes</option>
+              {EXPENSE_CATEGORIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Du</Label>
+            <Input type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Au</Label>
+            <Input type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Réinitialiser</Button>}
+          <div className="ml-auto">
+            {canWrite && <Button onClick={openNew}><Plus className="h-4 w-4" /> Nouvelle dépense</Button>}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Table */}
+      {isLoading ? (
+        <Card>
+          <CardContent className="space-y-3 py-6">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-6 w-full" />
+            ))}
+          </CardContent>
+        </Card>
+      ) : !expenses.length ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
+            <Wallet className="h-8 w-8" />
+            <p>Aucune dépense {hasFilter ? 'pour ces critères' : 'enregistrée'}.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="pt-6">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Catégorie</TableHead>
+                  <TableHead>Rubrique</TableHead>
+                  <TableHead>Méthode</TableHead>
+                  <TableHead>Référence</TableHead>
+                  <TableHead>Note</TableHead>
+                  <TableHead className="text-right">Montant</TableHead>
+                  {canWrite && <TableHead className="w-24 text-right">Actions</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {expenses.map((e) => (
+                  <TableRow key={e.id} className="group">
+                    <TableCell>{fmt(e.spentAt)}</TableCell>
+                    <TableCell><Badge variant="secondary">{CATEGORY_LABEL[e.category] ?? e.category}</Badge></TableCell>
+                    <TableCell>{e.rubriqueLabel ?? e.rubrique?.name ?? '—'}</TableCell>
+                    <TableCell>{EXPENSE_METHOD_LABEL[e.method] ?? e.method}</TableCell>
+                    <TableCell>{e.reference || '—'}</TableCell>
+                    <TableCell className="max-w-[220px] truncate text-muted-foreground">{e.note || '—'}</TableCell>
+                    <TableCell className="text-right font-medium">{money(e.amount)}</TableCell>
+                    {canWrite && (
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1 opacity-70 transition-opacity group-hover:opacity-100">
+                          <Button variant="ghost" size="icon" title="Modifier" onClick={() => openEdit(e)}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" title="Supprimer" onClick={() => setConfirming(e)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+                <TableRow className="bg-muted/40">
+                  <TableCell colSpan={6} className="font-semibold">Total</TableCell>
+                  <TableCell className="text-right font-semibold">{money(summary?.total)}</TableCell>
+                  {canWrite && <TableCell />}
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {editing && (
+        <ExpenseDialog
+          initial={editing}
+          rubriques={allRubriques ?? []}
+          submitting={create.isPending || update.isPending}
+          onClose={() => setEditing(null)}
+          onSubmit={async (payload) => {
+            if (editing.id) {
+              await update.mutateAsync({ id: editing.id, ...payload });
+              toast.success('Dépense mise à jour');
+            } else {
+              await create.mutateAsync(payload);
+              toast.success('Dépense enregistrée');
+            }
+            refreshSummary();
+            setEditing(null);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirming)}
+        title="Supprimer la dépense ?"
+        message="Cette action est irréversible."
+        loading={remove.isPending}
+        onConfirm={onConfirmDelete}
+        onCancel={() => setConfirming(null)}
+      />
+    </div>
+  );
+}
+
+/** Add/edit dialog. The rubrique dropdown is scoped to the chosen catégorie. */
+function ExpenseDialog({ initial, rubriques, onClose, onSubmit, submitting }) {
+  const [v, setV] = useState(initial);
+  const [error, setError] = useState(null);
+  const set = (patch) => setV((prev) => ({ ...prev, ...patch }));
+
+  // Rubriques belonging to the currently selected catégorie (active ones only).
+  const catRubriques = useMemo(
+    () => rubriques.filter((r) => r.category === v.category && r.isActive !== false),
+    [rubriques, v.category]
+  );
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    if (!v.category) return setError('Catégorie requise');
+    const amount = Number(v.amount);
+    if (!amount || amount <= 0) return setError('Montant invalide');
+    try {
+      await onSubmit({
+        category: v.category,
+        rubriqueId: v.rubriqueId || null,
+        amount,
+        spentAt: v.spentAt || undefined,
+        method: v.method || 'cash',
+        reference: v.reference?.trim() || null,
+        note: v.note?.trim() || null,
+      });
+    } catch (err) {
+      setError(err?.message || "Échec de l'enregistrement");
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose}>
+      <DialogHeader title={initial.id ? 'Modifier la dépense' : 'Nouvelle dépense'} />
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <div className="space-y-1.5">
+          <Label>Catégorie <span className="text-destructive">*</span></Label>
+          <Select
+            value={v.category}
+            onChange={(e) => set({ category: e.target.value, rubriqueId: '' })}
+          >
+            <option value="">— sélectionner —</option>
+            {EXPENSE_CATEGORIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Rubrique</Label>
+          <Select
+            value={v.rubriqueId}
+            onChange={(e) => set({ rubriqueId: e.target.value })}
+            disabled={!v.category}
+          >
+            <option value="">— aucune —</option>
+            {catRubriques.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </Select>
+          {v.category && catRubriques.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              Aucune rubrique pour cette catégorie. Ajoutez-en dans l'onglet « Rubriques ».
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label>Montant (DH) <span className="text-destructive">*</span></Label>
+            <Input type="number" min="0" step="0.01" value={v.amount} onChange={(e) => set({ amount: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Date</Label>
+            <Input type="date" value={v.spentAt} onChange={(e) => set({ spentAt: e.target.value })} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label>Méthode</Label>
+            <Select value={v.method} onChange={(e) => set({ method: e.target.value })}>
+              {EXPENSE_METHODS.map((m) => <option key={m} value={m}>{EXPENSE_METHOD_LABEL[m]}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Référence</Label>
+            <Input value={v.reference} onChange={(e) => set({ reference: e.target.value })} placeholder="N° chèque…" />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Note</Label>
+          <Input value={v.note} onChange={(e) => set({ note: e.target.value })} placeholder="Facultatif" />
+        </div>
+
+        {error && <p className="text-sm text-destructive">{error}</p>}
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>
+          <Button type="submit" disabled={submitting}>{submitting ? 'Enregistrement…' : 'Enregistrer'}</Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
+  );
+}

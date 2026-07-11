@@ -16,6 +16,7 @@ import {
   planificationRoutes,
   periodRoutes,
   financeRoutes,
+  expenseRoutes,
   documentTypeRoutes,
   roomRoutes,
 } from '@boti/structure';
@@ -122,6 +123,7 @@ export async function buildApp(opts = {}) {
   await app.register(planificationRoutes, { prefix: '/api/planification' });
   await app.register(periodRoutes, { prefix: '/api/periods' });
   await app.register(financeRoutes, { prefix: '/api/finance' });
+  await app.register(expenseRoutes, { prefix: '/api/finance' });
   await app.register(documentTypeRoutes, { prefix: '/api/document-types' });
   await app.register(roomRoutes, { prefix: '/api/rooms' });
 

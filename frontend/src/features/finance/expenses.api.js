@@ -1,0 +1,47 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { createResource } from '@/lib/crud';
+
+// The 4 fixed grandes catégories. Client-side mirror of the server's single
+// source of truth at packages/core/src/finance/expense-categories.js — the
+// frontend can't import @boti/core (a server package that pulls in Prisma), so
+// the codes are duplicated here on purpose. If you add/rename a code there,
+// update it here too; the backend Zod enum will otherwise reject it (400).
+// This is the ONLY place the codes live on the frontend — import from here.
+export const EXPENSE_CATEGORIES = [
+  { code: 'PERSONNEL', label: 'Personnel' },
+  { code: 'FONCTIONNEMENT', label: 'Fonctionnement' },
+  { code: 'INVESTISSEMENT', label: 'Investissement' },
+  { code: 'DIVERS', label: 'Divers' },
+];
+export const CATEGORY_LABEL = Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.code, c.label]));
+
+export const EXPENSE_METHOD_LABEL = { cash: 'Espèces', cheque: 'Chèque', virement: 'Virement', carte: 'Carte' };
+export const EXPENSE_METHODS = Object.keys(EXPENSE_METHOD_LABEL);
+
+// Rubriques (labels) — plain CRUD resource. Optional ?category filter via listParams.
+export const rubriquesResource = createResource({
+  path: '/finance/expense-rubriques',
+  listKey: 'rubriques',
+  itemKey: 'rubrique',
+});
+
+// Expenses (transactions) — CRUD resource. Filters via listParams (category, rubriqueId, from, to).
+export const expensesResource = createResource({
+  path: '/finance/expenses',
+  listKey: 'expenses',
+  itemKey: 'expense',
+});
+
+/** Totals per catégorie over an optional date window (summary cards). */
+export function useExpenseSummary({ category, from, to } = {}) {
+  return useQuery({
+    queryKey: ['/finance/expenses/summary', { category, from, to }],
+    queryFn: () => {
+      const qs = new URLSearchParams(
+        Object.entries({ category, from, to }).filter(([, v]) => v)
+      ).toString();
+      return api.get(`/finance/expenses/summary${qs ? `?${qs}` : ''}`);
+    },
+  });
+}

@@ -1,0 +1,58 @@
+// ============================================================================
+// Dépenses — the school's outgoing spend (Gestion financière).
+//
+// Every expense is classified into one of 4 fixed grandes catégories:
+//   PERSONNEL · FONCTIONNEMENT · INVESTISSEMENT · DIVERS
+// (stored as a plain string; the canonical list lives in code — see
+// packages/core/src/finance/expense-categories.js so backend & frontend agree.)
+//
+// Under a catégorie the école defines its own free-text RUBRIQUES (labels), e.g.
+// FONCTIONNEMENT → "Loyer", "Électricité", "Fournitures". An Expense is then a
+// recorded transaction (montant, date, mode de paiement, référence…) optionally
+// tagged with one of those rubriques.
+// ============================================================================
+
+// A rubrique (label) the école adds under a catégorie. Lets each school extend
+// the catalog of expense types without code changes.
+model ExpenseRubrique {
+  id        String   @id @default(cuid())
+  schoolId  String
+  category  String // one of the 4 fixed categories (PERSONNEL | FONCTIONNEMENT | INVESTISSEMENT | DIVERS)
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school   School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  // One rubrique name per (école, catégorie).
+  @@unique([schoolId, category, name])
+  @@index([schoolId, category])
+  @@map("expense_rubriques")
+}
+
+// A recorded expense (transaction). Belongs to a catégorie, optionally to a
+// rubrique. `rubriqueLabel` snapshots the rubrique name at record time so later
+// renames/deletes don't rewrite history.
+model Expense {
+  id            String   @id @default(cuid())
+  schoolId      String
+  category      String // one of the 4 fixed categories
+  rubriqueId    String?
+  rubriqueLabel String? // snapshot of the rubrique name at record time
+  amount        Float    @default(0)
+  spentAt       DateTime @default(now())
+  method        String   @default("cash") // "cash" | "cheque" | "virement" | "carte"
+  reference     String? // cheque number, transaction ref…
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  school   School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  rubrique ExpenseRubrique? @relation(fields: [rubriqueId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, category])
+  @@index([schoolId, spentAt])
+  @@map("expenses")
+}

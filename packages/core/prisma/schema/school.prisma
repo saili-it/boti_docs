@@ -38,6 +38,8 @@ model School {
   documentTypes   DocumentType[]
   rooms           Room[]
   endOfYearDecisions EndOfYearDecision[]
+  expenseRubriques ExpenseRubrique[]
+  expenses         Expense[]
 
   @@index([groupId])
   @@map("schools")
