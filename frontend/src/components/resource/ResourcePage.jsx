@@ -13,6 +13,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import ResourceForm from './ResourceForm';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -130,10 +131,11 @@ export default function ResourcePage({
       {/* Page action row — the title itself lives in the global top header. */}
       <div className="flex items-start justify-between mb-6 gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">
-            {showCount ? `${count} ${title.toLowerCase()}` : ' '}
+          <p className="flex items-baseline gap-2 text-foreground">
+            <span className="text-2xl font-bold tracking-tight">{showCount ? count : ''}</span>
+            <span className="text-sm font-medium text-muted-foreground">{title.toLowerCase()}</span>
           </p>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {actions}
@@ -174,11 +176,11 @@ export default function ResourcePage({
             <TableBody>
               {/* Skeleton rows while loading */}
               {isLoading &&
-                Array.from({ length: 4 }).map((_, i) => (
+                Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={`sk-${i}`}>
                     {Array.from({ length: colCount }).map((__, j) => (
                       <TableCell key={j}>
-                        <div className="h-4 w-full max-w-[140px] animate-pulse rounded bg-muted" />
+                        <Skeleton className={j === 0 ? 'h-4 max-w-[160px]' : 'h-4 max-w-[110px]'} />
                       </TableCell>
                     ))}
                   </TableRow>
@@ -195,12 +197,15 @@ export default function ResourcePage({
               {/* Empty: no records at all */}
               {!isLoading && !isError && count === 0 && (
                 <TableRow>
-                  <TableCell colSpan={colCount} className="py-12">
-                    <div className="flex flex-col items-center text-center text-muted-foreground">
-                      <Inbox className="h-8 w-8 mb-2 opacity-50" />
-                      <p className="text-sm">Aucun {title.toLowerCase()} pour le moment.</p>
+                  <TableCell colSpan={colCount} className="py-14">
+                    <div className="flex animate-fade-up flex-col items-center text-center text-muted-foreground">
+                      <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                        <Inbox className="h-7 w-7" />
+                      </span>
+                      <p className="text-sm font-medium text-foreground">Aucun {title.toLowerCase()} pour le moment.</p>
+                      <p className="mt-0.5 text-xs">Commencez par en créer un.</p>
                       {canWrite && allowCreate && (
-                        <Button variant="outline" size="sm" className="mt-3" onClick={openNew}>
+                        <Button variant="outline" size="sm" className="mt-4" onClick={openNew}>
                           <Plus className="h-4 w-4" /> Créer votre premier {singular.toLowerCase()}
                         </Button>
                       )}

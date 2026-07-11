@@ -17,14 +17,14 @@ export function Dialog({ open, onClose, children, className }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 animate-fade-in"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
     >
       <div
         role="dialog"
         aria-modal="true"
         className={cn(
-          'w-full max-w-md rounded-lg border bg-background p-6 shadow-lg',
+          'w-full max-w-md rounded-2xl border bg-background p-6 shadow-xl animate-zoom-in',
           className
         )}
       >

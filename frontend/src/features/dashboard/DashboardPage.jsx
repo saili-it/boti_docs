@@ -28,20 +28,23 @@ import { useDashboard } from './dashboard.api';
 const fmtInt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
 const fmtMoney = (n) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n ?? 0))} DH`;
 
-// Amber for most tiles, blue for the highlighted one — like the Edusync mockup.
+// Tiles tinted with the Jean Cocteau logo palette (cyan → green → gold), with
+// the highlighted one in the primary blue.
 const STAT_CARDS = [
-  { key: 'students', label: 'Élèves', icon: Baby, to: '/students', tone: 'amber' },
-  { key: 'employees', label: 'Employés', icon: Users, to: '/employees', tone: 'amber' },
+  { key: 'students', label: 'Élèves', icon: Baby, to: '/students', tone: 'cyan' },
+  { key: 'employees', label: 'Employés', icon: Users, to: '/employees', tone: 'green' },
   { key: 'classes', label: 'Classes', icon: GraduationCap, to: '/classes', tone: 'amber' },
   { key: 'inscriptionsPending', label: 'Inscriptions à valider', icon: ClipboardList, to: '/inscriptions', tone: 'blue' },
 ];
 
 const TONE = {
-  amber: 'bg-brand-yellow text-amber-950',
-  blue: 'bg-primary text-primary-foreground',
+  cyan: 'bg-gradient-to-br from-brand-cyan to-brand-cyan/80 text-white',
+  green: 'bg-gradient-to-br from-brand-green to-brand-green/80 text-white',
+  amber: 'bg-gradient-to-br from-brand-yellow to-brand-yellow/80 text-amber-950',
+  blue: 'bg-gradient-to-br from-primary to-brand-dark text-primary-foreground',
 };
 
-const GENDER_COLORS = ['hsl(var(--primary))', 'hsl(var(--brand-yellow))', 'hsl(var(--muted-foreground))'];
+const GENDER_COLORS = ['hsl(var(--brand-cyan))', 'hsl(var(--brand-yellow))', 'hsl(var(--muted-foreground))'];
 
 const INS_STATUS = {
   pending_validation: { label: 'À valider', variant: 'warning' },

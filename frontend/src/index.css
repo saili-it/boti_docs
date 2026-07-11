@@ -30,12 +30,14 @@
     --ring: 222 83% 53%; /* blue */
     --radius: 1.1rem; /* large, soft card rounding like the mockup */
 
-    /* Brand accents (opt-in via bg-brand, text-brand-yellow, etc.) */
-    --brand: 222 83% 53%; /* royal blue */
+    /* Brand accents — aligned to the Jean Cocteau logo (opt-in via bg-brand,
+       text-brand-cyan, text-brand-green, text-brand-yellow, etc.) */
+    --brand: 222 83% 53%; /* royal blue (primary stays blue) */
     --brand-dark: 224 76% 42%; /* deep blue */
     --brand-light: 213 94% 68%; /* sky blue */
-    --brand-green: 152 60% 44%; /* fresh green */
-    --brand-yellow: 41 96% 56%; /* amber #fbbf24 (stat cards) */
+    --brand-cyan: 192 72% 48%; /* logo turquoise (the "Jean Cocteau" script) */
+    --brand-green: 100 52% 48%; /* logo green ("International School") */
+    --brand-yellow: 44 87% 59%; /* logo gold (swoosh) */
     --brand-coral: 351 95% 71%; /* coral #fb7185 */
   }
 
@@ -63,8 +65,9 @@
     --brand: 213 94% 68%;
     --brand-dark: 224 76% 42%;
     --brand-light: 213 94% 78%;
-    --brand-green: 152 60% 44%;
-    --brand-yellow: 41 96% 56%;
+    --brand-cyan: 192 70% 55%; /* logo turquoise, a touch brighter for dark */
+    --brand-green: 100 50% 55%; /* logo green, brighter for dark */
+    --brand-yellow: 44 87% 62%; /* logo gold, brighter for dark */
     --brand-coral: 351 95% 71%;
   }
 }
@@ -74,6 +77,17 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans;
+  }
+
+  /* Respect users who prefer reduced motion — disable all our animations. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
   }
 }

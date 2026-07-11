@@ -27,6 +27,7 @@ import {
   FileQuestion,
   Wallet,
   Receipt,
+  Banknote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlobalSearch from '@/components/GlobalSearch';
@@ -35,15 +36,22 @@ import { useAuthStore } from '@/stores/auth.store';
 // Top-level standalone links (not inside a group).
 const TOP_LINKS = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
-  { to: '/students', label: 'Élèves', icon: Baby, perm: 'student:read' },
-  { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
 ];
 
-// Collapsible groups, in display order. Empty/not-yet-built groups (Scolarité,
-// Communication, Suivi et rapports, Transport) are intentionally omitted until
+// Collapsible groups, in display order. Empty/not-yet-built groups
+// (Communication, Suivi et rapports, Transport) are intentionally omitted until
 // they have pages. Each group is hidden entirely if the user can see none of
 // its items.
 const GROUPS = [
+  {
+    key: 'scolarite',
+    label: 'Scolarité',
+    icon: GraduationCap,
+    items: [
+      { to: '/students', label: 'Élèves', icon: Baby, perm: 'student:read' },
+      { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
+    ],
+  },
   {
     key: 'inscriptions',
     label: 'Suivi des inscriptions',
@@ -64,6 +72,7 @@ const GROUPS = [
     items: [
       { to: '/finance/encaissements', label: 'Encaissements', icon: Wallet, perm: 'finance:read' },
       { to: '/finance/journal', label: 'Journal des paiements', icon: Receipt, perm: 'finance:read' },
+      { to: '/finance/depenses', label: 'Dépenses', icon: Banknote, perm: 'finance:read' },
       { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
     ],
   },
@@ -121,8 +130,10 @@ function pageTitle(pathname) {
 
 const linkClass = ({ isActive }) =>
   cn(
-    'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-    isActive ? 'bg-primary text-primary-foreground' : 'text-gray-600 hover:bg-gray-100'
+    'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150',
+    isActive
+      ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/25'
+      : 'text-gray-600 hover:bg-gray-100 hover:translate-x-0.5'
   );
 
 /** Avatar + dropdown (profile / logout) shown at the right of the top bar. */
@@ -229,15 +240,15 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen flex bg-background">
-      <aside className="w-64 shrink-0 bg-white flex flex-col">
-        <div className="flex h-16 items-center justify-center px-4">
+    <div className="h-screen overflow-hidden flex bg-background">
+      <aside className="w-64 shrink-0 bg-white flex flex-col overflow-hidden">
+        <NavLink to="/" className="flex h-16 items-center justify-center px-4" title="Tableau de bord">
           <img
             src="/logo.png"
             alt="Jean Cocteau International School"
             className="h-full max-h-12 w-auto object-contain"
           />
-        </div>
+        </NavLink>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {topLinks.map(({ to, label, icon: Icon, end }) => (
@@ -266,7 +277,7 @@ export default function AppLayout() {
                 </button>
 
                 {open && (
-                  <div className="mt-1 ml-3 space-y-1 pl-2">
+                  <div className="mt-1 ml-3 space-y-1 border-l border-border/60 pl-3 animate-fade-up">
                     {items.map(({ to, label: itemLabel, icon: ItemIcon, end }) => (
                       <NavLink key={to} to={to} end={end} className={linkClass} title={itemLabel}>
                         <ItemIcon className="h-4 w-4 shrink-0" />
@@ -285,7 +296,7 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col overflow-hidden bg-white">
         <header className="h-16 shrink-0 bg-white flex items-center gap-4 px-6">
           <div className="min-w-0 shrink-0">
-            <h1 className="truncate text-lg font-bold leading-tight text-foreground">{title}</h1>
+            <h1 className="truncate text-xl font-bold leading-tight tracking-tight text-foreground">{title}</h1>
           </div>
 
           <div className="hidden flex-1 justify-center md:flex">
@@ -306,7 +317,7 @@ export default function AppLayout() {
           </div>
         </header>
         <main className="flex-1 overflow-auto bg-background rounded-tl-[2.5rem]">
-          <div className="container mx-auto px-6 py-8 max-w-6xl">
+          <div key={location.pathname} className="container mx-auto px-6 py-8 max-w-6xl animate-fade-up">
             <Outlet />
           </div>
         </main>
