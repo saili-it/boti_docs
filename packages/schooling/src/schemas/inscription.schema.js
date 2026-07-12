@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GUARDIAN_RELATIONSHIPS } from './guardian.schema.js';
 
 // Single source of truth for inscription statuses: named values + derived list.
 //   pending_validation -> validated (facture generated) -> completed (paid+signed,
@@ -50,7 +51,8 @@ export const createInscriptionSchema = z.object({
   birthPlace: z.string().max(120).optional().nullable(),
   gender: z.enum(['M', 'F']).optional().nullable(),
   masarCode: z.string().max(40).optional().nullable(),
-  matricule: z.string().max(40).optional().nullable(),
+  // matricule is NOT accepted as input — it is auto-generated (MAT-YYYY-0001) on
+  // validation. See inscription.service.validate + sequence.service.
   previousSchool: z.string().max(160).optional().nullable(),
   frenchLanguage: z.boolean().optional(),
   address: z.string().max(240).optional().nullable(),
@@ -68,6 +70,9 @@ export const createInscriptionSchema = z.object({
   // The prospect (parent captured at step 1). When set, its coordinates are
   // snapshotted into the contact* fields at creation.
   prospectId: z.string().min(1).optional().nullable(),
+  // Type du tuteur principal (père/mère/tuteur). Sur sign(), l'élève créé reçoit
+  // un StudentGuardian primaire avec ce type (défaut 'tuteur' si absent).
+  guardianRelationship: z.enum(GUARDIAN_RELATIONSHIPS).optional().nullable(),
   // Negotiated remise (discount) captured during inscription — for traçabilité.
   // Applied as a negative FactureLine on validation.
   discountValue: z.number().nonnegative().max(1000000).optional().nullable(),

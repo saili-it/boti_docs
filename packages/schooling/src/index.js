@@ -16,6 +16,17 @@ export {
   listStudentQuery,
 } from './schemas/student.schema.js';
 
+// Guardians (Tuteurs — up to 2 per student, père/mère/tuteur + principal)
+export { default as guardianRoutes } from './routes/guardian.routes.js';
+export { guardianService } from './services/guardian.service.js';
+export {
+  createGuardianSchema,
+  updateGuardianSchema,
+  guardianCandidateQuery,
+  GUARDIAN_RELATIONSHIP,
+  GUARDIAN_RELATIONSHIPS,
+} from './schemas/guardian.schema.js';
+
 // Enrollments (Inscriptions — niveau level, affectation separate)
 export { default as enrollmentRoutes } from './routes/enrollment.routes.js';
 export { enrollmentService } from './services/enrollment.service.js';

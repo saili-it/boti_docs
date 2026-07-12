@@ -23,6 +23,7 @@ import {
 import {
   classRoutes,
   studentRoutes,
+  guardianRoutes,
   enrollmentRoutes,
   generationRoutes,
   inscriptionRoutes,
@@ -141,6 +142,7 @@ export async function buildApp(opts = {}) {
   await app.register(documentRoutes, { prefix: '/api/inscription-documents' });
   await app.register(fileRoutes, { prefix: '/api/files' });
   await app.register(studentRoutes, { prefix: '/api/students' });
+  await app.register(guardianRoutes, { prefix: '/api/students' });
   await app.register(enrollmentRoutes, { prefix: '/api/enrollments' });
   await app.register(classRoutes, { prefix: '/api/classes' });
   await app.register(generationRoutes, { prefix: '/api/class-generation' });

@@ -267,6 +267,20 @@ export const billingService = {
           },
         });
         studentId = student.id;
+
+        // Create the PRIMARY tuteur link for the new élève, reusing the same
+        // Parent resolved from the prospect. This is what makes the fiche's
+        // "Parents / Tuteurs" + "Fratrie" show data (both read student_guardians),
+        // and siblings sharing this Parent connect automatically. Idempotent on
+        // the (studentId, parentId) unique. Skipped when there was no prospect.
+        if (parentId) {
+          const relationship = ins.guardianRelationship ?? 'tuteur';
+          await tx.studentGuardian.upsert({
+            where: { studentId_parentId: { studentId, parentId } },
+            create: { studentId, parentId, relationship, isPrimary: true },
+            update: {},
+          });
+        }
       }
 
       // 4. Enroll into the niveau (classId NULL — affectation is a later step).

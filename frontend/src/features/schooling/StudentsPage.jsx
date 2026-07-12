@@ -186,7 +186,7 @@ function Field({ label, children }) {
 
 /** One élève row, matching the mockup (avatar + identity + tuteurs + groupe + date + actions). */
 function StudentRow({ s, tab, canWrite, canDelete, onOpen, onEdit, onArchive, onRestore, onDelete, onDocs }) {
-  const tuteurs = s.parent ? 1 : 0; // placeholder until the Parent/Tuteur module
+  const tuteurs = s.guardianCount ?? (s.parent ? 1 : 0);
   return (
     <div className="grid grid-cols-1 items-center gap-3 py-3 md:grid-cols-12">
       {/* Élève */}

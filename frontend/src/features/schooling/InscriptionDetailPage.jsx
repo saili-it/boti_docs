@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatDate as fmt } from '@/lib/utils';
+import { formatDate as fmt, cn } from '@/lib/utils';
 import {
   useSetAdmission,
   useDirectionDecision,
@@ -30,6 +30,17 @@ import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+
+const MONTHS_FR = [
+  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+];
+/** " (septembre 2025)" for a date, or "" when absent — for tuition line labels. */
+const monthTag = (date) => {
+  if (!date) return '';
+  const d = new Date(date);
+  return ` (${MONTHS_FR[d.getMonth()]} ${d.getFullYear()})`;
+};
 const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', preinscription: 'Préinscription', other: 'Autre' };
 
 /** Fetch one inscription (full detail). */
@@ -280,6 +291,10 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
   const hasFacture = Boolean(ins.facture);
   // Prices for the niveau (only needed for the pre-validation estimate).
   const { data: grille } = useGrilleServices(hasFacture ? null : ins.levelId);
+  // Scolarité: 1er + dernier mois (2) by default; 1 keeps only the 1er (facilité).
+  const [tuitionMonths, setTuitionMonths] = useState(2);
+
+  const tuition = ins.level?.monthlyTuition ?? 0;
 
   const estimate = useMemo(() => {
     if (hasFacture) return null;
@@ -289,10 +304,27 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
       obligatoire: s.obligatoire,
       amount: priceById.get(s.serviceId) ?? 0,
     }));
+    // Mandatory scolarité lines (mirror of the backend). The 1er mois follows the
+    // student's entry date (entryDate), falling back to the academic year start;
+    // the dernier mois is the academic year end.
+    if (tuition > 0) {
+      lines.push({
+        label: `Scolarité — 1er mois${monthTag(ins.entryDate ?? ins.academicYear?.startDate)}`,
+        obligatoire: true,
+        amount: tuition,
+      });
+      if (tuitionMonths >= 2) {
+        lines.push({
+          label: `Scolarité — dernier mois${monthTag(ins.academicYear?.endDate)}`,
+          obligatoire: true,
+          amount: tuition,
+        });
+      }
+    }
     const subtotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
     const remise = computeRemise(ins, subtotal);
     return { lines, subtotal, remise, total: subtotal - remise };
-  }, [hasFacture, grille, ins]);
+  }, [hasFacture, grille, ins, tuition, tuitionMonths]);
 
   return (
     <Card>
@@ -362,9 +394,41 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
             <p className="text-xs text-muted-foreground">
               Montant estimé d'après la grille. La facture définitive est générée à la validation.
             </p>
+
+            {/* Scolarité obligatoire: 1er + dernier mois, avec facilité 1 mois. */}
+            {canValidate && tuition > 0 && (
+              <div className="rounded-md border bg-muted/30 p-3">
+                <p className="mb-2 text-xs font-medium text-foreground">Scolarité à l'inscription</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTuitionMonths(2)}
+                    className={cn(
+                      'flex-1 rounded-md border px-3 py-2 text-xs font-medium transition-colors',
+                      tuitionMonths === 2 ? 'border-primary bg-primary text-primary-foreground' : 'bg-white hover:bg-muted'
+                    )}
+                  >
+                    1er + dernier mois
+                    <span className="block text-[0.65rem] opacity-80">{money(tuition * 2)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTuitionMonths(1)}
+                    className={cn(
+                      'flex-1 rounded-md border px-3 py-2 text-xs font-medium transition-colors',
+                      tuitionMonths === 1 ? 'border-primary bg-primary text-primary-foreground' : 'bg-white hover:bg-muted'
+                    )}
+                  >
+                    1er mois seulement
+                    <span className="block text-[0.65rem] opacity-80">{money(tuition)} · facilité</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {canValidate && (
               <Button disabled={validate.isPending}
-                onClick={() => validate.mutate(ins.id, {
+                onClick={() => validate.mutate({ id: ins.id, tuitionMonths }, {
                   onSuccess: () => toast.success('Validée — facture générée'),
                   onError: (e) => toast.error(e.message || 'Échec'),
                 })}>

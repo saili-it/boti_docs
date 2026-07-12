@@ -60,11 +60,18 @@ export function useGenerateClasses() {
   });
 }
 
-/** Validate an inscription → generates the Facture ("commande"). */
+/**
+ * Validate an inscription → generates the Facture (services + scolarité).
+ * Accepts { id, tuitionMonths } — tuitionMonths 2 (1er + dernier mois) by
+ * default, or 1 (1er mois only, "facilité"). A bare id is still supported.
+ */
 export function useValidateInscription() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id) => api.put(`/inscriptions/${id}/validate`),
+    mutationFn: (arg) => {
+      const { id, tuitionMonths } = typeof arg === 'string' ? { id: arg } : arg;
+      return api.put(`/inscriptions/${id}/validate`, tuitionMonths ? { tuitionMonths } : {});
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: inscriptionsResource.queryKey });
       qc.invalidateQueries({ queryKey: ['/billing'] });

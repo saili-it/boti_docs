@@ -9,7 +9,7 @@ const INCLUDE = {
       user: { select: { id: true, email: true } },
     },
   },
-  _count: { select: { enrollments: true } },
+  _count: { select: { enrollments: true, guardianLinks: true } },
   // Active enrollments (most recent first) to derive the current class + niveau.
   enrollments: {
     where: { status: ENROLLMENT_STATUS.ACTIVE },
@@ -64,7 +64,7 @@ async function enrichStudents(scope, students, currentYearId) {
   const requiredIds = requiredTypes.map((t) => t.id);
 
   return students.map((s) => {
-    const { inscriptions, enrollments, ...rest } = s;
+    const { inscriptions, enrollments, _count, ...rest } = s;
     const current = currentScolarite(enrollments);
     const insc = inscriptions?.[0];
 
@@ -90,6 +90,7 @@ async function enrichStudents(scope, students, currentYearId) {
 
     return {
       ...rest,
+      guardianCount: _count?.guardianLinks ?? 0,
       inscriptionId: insc?.id ?? null,
       inscription: insc
         ? { id: insc.id, type: insc.type, date: insc.createdAt, matricule: insc.matricule }

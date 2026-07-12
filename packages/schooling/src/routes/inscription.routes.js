@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { activeSchoolId } from '@boti/core';
 import {
   createInscriptionSchema,
@@ -43,10 +44,16 @@ export default async function inscriptionRoutes(fastify) {
     return { inscription: await inscriptionService.update(scope, request.params.id, clean(body)) };
   });
 
-  // Validation gate: create the student + enrollment.
-  fastify.put('/:id/validate', canWrite, async (request) => ({
-    inscription: await inscriptionService.validate(activeSchoolId(request), request.params.id),
-  }));
+  // Validation gate: generate the facture (services + mandatory scolarité).
+  // Optional body { tuitionMonths: 1 | 2 } — 2 (1er + dernier mois) by default,
+  // 1 keeps only the 1er mois (facilité). Body may be absent.
+  const validateBody = z.object({ tuitionMonths: z.union([z.literal(1), z.literal(2)]).optional() });
+  fastify.put('/:id/validate', canWrite, async (request) => {
+    const opts = validateBody.parse(request.body ?? {});
+    return {
+      inscription: await inscriptionService.validate(activeSchoolId(request), request.params.id, opts),
+    };
+  });
 
   fastify.put('/:id/reject', canWrite, async (request) => ({
     inscription: await inscriptionService.reject(activeSchoolId(request), request.params.id),

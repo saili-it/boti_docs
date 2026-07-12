@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router';
-import { ArrowLeft, GraduationCap, FileText, Wallet, User } from 'lucide-react';
+import { ArrowLeft, GraduationCap, FileText, Wallet, User, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,8 @@ import {
 import { formatDate as fmt } from '@/lib/utils';
 import StudentPhoto from './StudentPhoto';
 import DocumentsSection from './DocumentsSection';
+import GuardiansSection from './GuardiansSection';
+import SiblingsSection from './SiblingsSection';
 import { useStudentDetail } from './students.api';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -65,6 +67,15 @@ export default function StudentDetailPage() {
         </CardContent>
       </Card>
 
+      {/* Parents / Tuteurs + Fratrie — shown near the top, right after the profile. */}
+      <Section icon={User} title="Parents / Tuteurs">
+        <GuardiansSection studentId={student.id} canWrite={canWrite} />
+      </Section>
+
+      <Section icon={Users} title="Fratrie">
+        <SiblingsSection studentId={student.id} />
+      </Section>
+
       {/* Scolarité */}
       <Section icon={GraduationCap} title="Scolarité">
         {!student.enrollments?.length ? (
@@ -119,12 +130,6 @@ export default function StudentDetailPage() {
         </Section>
       )}
 
-      {/* Placeholder for future modules (parent, EDT…) */}
-      <Section icon={User} title="Parent / Tuteur">
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          Le module Parent sera ajouté prochainement.
-        </p>
-      </Section>
     </div>
   );
 }

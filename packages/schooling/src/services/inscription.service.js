@@ -17,8 +17,8 @@ import { nextSequence } from './sequence.service.js';
 import { testAttemptService } from './test-attempt.service.js';
 
 const INCLUDE = {
-  level: { select: { id: true, labelFr: true, cycle: true } },
-  academicYear: { select: { id: true, label: true } },
+  level: { select: { id: true, labelFr: true, cycle: true, monthlyTuition: true } },
+  academicYear: { select: { id: true, label: true, startDate: true, endDate: true } },
   student: { select: { id: true, firstName: true, lastName: true } },
   enrollment: { select: { id: true, classId: true } },
   services: { include: { service: { select: { id: true, name: true } } } },
@@ -164,10 +164,15 @@ export const inscriptionService = {
   /**
    * VALIDATE — the gate. Does NOT create the student. Instead it generates the
    * Facture ("commande") from the inscription's chosen services (priced from the
-   * niveau grille) and moves the dossier to "validated". The student is created
-   * later, once the facture is fully paid and signed (see billing.service.sign).
+   * niveau grille) PLUS the mandatory scolarité (1st + last month by default, or
+   * just the 1st when `tuitionMonths` is 1 — a "facilité"), then moves the
+   * dossier to "validated". The student is created later, once the facture is
+   * fully paid and signed (see billing.service.sign).
+   *
+   * @param {1|2} tuitionMonths  how many months of scolarité to bill (default 2:
+   *   1er + dernier mois). 1 keeps only the 1er mois.
    */
-  async validate(scope, id) {
+  async validate(scope, id, { tuitionMonths = 2 } = {}) {
     const ins = await this.getById(scope, id);
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError(`Inscription est déjà ${ins.status}`);
@@ -191,6 +196,11 @@ export const inscriptionService = {
         obligatoire: s.obligatoire,
       };
     });
+
+    // Mandatory scolarité: 1er (+ dernier) month at the niveau's monthly tuition.
+    // The 1er mois follows the student's entry date (entryDate).
+    lines.push(...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)));
+
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
     // Apply the negotiated remise as a NEGATIVE line, for traçabilité. Percent is
@@ -229,9 +239,13 @@ export const inscriptionService = {
         },
       });
 
+      // Assign a matricule now that the dossier is a confirmed student. Only if
+      // it doesn't already have one (idempotent + respects any legacy value).
+      const matricule = ins.matricule || (await nextSequence(tx, scope, 'MATRICULE'));
+
       const updated = await tx.inscription.update({
         where: { id },
-        data: { status: INSCRIPTION_STATUS.VALIDATED },
+        data: { status: INSCRIPTION_STATUS.VALIDATED, matricule },
         include: INCLUDE,
       });
 
@@ -368,6 +382,47 @@ async function assertLevelAndYear(scope, levelId, academicYearId) {
   if (year.schoolId !== scope) {
     throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
+}
+
+// Short FR month labels (index 0 = janvier).
+const MONTHS_FR = [
+  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+];
+function monthLabel(date) {
+  const d = new Date(date);
+  return `${MONTHS_FR[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/**
+ * The mandatory scolarité lines for a validated inscription: the 1er mois and
+ * (unless tuitionMonths === 1) the dernier mois, each priced at the niveau's
+ * monthlyTuition. The 1er mois is labelled with the student's entry month
+ * (entryDate) — a student entering in October pays October as their 1st month —
+ * falling back to the academic year's start month when no entry date is set. The
+ * dernier mois is labelled from the academic year's end.
+ * Returns [] when the niveau has no monthly tuition configured (nothing to bill).
+ */
+async function buildTuitionLines(scope, levelId, academicYearId, tuitionMonths, entryDate) {
+  const [level, year] = await Promise.all([
+    prisma.level.findUnique({ where: { id: levelId }, select: { monthlyTuition: true } }),
+    prisma.academicYear.findUnique({ where: { id: academicYearId }, select: { startDate: true, endDate: true } }),
+  ]);
+  const tuition = level?.monthlyTuition ?? 0;
+  if (tuition <= 0) return [];
+
+  // 1er mois = entry month (when set), else the academic year's start month.
+  const firstDate = entryDate ?? year?.startDate ?? null;
+  const firstLabel = firstDate ? `Scolarité — 1er mois (${monthLabel(firstDate)})` : 'Scolarité — 1er mois';
+  const lines = [{ serviceId: null, label: firstLabel, amount: tuition, obligatoire: true }];
+
+  if (tuitionMonths >= 2) {
+    const lastLabel = year?.endDate
+      ? `Scolarité — dernier mois (${monthLabel(year.endDate)})`
+      : 'Scolarité — dernier mois';
+    lines.push({ serviceId: null, label: lastLabel, amount: tuition, obligatoire: true });
+  }
+  return lines;
 }
 
 async function assertPreinscriptionInScope(scope, preinscriptionId) {

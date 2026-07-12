@@ -81,6 +81,7 @@ model Parent {
   user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   students  Student[]
   prospects Prospect[]
+  guardianLinks StudentGuardian[]
 
   @@index([schoolId])
   @@map("parents")
@@ -105,7 +106,10 @@ model Student {
   updatedAt   DateTime  @updatedAt
 
   school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  // Denormalized pointer to the PRIMARY guardian (kept in sync by the guardian
+  // service). The full set of up to 2 tuteurs lives in `guardianLinks`.
   parent       Parent?       @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  guardianLinks StudentGuardian[]
   enrollments  Enrollment[]
   attendances  Attendance[]
   grades       Grade[]
@@ -113,4 +117,26 @@ model Student {
   endOfYearDecisions EndOfYearDecision[]
 
   @@map("students")
+}
+
+// A tuteur (guardian) link: a Student ↔ Parent relation carrying the guardian's
+// type (père/mère/tuteur) and whether they're the primary responsable. A student
+// may have up to 2 (enforced in the service). The primary link is mirrored onto
+// Student.parentId so all existing single-parent reads keep working.
+model StudentGuardian {
+  id           String   @id @default(cuid())
+  studentId    String
+  parentId     String
+  relationship String // "pere" | "mere" | "tuteur"
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  parent  Parent  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, parentId])
+  @@index([studentId])
+  @@index([parentId])
+  @@map("student_guardians")
 }

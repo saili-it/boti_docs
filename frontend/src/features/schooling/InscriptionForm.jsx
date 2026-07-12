@@ -29,6 +29,13 @@ const SOURCES = [
 ];
 const sourceLabel = (v) => SOURCES.find((s) => s.value === v)?.label ?? v;
 
+// Type du tuteur principal — mirrors GUARDIAN_RELATIONSHIP on the backend.
+const GUARDIAN_RELATIONSHIPS = [
+  { value: 'pere', label: 'Père' },
+  { value: 'mere', label: 'Mère' },
+  { value: 'tuteur', label: 'Tuteur' },
+];
+
 /**
  * A labelled form field (module scope on purpose — defining it inside the parent
  * remounts inputs on each keystroke and drops focus).
@@ -49,6 +56,7 @@ const emptyStudent = (years) => ({
   masarCode: '', matricule: '', previousSchool: '',
   frenchLanguage: false, address: '',
   inscriptionDate: '', entryDate: '', notes: '',
+  guardianRelationship: 'pere',
 });
 
 const emptyProspect = () => ({
@@ -106,7 +114,7 @@ function Stepper({ step, steps }) {
 }
 
 /** Step 1 — the prospect (parent) + source. Or reuse an existing prospect. */
-function ProspectStep({ prospects, existingId, setExistingId, prospect, setP, onNext, onCancel, busy }) {
+function ProspectStep({ prospects, existingId, setExistingId, prospect, setP, guardianRelationship, onRelationship, onNext, onCancel, busy }) {
   const reuse = Boolean(existingId);
   const validNew =
     prospect.firstName && prospect.lastName && prospect.source &&
@@ -129,6 +137,17 @@ function ProspectStep({ prospects, existingId, setExistingId, prospect, setP, on
             </Select>
             <p className="text-xs text-muted-foreground">
               Choisissez un parent déjà enregistré pour inscrire un autre enfant, ou laissez «&nbsp;Nouveau parent&nbsp;».
+            </p>
+          </F>
+
+          <F label="Lien de parenté" required>
+            <Select value={guardianRelationship} onChange={(e) => onRelationship(e.target.value)}>
+              {GUARDIAN_RELATIONSHIPS.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Type de tuteur principal créé automatiquement pour l'élève à la signature du dossier.
             </p>
           </F>
 
@@ -216,7 +235,14 @@ function StudentStep({ form, set, levels, years, onBack, onNext, hideNav }) {
             <F label="Date de naissance"><Input type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} /></F>
             <F label="Lieu de naissance"><Input value={form.birthPlace} onChange={(e) => set('birthPlace', e.target.value)} /></F>
             <F label="Massar"><Input value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} /></F>
-            <F label="Matricule"><Input value={form.matricule} onChange={(e) => set('matricule', e.target.value)} /></F>
+            <F label="Matricule">
+              <Input
+                value={form.matricule}
+                readOnly
+                disabled
+                placeholder="Généré automatiquement à la validation"
+              />
+            </F>
             <F label="Ancien établissement"><Input value={form.previousSchool} onChange={(e) => set('previousSchool', e.target.value)} /></F>
             <F label="Date d'inscription"><Input type="date" value={form.inscriptionDate} onChange={(e) => set('inscriptionDate', e.target.value)} /></F>
             <F label="Date d'entrée"><Input type="date" value={form.entryDate} onChange={(e) => set('entryDate', e.target.value)} /></F>
@@ -377,6 +403,7 @@ export default function InscriptionForm({ inscription, seed, onDone, onCancel })
       inscriptionDate: fmt(inscription.inscriptionDate),
       entryDate: fmt(inscription.entryDate),
       notes: inscription.notes ?? '',
+      guardianRelationship: inscription.guardianRelationship ?? 'pere',
     };
   });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -414,15 +441,19 @@ export default function InscriptionForm({ inscription, seed, onDone, onCancel })
     });
   };
 
-  const buildPayload = () => ({
-    ...form,
-    dateOfBirth: form.dateOfBirth || null,
-    inscriptionDate: form.inscriptionDate || null,
-    entryDate: form.entryDate || null,
-    serviceIds: [...chosen],
-    ...(prospectId ? { prospectId } : {}),
-    ...(seed?.preinscriptionId ? { preinscriptionId: seed.preinscriptionId } : {}),
-  });
+  const buildPayload = () => {
+    // matricule is auto-generated on validation, never submitted from the form.
+    const { matricule, ...rest } = form;
+    return {
+      ...rest,
+      dateOfBirth: form.dateOfBirth || null,
+      inscriptionDate: form.inscriptionDate || null,
+      entryDate: form.entryDate || null,
+      serviceIds: [...chosen],
+      ...(prospectId ? { prospectId } : {}),
+      ...(seed?.preinscriptionId ? { preinscriptionId: seed.preinscriptionId } : {}),
+    };
+  };
 
   const submit = () => {
     if (!form.firstName || !form.lastName || !form.levelId || !form.academicYearId || !form.gender) {
@@ -465,6 +496,8 @@ export default function InscriptionForm({ inscription, seed, onDone, onCancel })
           setExistingId={setExistingProspectId}
           prospect={prospect}
           setP={setP}
+          guardianRelationship={form.guardianRelationship}
+          onRelationship={(v) => set('guardianRelationship', v)}
           onNext={goFromProspect}
           onCancel={onCancel}
           busy={busy}

@@ -69,6 +69,10 @@ model Inscription {
   // snapshotted from it at creation so existing displays keep working.
   prospectId String?
 
+  // Type du tuteur principal (père/mère/tuteur) saisi à l'étape 1. Utilisé à
+  // sign() pour créer le StudentGuardian primaire de l'élève (défaut "tuteur").
+  guardianRelationship String? // "pere" | "mere" | "tuteur"
+
   // For "new": set ON validation. For "reinscription": studentId set at creation.
   studentId    String?
   enrollmentId String? @unique

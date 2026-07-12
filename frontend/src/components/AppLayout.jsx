@@ -5,7 +5,6 @@ import {
   Layers,
   GraduationCap,
   Users,
-  Settings,
   Building2,
   School,
   CalendarDays,
@@ -85,18 +84,39 @@ const GROUPS = [
     ],
   },
   {
-    key: 'parametrage',
-    label: 'Paramétrage',
-    icon: Settings,
+    key: 'etablissement',
+    label: 'Établissement',
+    icon: School,
     items: [
       { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
       { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
       { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
       { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
-      { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
-      { to: '/settings/tests', label: "Tests d'admission", icon: FileQuestion, perm: 'enrollment:read' },
+    ],
+  },
+  {
+    key: 'annee-scolaire',
+    label: 'Année scolaire',
+    icon: CalendarDays,
+    items: [
       { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
       { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
+    ],
+  },
+  {
+    key: 'admission-config',
+    label: 'Admission',
+    icon: FileQuestion,
+    items: [
+      { to: '/settings/documents', label: 'Documents requis', icon: FileText, perm: 'enrollment:read' },
+      { to: '/settings/tests', label: "Tests d'admission", icon: FileQuestion, perm: 'enrollment:read' },
+    ],
+  },
+  {
+    key: 'acces',
+    label: 'Accès & Sécurité',
+    icon: ShieldCheck,
+    items: [
       { to: '/settings/users', label: 'Utilisateurs', icon: UserCog, perm: 'user:read' },
       { to: '/settings/roles', label: 'Rôles & Accès', icon: ShieldCheck, perm: 'role:read' },
     ],
