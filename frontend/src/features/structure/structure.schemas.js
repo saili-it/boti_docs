@@ -30,13 +30,6 @@ export const siteSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-export const bankAccountSchema = z.object({
-  schoolId: z.string().min(1, 'Établissement is required'),
-  banque: z.string().min(1, 'Bank is required'),
-  agence: z.string().optional(),
-  rib: z.string().min(1, 'RIB is required'),
-});
-
 export const academicYearSchema = z.object({
   label: z.string().min(1, 'Label is required'),
   startDate: z.string().min(1, 'Start date is required'),

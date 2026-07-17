@@ -4,7 +4,7 @@ import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { employeesResource, usersResource } from '@/lib/resources';
-import { userSchema as schema } from './settings.schemas';
+import { userSchema as schema } from './users.schemas';
 import UserMembershipsDialog from './UserMembershipsDialog';
 
 const columns = [

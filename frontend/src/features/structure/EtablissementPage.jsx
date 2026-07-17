@@ -3,7 +3,7 @@ import { GraduationCap, Building, Landmark } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import SchoolsPage from './SchoolsPage';
 import SitesPage from './SitesPage';
-import BankAccountsPage from './BankAccountsPage';
+import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import { useAuthStore } from '@/stores/auth.store';
 
 /**

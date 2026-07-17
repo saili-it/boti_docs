@@ -1,6 +1,6 @@
 import ResourcePage from '@/components/resource/ResourcePage';
 import { bankAccountsResource, schoolsResource } from '@/lib/resources';
-import { bankAccountSchema as schema } from './structure.schemas';
+import { bankAccountSchema as schema } from './finance.schemas';
 
 const columns = [
   { key: 'school', label: 'Établissement', render: (r) => r.school?.name ?? '—' },
