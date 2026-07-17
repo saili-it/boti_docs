@@ -96,9 +96,10 @@ export { default as reinscriptionRoutes } from './routes/reinscription.routes.js
 export { reinscriptionService } from './services/reinscription.service.js';
 export { cohortQuery, createReinscriptionsSchema } from './schemas/reinscription.schema.js';
 
-// Billing — the inscription dossier's facture / payments / signature (Reçu).
-export { default as billingRoutes } from './routes/billing.routes.js';
-export { billingService } from './services/billing.service.js';
+// Signature — terminal step of the inscription workflow (Reçu + création de
+// l'élève). The facture/payments CRUD lives in @boti/finance.
+export { default as signingRoutes } from './routes/signing.routes.js';
+export { signingService } from './services/signing.service.js';
 
 // Inscription documents (uploaded pièces in MinIO) + file serving / photo upload.
 export { default as documentRoutes } from './routes/document.routes.js';

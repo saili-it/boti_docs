@@ -1,0 +1,33 @@
+// Tarification (services, grille tarifaire, remises & raisons, tuition)
+export { default as tarificationRoutes } from './routes/tarification.routes.js';
+export {
+  serviceService,
+  discountReasonService,
+  discountService,
+  grilleTarifService,
+  tuitionService,
+} from './services/tarification.service.js';
+
+// Dépenses (rubriques + transactions) & their fixed catégories
+export { default as expenseRoutes } from './routes/expense.routes.js';
+export { expenseService, expenseRubriqueService } from './services/expense.service.js';
+export {
+  EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_CODES,
+  isExpenseCategory,
+} from './constants/expense-categories.js';
+
+// Bank accounts (comptes bancaires de l'école — used for payments)
+export { default as bankAccountRoutes } from './routes/bank-account.routes.js';
+export { bankAccountService } from './services/bank-account.service.js';
+export {
+  createBankAccountSchema,
+  updateBankAccountSchema,
+} from './schemas/bank-account.schema.js';
+
+// Billing — facture / payments / journal. The signature step (which creates the
+// élève) lives in @boti/schooling and calls into billingService; finance never
+// imports schooling.
+export { default as billingRoutes } from './routes/billing.routes.js';
+export { billingService, FACTURE_INCLUDE } from './services/billing.service.js';
+export { FACTURE_STATUS, createPaymentSchema, paymentsJournalQuery } from './schemas/billing.schema.js';

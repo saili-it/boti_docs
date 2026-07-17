@@ -3,9 +3,9 @@ import { api } from '@/lib/api';
 import { createResource } from '@/lib/crud';
 
 // The 4 fixed grandes catégories. Client-side mirror of the server's single
-// source of truth at packages/core/src/finance/expense-categories.js — the
-// frontend can't import @boti/core (a server package that pulls in Prisma), so
-// the codes are duplicated here on purpose. If you add/rename a code there,
+// source of truth at packages/finance/src/constants/expense-categories.js — the
+// frontend can't import @boti/finance (a server package that pulls in Prisma),
+// so the codes are duplicated here on purpose. If you add/rename a code there,
 // update it here too; the backend Zod enum will otherwise reject it (400).
 // This is the ONLY place the codes live on the frontend — import from here.
 export const EXPENSE_CATEGORIES = [

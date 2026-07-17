@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { activeSchoolId, EXPENSE_CATEGORY_CODES } from '@boti/core';
+import { activeSchoolId } from '@boti/core';
+import { EXPENSE_CATEGORY_CODES } from '../constants/expense-categories.js';
 import { expenseService, expenseRubriqueService } from '../services/expense.service.js';
 
 const category = z.enum(EXPENSE_CATEGORY_CODES);

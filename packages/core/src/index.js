@@ -34,13 +34,6 @@ export {
 // Request scope helpers (active établissement, membership context)
 export { activeSchoolId, userContext } from './scope/index.js';
 
-// Finance domain constants
-export {
-  EXPENSE_CATEGORIES,
-  EXPENSE_CATEGORY_CODES,
-  isExpenseCategory,
-} from './finance/expense-categories.js';
-
 // Object storage (MinIO)
 export {
   storageClient,

@@ -4,8 +4,8 @@ import {
   ForbiddenError,
   ConflictError,
   BadRequestError,
-  isExpenseCategory,
 } from '@boti/core';
+import { isExpenseCategory } from '../constants/expense-categories.js';
 
 /* ---------------------------------------------------- Rubriques (labels) --- */
 // Free-text expense types the école defines under a fixed catégorie.

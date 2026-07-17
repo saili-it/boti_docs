@@ -26,6 +26,7 @@
   "dependencies": {
     "@boti/auth": "1.0.0",
     "@boti/core": "1.0.0",
+    "@boti/finance": "1.0.0",
     "@boti/hr": "1.0.0",
     "@boti/schooling": "1.0.0",
     "@boti/structure": "1.0.0",

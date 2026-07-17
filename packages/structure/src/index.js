@@ -16,13 +16,6 @@ export { default as siteRoutes } from './routes/site.routes.js';
 export { siteService } from './services/site.service.js';
 export { createSiteSchema, updateSiteSchema } from './schemas/site.schema.js';
 
-export { default as bankAccountRoutes } from './routes/bank-account.routes.js';
-export { bankAccountService } from './services/bank-account.service.js';
-export {
-  createBankAccountSchema,
-  updateBankAccountSchema,
-} from './schemas/bank-account.schema.js';
-
 export { default as levelRoutes } from './routes/level.routes.js';
 export { levelService } from './services/level.service.js';
 export { createLevelSchema, updateLevelSchema } from './schemas/level.schema.js';
@@ -43,15 +36,3 @@ export { planificationService } from './services/planification.service.js';
 
 export { default as periodRoutes } from './routes/period.routes.js';
 export { semesterTemplateService } from './services/period.service.js';
-
-export { default as financeRoutes } from './routes/finance.routes.js';
-export {
-  serviceService,
-  discountReasonService,
-  discountService,
-  grilleTarifService,
-  tuitionService,
-} from './services/finance.service.js';
-
-export { default as expenseRoutes } from './routes/expense.routes.js';
-export { expenseService, expenseRubriqueService } from './services/expense.service.js';

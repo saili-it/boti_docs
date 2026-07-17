@@ -10,16 +10,19 @@ import {
   groupRoutes,
   schoolRoutes,
   siteRoutes,
-  bankAccountRoutes,
   levelRoutes,
   academicYearRoutes,
   planificationRoutes,
   periodRoutes,
-  financeRoutes,
-  expenseRoutes,
   documentTypeRoutes,
   roomRoutes,
 } from '@boti/structure';
+import {
+  tarificationRoutes,
+  expenseRoutes,
+  bankAccountRoutes,
+  billingRoutes,
+} from '@boti/finance';
 import {
   classRoutes,
   studentRoutes,
@@ -32,7 +35,7 @@ import {
   testTemplateRoutes,
   publicTestRoutes,
   reinscriptionRoutes,
-  billingRoutes,
+  signingRoutes,
   documentRoutes,
   fileRoutes,
   endOfYearRoutes,
@@ -118,15 +121,18 @@ export async function buildApp(opts = {}) {
   await app.register(groupRoutes, { prefix: '/api/groups' });
   await app.register(schoolRoutes, { prefix: '/api/schools' });
   await app.register(siteRoutes, { prefix: '/api/sites' });
-  await app.register(bankAccountRoutes, { prefix: '/api/bank-accounts' });
   await app.register(levelRoutes, { prefix: '/api/levels' });
   await app.register(academicYearRoutes, { prefix: '/api/academic-years' });
   await app.register(planificationRoutes, { prefix: '/api/planification' });
   await app.register(periodRoutes, { prefix: '/api/periods' });
-  await app.register(financeRoutes, { prefix: '/api/finance' });
-  await app.register(expenseRoutes, { prefix: '/api/finance' });
   await app.register(documentTypeRoutes, { prefix: '/api/document-types' });
   await app.register(roomRoutes, { prefix: '/api/rooms' });
+
+  // Finance: tarification, dépenses, comptes bancaires, facturation & paiements
+  await app.register(tarificationRoutes, { prefix: '/api/finance' });
+  await app.register(expenseRoutes, { prefix: '/api/finance' });
+  await app.register(bankAccountRoutes, { prefix: '/api/bank-accounts' });
+  await app.register(billingRoutes, { prefix: '/api/billing' });
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.
@@ -138,7 +144,9 @@ export async function buildApp(opts = {}) {
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
   await app.register(endOfYearRoutes, { prefix: '/api/end-of-year' });
   await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
-  await app.register(billingRoutes, { prefix: '/api/billing' });
+  // Signature de la facture (Reçu + création de l'élève) — même préfixe que
+  // billing pour garder l'API inchangée.
+  await app.register(signingRoutes, { prefix: '/api/billing' });
   await app.register(documentRoutes, { prefix: '/api/inscription-documents' });
   await app.register(fileRoutes, { prefix: '/api/files' });
   await app.register(studentRoutes, { prefix: '/api/students' });

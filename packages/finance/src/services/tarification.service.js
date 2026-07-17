@@ -141,34 +141,43 @@ async function assertReason(scope, reasonId) {
 }
 
 /* -------------------------------------------- Tab 2: Grille tarifaire ------ */
-// The Grille tarifaire is the MONTHLY TUITION (frais mensuel d'étude) per niveau,
-// stored on Level.monthlyTuition. (Service prices live on GrilleTarif, edited in
-// the Services tab.)
+// The Grille tarifaire is the MONTHLY TUITION (frais mensuel d'étude) per
+// (école, niveau), stored on LevelTuition. (Service prices live on GrilleTarif,
+// edited in the Services tab.)
 export const tuitionService = {
-  /** Monthly tuition for every active niveau. */
-  async list() {
-    const levels = await prisma.level.findMany({
-      where: { isActive: true },
-      orderBy: { order: 'asc' },
-      select: { id: true, labelFr: true, cycle: true, monthlyTuition: true },
-    });
+  /** Monthly tuition of the école for every active niveau. */
+  async list(scope) {
+    const [levels, tuitions] = await Promise.all([
+      prisma.level.findMany({
+        where: { isActive: true },
+        orderBy: { order: 'asc' },
+        select: { id: true, labelFr: true, cycle: true },
+      }),
+      prisma.levelTuition.findMany({
+        where: { schoolId: scope },
+        select: { levelId: true, amount: true },
+      }),
+    ]);
+    const byLevel = new Map(tuitions.map((t) => [t.levelId, t.amount]));
     return levels.map((l) => ({
       levelId: l.id,
       labelFr: l.labelFr,
       cycle: l.cycle,
-      monthlyTuition: l.monthlyTuition ?? 0,
+      monthlyTuition: byLevel.get(l.id) ?? 0,
     }));
   },
 
-  /** Set the monthly tuition for one niveau. */
+  /** Set the école's monthly tuition for one niveau. */
   async save(scope, { levelId, monthlyTuition }) {
     const level = await prisma.level.findUnique({ where: { id: levelId } });
     if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
-    return prisma.level.update({
-      where: { id: levelId },
-      data: { monthlyTuition: Math.max(0, Number(monthlyTuition) || 0) },
-      select: { id: true, labelFr: true, monthlyTuition: true },
+    const amount = Math.max(0, Number(monthlyTuition) || 0);
+    const tuition = await prisma.levelTuition.upsert({
+      where: { schoolId_levelId: { schoolId: scope, levelId } },
+      create: { schoolId: scope, levelId, amount },
+      update: { amount },
     });
+    return { id: level.id, labelFr: level.labelFr, monthlyTuition: tuition.amount };
   },
 };
 

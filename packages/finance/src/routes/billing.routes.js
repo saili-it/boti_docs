@@ -4,7 +4,8 @@ import { billingService } from '../services/billing.service.js';
 
 /**
  * Billing for the inscription dossier — the facture ("commande"), its payments
- * (installments) and signature (which issues the Reçu + creates the élève).
+ * (installments) and the payments journal. The signature step (Reçu + création
+ * de l'élève) is an inscription-workflow concern and lives in @boti/schooling.
  * Mounted under /api/billing. Guarded by the `finance` permission.
  */
 export default async function billingRoutes(fastify) {
@@ -37,10 +38,5 @@ export default async function billingRoutes(fastify) {
   // Remove a payment (correction).
   fastify.delete('/payments/:id', canWrite, async (r) => ({
     facture: await billingService.removePayment(scope(r), r.params.id),
-  }));
-
-  // Sign the (fully-paid) facture → Reçu + élève created.
-  fastify.put('/factures/:id/sign', canWrite, async (r) => ({
-    facture: await billingService.sign(scope(r), r.params.id),
   }));
 }

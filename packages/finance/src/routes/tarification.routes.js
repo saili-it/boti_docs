@@ -6,7 +6,7 @@ import {
   discountService,
   grilleTarifService,
   tuitionService,
-} from '../services/finance.service.js';
+} from '../services/tarification.service.js';
 
 const tarifLine = z.object({
   levelId: z.string().min(1),
@@ -64,7 +64,7 @@ export default async function financeRoutes(fastify) {
   });
 
   // ---- Grille tarifaire = monthly tuition per niveau ------------------------
-  fastify.get('/tuition', canRead, async () => ({ tuition: await tuitionService.list() }));
+  fastify.get('/tuition', canRead, async (r) => ({ tuition: await tuitionService.list(scope(r)) }));
   fastify.put('/tuition', canWrite, async (r) => {
     const b = z.object({ levelId: z.string().min(1), monthlyTuition: z.number().min(0).max(1000000) }).parse(r.body);
     return { level: await tuitionService.save(scope(r), b) };
