@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Save, Trash2, X, GraduationCap, Check } from 'lucide-react';
+import { Plus, Save, Trash2, GraduationCap, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { levelsResource } from '@/lib/resources';
-import { LEVEL_CYCLES, EVALUATION_TYPES } from './structure.schemas';
+import { LEVEL_CYCLES } from './structure.schemas';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -24,14 +24,12 @@ let tmpId = 0;
 const blankRow = () => ({
   _tmp: `new-${++tmpId}`,
   cycle: '', code: '', labelFr: '', labelAr: '',
-  nextLevelId: '', evaluationTypes: [], admissionTest: false, isActive: true,
+  nextLevelId: '', isActive: true,
 });
 const toRow = (l) => ({
   id: l.id,
   cycle: l.cycle ?? '', code: l.code ?? '', labelFr: l.labelFr ?? '', labelAr: l.labelAr ?? '',
   nextLevelId: l.nextLevel?.id ?? l.nextLevelId ?? '',
-  evaluationTypes: l.evaluationTypes ?? [],
-  admissionTest: Boolean(l.admissionTest),
   isActive: l.isActive !== false,
   order: l.order ?? 0,
 });
@@ -74,15 +72,14 @@ export default function LevelsPage() {
     return (
       r.cycle !== s.cycle || r.code !== s.code || r.labelFr !== s.labelFr ||
       r.labelAr !== s.labelAr || r.nextLevelId !== s.nextLevelId ||
-      r.admissionTest !== s.admissionTest || r.isActive !== s.isActive ||
-      JSON.stringify(r.evaluationTypes) !== JSON.stringify(s.evaluationTypes)
+      r.isActive !== s.isActive
     );
   };
 
   const payload = (r, index) => ({
     cycle: r.cycle, code: r.code || null, labelFr: r.labelFr, labelAr: r.labelAr || null,
     order: r.order ?? index, nextLevelId: r.nextLevelId || null,
-    evaluationTypes: r.evaluationTypes, admissionTest: Boolean(r.admissionTest), isActive: Boolean(r.isActive),
+    isActive: Boolean(r.isActive),
   });
 
   const saveRow = async (r, index) => {
@@ -140,17 +137,15 @@ export default function LevelsPage() {
         <CardContent className="p-0">
           <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
             {/* Column widths: Cycle, Code, Titre, Titre arabe, Niveau supérieur,
-                Type d'évaluation, Test admission, Active, Actions */}
+                Active, Actions */}
             <colgroup>
-              <col className="w-[12%]" />
-              <col className="w-[7%]" />
-              <col className="w-[15%]" />
-              <col className="w-[13%]" />
-              <col className="w-[14%]" />
               <col className="w-[16%]" />
-              <col className="w-[9%]" />
-              <col className="w-[7%]" />
-              <col className="w-[7%]" />
+              <col className="w-[10%]" />
+              <col className="w-[22%]" />
+              <col className="w-[18%]" />
+              <col className="w-[18%]" />
+              <col className="w-[8%]" />
+              <col className="w-[8%]" />
             </colgroup>
             <thead>
               <tr className="[&>th]:border-b [&>th]:bg-muted/60 [&>th]:px-2 [&>th]:py-3 [&>th]:text-left [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
@@ -159,8 +154,6 @@ export default function LevelsPage() {
                 <th>Titre</th>
                 <th>Titre arabe</th>
                 <th>Niveau supérieur</th>
-                <th>Type d'évaluation</th>
-                <th className="text-center">Test admission</th>
                 <th className="text-center">Actif</th>
                 <th className="text-center">Actions</th>
               </tr>
@@ -230,14 +223,6 @@ export default function LevelsPage() {
                       </Select>
                     </td>
                     <td className="px-2 py-2.5">
-                      <TagField value={r.evaluationTypes} options={EVALUATION_TYPES} disabled={disabled}
-                        onChange={(v) => setField(key, 'evaluationTypes', v)} />
-                    </td>
-                    <td className="px-2 py-2.5">
-                      <Toggle checked={r.admissionTest} disabled={disabled}
-                        onChange={(v) => setField(key, 'admissionTest', v)} label="obligatoire" />
-                    </td>
-                    <td className="px-2 py-2.5">
                       <Toggle checked={r.isActive} disabled={disabled}
                         onChange={(v) => setField(key, 'isActive', v)} />
                     </td>
@@ -283,43 +268,6 @@ export default function LevelsPage() {
           </span>
         ))}
       </div>
-    </div>
-  );
-}
-
-/** Tag field: pick from options → removable chips. */
-function TagField({ value, options, onChange, disabled }) {
-  const add = (v) => {
-    const t = v.trim();
-    if (t && !value.includes(t)) onChange([...value, t]);
-  };
-  const remaining = options.filter((o) => !value.includes(o));
-  return (
-    <div className="w-full min-w-0 space-y-1.5">
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {value.map((t, i) => (
-            <span
-              key={t}
-              className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
-            >
-              {t}
-              {!disabled && (
-                <button type="button" onClick={() => onChange(value.filter((_, idx) => idx !== i))}
-                  className="rounded-full hover:bg-primary/20">
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
-      )}
-      {!disabled && remaining.length > 0 && (
-        <Select className="h-8 text-xs" value="" onChange={(e) => { if (e.target.value) add(e.target.value); }}>
-          <option value="">+ ajouter…</option>
-          {remaining.map((o) => <option key={o} value={o}>{o}</option>)}
-        </Select>
-      )}
     </div>
   );
 }

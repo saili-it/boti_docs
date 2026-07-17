@@ -59,6 +59,3 @@ export const classSchema = z.object({
 
 /** Cycle options for levels (used by the Levels form). */
 export const LEVEL_CYCLES = ['Préscolaire', 'Primaire', 'Collège', 'Lycée'];
-
-// Type d'évaluation options (placeholder — Scolarité module will manage these).
-export const EVALUATION_TYPES = ['Contrôle Continu', 'Activité Intégrée', 'Examen'];

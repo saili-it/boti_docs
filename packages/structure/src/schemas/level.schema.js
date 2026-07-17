@@ -8,8 +8,6 @@ export const createLevelSchema = z.object({
   labelMassar: z.string().max(80).optional().nullable(),
   order: z.number().int().min(0),
   nextLevelId: z.string().min(1).optional().nullable(), // niveau a student passes to
-  admissionTest: z.boolean().optional(),
-  evaluationTypes: z.array(z.string().min(1).max(60)).max(20).optional(), // type d'évaluation
   isActive: z.boolean().optional(),
 });
 
