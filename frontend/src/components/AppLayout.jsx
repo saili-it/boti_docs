@@ -26,6 +26,7 @@ import {
   FileQuestion,
   Wallet,
   Receipt,
+  Landmark,
   Banknote,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -73,6 +74,7 @@ const GROUPS = [
       { to: '/finance/journal', label: 'Journal des paiements', icon: Receipt, perm: 'finance:read' },
       { to: '/finance/depenses', label: 'Dépenses', icon: Banknote, perm: 'finance:read' },
       { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
+      { to: '/finance/comptes-bancaires', label: 'Comptes bancaires', icon: Landmark, perm: 'bankAccount:read' },
     ],
   },
   {

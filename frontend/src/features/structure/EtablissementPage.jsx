@@ -1,19 +1,18 @@
 import { useState } from 'react';
-import { GraduationCap, Building, Landmark } from 'lucide-react';
+import { GraduationCap, Building } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import SchoolsPage from './SchoolsPage';
 import SitesPage from './SitesPage';
-import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import { useAuthStore } from '@/stores/auth.store';
 
 /**
  * "Paramétrage de l'établissement" — a single tabbed settings screen uniting
- * Établissements du groupe, Sites du groupe, and Comptes bancaires.
+ * Établissements du groupe and Sites du groupe. (Comptes bancaires live under
+ * Gestion financière, with the finance module.)
  */
 const TABS = [
   { key: 'schools', label: 'Établissements du groupe', icon: GraduationCap, perm: 'school:read', Page: SchoolsPage },
   { key: 'sites', label: 'Sites du groupe', icon: Building, perm: 'site:read', Page: SitesPage },
-  { key: 'bank', label: 'Comptes bancaires', icon: Landmark, perm: 'bankAccount:read', Page: BankAccountsPage },
 ];
 
 export default function EtablissementPage() {
