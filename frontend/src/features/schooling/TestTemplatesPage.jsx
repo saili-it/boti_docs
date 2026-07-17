@@ -92,7 +92,7 @@ function TestBuilder({ template, levels, usedLevelIds, onClose }) {
   const busy = create.isPending || update.isPending;
 
   return (
-    <Dialog open onClose={onClose} className="max-h-[90vh] max-w-3xl overflow-y-auto">
+    <Dialog open onClose={onClose} className="max-w-3xl">
       <DialogHeader title={isEdit ? 'Modifier le test' : 'Nouveau test'} />
       <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
