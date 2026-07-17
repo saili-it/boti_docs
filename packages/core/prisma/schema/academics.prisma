@@ -8,6 +8,7 @@
 // See docs/modules/module_01_foundation.md §C-critical.
 model Enrollment {
   id             String   @id @default(cuid())
+  schoolId       String // denormalized from the student — every scoped query filters on it
   studentId      String
   levelId        String // the niveau the student is enrolled in (set at inscription)
   classId        String? // the section — NULL until affectation (class generation)
@@ -16,6 +17,7 @@ model Enrollment {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
   level        Level        @relation(fields: [levelId], references: [id])
   class        Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
@@ -26,6 +28,7 @@ model Enrollment {
   @@unique([studentId, levelId, academicYearId])
   @@index([levelId, academicYearId])
   @@index([classId])
+  @@index([schoolId])
   @@map("enrollments")
 }
 

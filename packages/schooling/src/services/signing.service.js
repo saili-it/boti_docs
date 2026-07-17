@@ -81,6 +81,7 @@ export const signingService = {
       // 4. Enroll into the niveau (classId NULL — affectation is a later step).
       const enrollment = await tx.enrollment.create({
         data: {
+          schoolId: scope,
           studentId,
           levelId: ins.levelId,
           academicYearId: ins.academicYearId,

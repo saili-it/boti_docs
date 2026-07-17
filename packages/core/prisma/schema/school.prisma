@@ -28,6 +28,7 @@ model School {
   testTemplates   TestTemplate[]
   bankAccounts    BankAccount[]
   enrollmentObjectives EnrollmentObjective[]
+  enrollments          Enrollment[]
   semesterTemplate     SemesterTemplate?
   services        Service[]
   grilleTarifs    GrilleTarif[]

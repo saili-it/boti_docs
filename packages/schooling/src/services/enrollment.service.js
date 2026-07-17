@@ -52,7 +52,7 @@ export const enrollmentService = {
     await assertRefs(scope, { studentId, levelId, academicYearId, classId });
     try {
       return await prisma.enrollment.create({
-        data: { studentId, levelId, academicYearId, classId: classId ?? null, status },
+        data: { schoolId: scope, studentId, levelId, academicYearId, classId: classId ?? null, status },
         include: INCLUDE,
       });
     } catch (err) {
