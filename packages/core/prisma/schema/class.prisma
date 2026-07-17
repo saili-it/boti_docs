@@ -23,5 +23,6 @@ model Class {
   enrollments Enrollment[]
 
   @@unique([academicYearId, levelId, section, siteId])
+  @@index([schoolId])
   @@map("classes")
 }

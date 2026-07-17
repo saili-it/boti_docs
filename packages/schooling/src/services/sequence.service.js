@@ -4,8 +4,8 @@
  * We don't have a dedicated counter table, so we derive the next number by
  * counting existing rows of that kind for the school and incrementing. This runs
  * inside the same transaction as the insert, so two concurrent validations get
- * distinct counts; the unique index on `number` is the final backstop (a
- * collision would roll the transaction back to retry).
+ * distinct counts; the per-école unique index on (schoolId, number) is the
+ * final backstop (a collision would roll the transaction back to retry).
  *
  * For MATRICULE we count only inscriptions that already have a matricule
  * assigned (i.e. validated students), so rejected/pending dossiers don't burn

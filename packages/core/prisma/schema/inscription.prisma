@@ -102,6 +102,8 @@ model Inscription {
 
   // A student has at most one inscription per année (blocks double re-enrollment).
   @@unique([studentId, academicYearId])
+  // Matricules are sequenced per école — enforce it (NULLs are exempt).
+  @@unique([schoolId, matricule])
   @@index([schoolId, status])
   @@index([academicYearId, levelId])
   @@index([prospectId])

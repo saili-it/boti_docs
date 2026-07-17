@@ -15,7 +15,7 @@ model Facture {
   id            String @id @default(cuid())
   schoolId      String
   inscriptionId String @unique // the dossier this facture belongs to
-  number        String @unique // human-facing facture number (e.g. "FAC-2026-0001")
+  number        String // human-facing facture number (e.g. "FAC-2026-0001"), unique per école
 
   totalAmount Float @default(0) // sum of lines (cached for convenience)
   paidAmount  Float @default(0) // sum of payments (recomputed on each payment)
@@ -35,6 +35,9 @@ model Facture {
   payments    Payment[]
   receipt     Receipt?
 
+  // Numbers are sequenced per école (see sequence.service), so uniqueness is
+  // per (école, number) — a global unique would collide across écoles.
+  @@unique([schoolId, number])
   @@index([schoolId, status])
   @@map("factures")
 }
@@ -80,7 +83,7 @@ model Receipt {
   id        String   @id @default(cuid())
   schoolId  String
   factureId String   @unique
-  number    String   @unique // "REC-2026-0001"
+  number    String // "REC-2026-0001", unique per école (sequenced per école)
   amount    Float    @default(0) // total receipted (= facture total)
   issuedAt  DateTime @default(now())
   createdAt DateTime @default(now())
@@ -88,6 +91,7 @@ model Receipt {
   school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
 
+  @@unique([schoolId, number])
   @@index([schoolId])
   @@map("receipts")
 }
