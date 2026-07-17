@@ -41,7 +41,7 @@ model Expense {
   category      String // one of the 4 fixed categories
   rubriqueId    String?
   rubriqueLabel String? // snapshot of the rubrique name at record time
-  amount        Float    @default(0)
+  amount        Decimal  @default(0) @db.Decimal(10, 2)
   spentAt       DateTime @default(now())
   method        String   @default("cash") // "cash" | "cheque" | "virement" | "carte"
   reference     String? // cheque number, transaction ref…

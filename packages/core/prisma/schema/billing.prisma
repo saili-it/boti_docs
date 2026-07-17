@@ -17,8 +17,8 @@ model Facture {
   inscriptionId String @unique // the dossier this facture belongs to
   number        String // human-facing facture number (e.g. "FAC-2026-0001"), unique per école
 
-  totalAmount Float @default(0) // sum of lines (cached for convenience)
-  paidAmount  Float @default(0) // sum of payments (recomputed on each payment)
+  totalAmount Decimal @default(0) @db.Decimal(10, 2) // sum of lines (cached for convenience)
+  paidAmount  Decimal @default(0) @db.Decimal(10, 2) // sum of payments (recomputed on each payment)
 
   // draft -> unpaid -> partial -> paid -> signed
   // (signed is the terminal state that triggers the Receipt + Student creation)
@@ -49,7 +49,7 @@ model FactureLine {
   factureId   String
   serviceId   String?
   label       String  // service name snapshot (e.g. "Transport")
-  amount      Float   @default(0)
+  amount      Decimal @default(0) @db.Decimal(10, 2)
   obligatoire Boolean @default(true)
 
   facture Facture  @relation(fields: [factureId], references: [id], onDelete: Cascade)
@@ -64,7 +64,7 @@ model FactureLine {
 model Payment {
   id        String   @id @default(cuid())
   factureId String
-  amount    Float
+  amount    Decimal @db.Decimal(10, 2)
   method    String   @default("cash") // "cash" | "cheque" | "virement" | "carte"
   reference String? // cheque number, transaction ref…
   paidAt    DateTime @default(now())
@@ -84,7 +84,7 @@ model Receipt {
   schoolId  String
   factureId String   @unique
   number    String // "REC-2026-0001", unique per école (sequenced per école)
-  amount    Float    @default(0) // total receipted (= facture total)
+  amount    Decimal  @default(0) @db.Decimal(10, 2) // total receipted (= facture total)
   issuedAt  DateTime @default(now())
   createdAt DateTime @default(now())
 
