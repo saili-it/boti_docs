@@ -7,7 +7,10 @@ services:
       POSTGRES_PASSWORD: boti_password
       POSTGRES_DB: boti_dev
     ports:
-      - "5432:5432"
+      # Host 5433 → container 5432: a native Windows Postgres service occupies
+      # localhost:5432 on this machine and would intercept connections meant
+      # for this container. Inside the docker network it stays postgres:5432.
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

@@ -7,8 +7,8 @@ import { ArchiveDialog, DeleteDialog } from '@/components/resource/ArchiveDelete
 import { employeesResource } from '@/lib/resources';
 import { formatDate as fmt } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
-import { employeeSchema as schema, EMPLOYEE_TYPES as TYPES } from './people.schemas';
-import { useArchiveEmployee, useRestoreEmployee, useDeleteEmployee } from './people.api';
+import { employeeSchema as schema, EMPLOYEE_TYPES as TYPES } from './hr.schemas';
+import { useArchiveEmployee, useRestoreEmployee, useDeleteEmployee } from './hr.api';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
 
 const baseColumns = [

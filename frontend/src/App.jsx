@@ -28,7 +28,7 @@ import TestTemplatesPage from '@/features/schooling/TestTemplatesPage';
 import PublicTestPage from '@/features/schooling/PublicTestPage';
 import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
-import EmployeesPage from '@/features/people/EmployeesPage';
+import EmployeesPage from '@/features/hr/EmployeesPage';
 import UsersPage from '@/features/settings/UsersPage';
 import RolesPage from '@/features/settings/RolesPage';
 import AppLayout from '@/components/AppLayout';
