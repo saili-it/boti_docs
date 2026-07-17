@@ -1,4 +1,4 @@
-import { prisma, NotFoundError, ForbiddenError, BadRequestError } from '@boti/core';
+import { prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '@boti/core';
 import { EMPLOYEE_STATUS } from '../schemas/employee.schema.js';
 
 // Show how many login accounts an employee has (an employee may have several).
@@ -64,9 +64,22 @@ export const employeeService = {
     });
   },
 
-  /** Hard delete — removes the employee permanently. The reason is for audit. */
+  /**
+   * Hard delete — removes the employee permanently. Reserved for records created
+   * by mistake: BLOCKED once the employee has login accounts, whose identity link
+   * (User.employeeId) would be SetNull'd, leaving orphaned logins that display by
+   * email only. Archive (soft, reversible) is the correct path for real staff.
+   * The `reason` is for the audit log.
+   */
   async remove(scope, id, reason) {
     const emp = await this.getById(scope, id);
+    const accounts = await prisma.user.count({ where: { employeeId: id } });
+    if (accounts > 0) {
+      throw new ConflictError(
+        `Impossible de supprimer définitivement l'employé : il a ${accounts} compte(s) de connexion liés. ` +
+          `Archivez-le plutôt pour conserver l'historique et le lien des comptes.`
+      );
+    }
     console.info(
       `[employee:delete] ${emp.firstName} ${emp.lastName} (${id}) dans l'école ${scope} — motif : ${reason ?? '—'}`
     );
