@@ -11,7 +11,7 @@ model User {
   password  String // hashed
   // A User is just LOGIN ACCESS — not a person. Its identity (name, phone…) comes
   // from the linked Employee; standalone logins (e.g. admin) display by email.
-  role       String // default/home role; per-école role lives in UserSchool
+  role       String // default/home role (FK to roles.name); per-école role lives in UserSchool
   isActive   Boolean  @default(true)
   employeeId String? // the person this login belongs to (an emp may have many users)
   createdAt  DateTime @default(now())
@@ -20,6 +20,9 @@ model User {
   // Deleting a school detaches its users (SetNull) rather than cascading them away.
   school      School?      @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   employee    Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  // Real FK on the role name: a user can never hold a role that doesn't exist.
+  // Role renames cascade; deleting a role in use is blocked (Restrict).
+  roleRef     Role         @relation("UserRole", fields: [role], references: [name], onUpdate: Cascade)
   memberships UserSchool[]
   parent      Parent?
 
@@ -38,8 +41,9 @@ model UserSchool {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school  School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  roleRef Role   @relation("UserSchoolRole", fields: [role], references: [name], onUpdate: Cascade)
 
   @@unique([userId, schoolId])
   @@index([userId])

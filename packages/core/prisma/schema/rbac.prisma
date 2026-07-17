@@ -14,6 +14,8 @@ model Role {
   updatedAt DateTime @updatedAt
 
   permissions RolePermission[]
+  users       User[]       @relation("UserRole")
+  memberships UserSchool[] @relation("UserSchoolRole")
 
   @@map("roles")
 }
