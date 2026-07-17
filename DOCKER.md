@@ -26,9 +26,9 @@ Quand vous voyez `🟢 Starting API on :3003` puis les logs de nginx, c'est prê
 
 | Service              | URL                            |
 | -------------------- | ------------------------------ |
-| **Application**      | http://localhost:8080          |
+| **Application**      | http://localhost:8081          |
 | API (santé)          | http://localhost:3003/health   |
-| Console MinIO        | http://localhost:9001          |
+| Console MinIO        | http://localhost:9003          |
 
 ### Connexion
 
@@ -54,9 +54,9 @@ conservées dans des volumes Docker.)
 
 ## En cas de souci
 
-- **Un port est déjà utilisé** (8080 / 3003 / 5432 / 9000) : fermez le programme
+- **Un port est déjà utilisé** (8081 / 3003 / 5433 / 9002) : fermez le programme
   qui l'occupe, ou modifiez le port à gauche dans `docker-compose.yml`
-  (`"8080:80"` → `"8090:80"` par ex.) puis relancez.
+  (`"8081:80"` → `"8090:80"` par ex.) puis relancez.
 - **Repartir de zéro** (réinitialise la base) :
   ```bash
   docker compose down -v

@@ -115,7 +115,7 @@ cp .env.example .env
 
 # Edit .env with your settings
 # Example:
-# DATABASE_URL="postgresql://boti_user:boti_password@localhost:5432/boti_dev"
+# DATABASE_URL="postgresql://boti_user:boti_password@localhost:5433/boti_dev"
 # JWT_SECRET="your_super_secret_jwt_key"
 # PORT=3000
 ```

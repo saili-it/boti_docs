@@ -205,7 +205,7 @@ cp frontend/.env.example frontend/.env.local
 Then edit `backend/.env` — at minimum set `DATABASE_URL` and `JWT_SECRET`:
 
 ```ini
-DATABASE_URL="postgresql://user:password@localhost:5432/boti_dev"
+DATABASE_URL="postgresql://user:password@localhost:5433/boti_dev"
 JWT_SECRET=change_me_to_a_long_random_string
 JWT_EXPIRES_IN=7d
 PORT=3000
