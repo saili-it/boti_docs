@@ -12,12 +12,12 @@ import {
   DIRECTION_DECISION,
 } from '../schemas/inscription.schema.js';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
-import { FACTURE_STATUS } from '../schemas/billing.schema.js';
+import { FACTURE_STATUS } from '@boti/finance';
 import { nextSequence } from './sequence.service.js';
 import { testAttemptService } from './test-attempt.service.js';
 
 const INCLUDE = {
-  level: { select: { id: true, labelFr: true, cycle: true, monthlyTuition: true } },
+  level: { select: { id: true, labelFr: true, cycle: true } },
   academicYear: { select: { id: true, label: true, startDate: true, endDate: true } },
   student: { select: { id: true, firstName: true, lastName: true } },
   enrollment: { select: { id: true, classId: true } },
@@ -74,6 +74,16 @@ export const inscriptionService = {
     if (!ins) throw new NotFoundError('Inscription introuvable');
     if (ins.schoolId !== scope) {
       throw new ForbiddenError('Inscription appartient à un autre établissement');
+    }
+    // Tuition moved to the finance-owned LevelTuition (per école). Keep exposing
+    // it as level.monthlyTuition so the dossier API shape is unchanged (the
+    // detail page's pre-validation estimate reads it).
+    if (ins.level) {
+      const t = await prisma.levelTuition.findUnique({
+        where: { schoolId_levelId: { schoolId: scope, levelId: ins.level.id } },
+        select: { amount: true },
+      });
+      ins.level.monthlyTuition = t?.amount ?? 0;
     }
     return ins;
   },
@@ -167,7 +177,7 @@ export const inscriptionService = {
    * niveau grille) PLUS the mandatory scolarité (1st + last month by default, or
    * just the 1st when `tuitionMonths` is 1 — a "facilité"), then moves the
    * dossier to "validated". The student is created later, once the facture is
-   * fully paid and signed (see billing.service.sign).
+   * fully paid and signed (see signing.service.sign).
    *
    * @param {1|2} tuitionMonths  how many months of scolarité to bill (default 2:
    *   1er + dernier mois). 1 keeps only the 1er mois.
@@ -404,11 +414,14 @@ function monthLabel(date) {
  * Returns [] when the niveau has no monthly tuition configured (nothing to bill).
  */
 async function buildTuitionLines(scope, levelId, academicYearId, tuitionMonths, entryDate) {
-  const [level, year] = await Promise.all([
-    prisma.level.findUnique({ where: { id: levelId }, select: { monthlyTuition: true } }),
+  const [levelTuition, year] = await Promise.all([
+    prisma.levelTuition.findUnique({
+      where: { schoolId_levelId: { schoolId: scope, levelId } },
+      select: { amount: true },
+    }),
     prisma.academicYear.findUnique({ where: { id: academicYearId }, select: { startDate: true, endDate: true } }),
   ]);
-  const tuition = level?.monthlyTuition ?? 0;
+  const tuition = levelTuition?.amount ?? 0;
   if (tuition <= 0) return [];
 
   // 1er mois = entry month (when set), else the academic year's start month.

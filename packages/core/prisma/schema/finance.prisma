@@ -47,6 +47,26 @@ model GrilleTarif {
   @@map("grille_tarifs")
 }
 
+// Tab 2 (bis) — Scolarité mensuelle (frais mensuel d'étude) per (école, niveau).
+// Finance-owned: separated from Level so tarification lives entirely in the
+// finance domain and each école sets its own tuition.
+model LevelTuition {
+  id        String   @id @default(cuid())
+  schoolId  String
+  levelId   String
+  amount    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  level  Level  @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  // One tuition per (école, niveau).
+  @@unique([schoolId, levelId])
+  @@index([schoolId])
+  @@map("level_tuitions")
+}
+
 // Tab 4 — Motif des Remises: the reasons a discount can be granted (Fratrie,
 // Bourse, Personnel…). A lookup referenced by discounts.
 model DiscountReason {

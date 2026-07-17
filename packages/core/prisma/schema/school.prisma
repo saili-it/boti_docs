@@ -31,6 +31,7 @@ model School {
   semesterTemplate     SemesterTemplate?
   services        Service[]
   grilleTarifs    GrilleTarif[]
+  levelTuitions   LevelTuition[]
   discountReasons DiscountReason[]
   discounts       Discount[]
   factures        Facture[]
