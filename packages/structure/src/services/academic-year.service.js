@@ -87,11 +87,29 @@ export const academicYearService = {
     }
   },
 
+  /**
+   * Delete an année — ONLY when it holds no history. Deleting cascades to
+   * enrollments and inscriptions (and through them factures/payments/reçus),
+   * i.e. the legal & academic archive of that year, so any data blocks it.
+   */
   async remove(scope, id) {
     await this.getById(scope, id);
-    const classes = await prisma.class.count({ where: { academicYearId: id } });
-    if (classes > 0) {
-      throw new ConflictError(`Impossible de supprimer l'année scolaire : elle a ${classes} classe(s)`);
+    const [classes, enrollments, inscriptions, preinscriptions] = await Promise.all([
+      prisma.class.count({ where: { academicYearId: id } }),
+      prisma.enrollment.count({ where: { academicYearId: id } }),
+      prisma.inscription.count({ where: { academicYearId: id } }),
+      prisma.preinscription.count({ where: { academicYearId: id } }),
+    ]);
+    const blockers = [];
+    if (classes > 0) blockers.push(`${classes} classe(s)`);
+    if (enrollments > 0) blockers.push(`${enrollments} enrôlement(s) d'élèves`);
+    if (inscriptions > 0) blockers.push(`${inscriptions} inscription(s) (dossiers + factures)`);
+    if (preinscriptions > 0) blockers.push(`${preinscriptions} préinscription(s)`);
+    if (blockers.length > 0) {
+      throw new ConflictError(
+        `Impossible de supprimer l'année scolaire : elle contient ${blockers.join(', ')}. ` +
+          `La supprimer détruirait cet historique.`
+      );
     }
     await prisma.academicYear.delete({ where: { id } });
   },
