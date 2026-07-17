@@ -1,21 +1,22 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
-const KEY = ['/periods/template'];
+const KEY = ['/periods/templates'];
 
-/** The semester template (one per établissement, applies to every année). */
-export function useSemesterTemplate() {
+/** All cycle templates (one per cycle: 2 semestres or 3 trimestres). */
+export function usePeriodTemplates() {
   return useQuery({
     queryKey: KEY,
-    queryFn: async () => (await api.get('/periods/template')).template,
+    queryFn: async () => (await api.get('/periods/templates')).templates,
   });
 }
 
-/** Save the template — the backend re-syncs periods for all années. */
-export function useSaveSemesterTemplate() {
+/** Save one cycle's template — the backend re-syncs its periods for all années. */
+export function useSavePeriodTemplate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body) => api.put('/periods/template', body),
+    mutationFn: ({ cycle, ...body }) =>
+      api.put(`/periods/templates/${encodeURIComponent(cycle)}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });
       // Périodes/années may have regenerated.

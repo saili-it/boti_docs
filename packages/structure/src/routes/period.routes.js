@@ -1,42 +1,52 @@
 import { z } from 'zod';
 import { activeSchoolId } from '@boti/core';
-import { semesterTemplateService } from '../services/period.service.js';
+import { periodTemplateService } from '../services/period.service.js';
 
 const day = z.number().int().min(1).max(31);
 const month = z.number().int().min(1).max(12);
 
-// The semester template: jour+mois for S1 and S2 (applies to every année).
+const slotSchema = z.object({
+  startDay: day,
+  startMonth: month,
+  endDay: day,
+  endMonth: month,
+});
+
+// One cycle's découpage: type + its 2 (Semestre) or 3 (Trimestre) slots.
+// The service enforces slot count matches the type.
 const saveTemplateSchema = z.object({
-  s1StartDay: day, s1StartMonth: month, s1EndDay: day, s1EndMonth: month,
-  s2StartDay: day, s2StartMonth: month, s2EndDay: day, s2EndMonth: month,
+  type: z.enum(['Semestre', 'Trimestre']),
+  slots: z.array(slotSchema).min(2).max(3),
 });
 
 /**
- * Gestion des périodes — a single semester TEMPLATE per établissement that auto-
- * applies to all années. Mounted under /api/periods. Guarded by academicYear perms.
+ * Gestion des périodes — one template per (établissement, cycle): 2 semestres or
+ * 3 trimestres. Auto-applies to every année. Mounted under /api/periods.
+ * Guarded by academicYear perms.
  */
 export default async function periodRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('academicYear:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('academicYear:write')] };
 
-  // Get the semester template (default created on first access).
-  fastify.get('/template', canRead, async (request) => ({
-    template: await semesterTemplateService.get(activeSchoolId(request)),
+  // All cycle templates (defaults auto-created on first access).
+  fastify.get('/templates', canRead, async (request) => ({
+    templates: await periodTemplateService.list(activeSchoolId(request)),
   }));
 
-  // Save the template — re-syncs Period rows for every année.
-  fastify.put('/template', canWrite, async (request) => {
+  // Save one cycle's template — re-syncs that cycle's Period rows everywhere.
+  fastify.put('/templates/:cycle', canWrite, async (request) => {
     const scope = activeSchoolId(request);
+    const { cycle } = z.object({ cycle: z.string().min(1) }).parse(request.params);
     const body = saveTemplateSchema.parse(request.body);
-    return { template: await semesterTemplateService.save(scope, body) };
+    return { template: await periodTemplateService.save(scope, cycle, body) };
   });
 
-  // The generated periods of a specific année (handy for grades/bulletins later).
+  // The generated periods of a specific année (all cycles).
   fastify.get('/', canRead, async (request) => {
     const scope = activeSchoolId(request);
     const { academicYearId } = z
       .object({ academicYearId: z.string().min(1) })
       .parse(request.query);
-    return { periods: await semesterTemplateService.listForYear(scope, academicYearId) };
+    return { periods: await periodTemplateService.listForYear(scope, academicYearId) };
   });
 }

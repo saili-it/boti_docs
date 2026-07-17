@@ -35,4 +35,4 @@ export { default as planificationRoutes } from './routes/planification.routes.js
 export { planificationService } from './services/planification.service.js';
 
 export { default as periodRoutes } from './routes/period.routes.js';
-export { semesterTemplateService } from './services/period.service.js';
+export { periodTemplateService } from './services/period.service.js';

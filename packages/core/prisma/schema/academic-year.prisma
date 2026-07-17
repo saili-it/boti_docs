@@ -23,13 +23,15 @@ model AcademicYear {
   @@map("academic_years")
 }
 
-// Concrete period rows per année (so evaluations can FK to them). These are
-// GENERATED from the SemesterTemplate — not entered per année by hand.
+// Concrete period rows per (année, cycle) — evaluations FK to them. GENERATED
+// from the cycle's PeriodTemplate, not entered per année by hand. A cycle may
+// run 2 semestres or 3 trimestres, so periods carry their `cycle`.
 model Period {
   id             String   @id @default(cuid())
   academicYearId String
-  type           String   @default("Semestre") // "Semestre" (S1/S2)
-  label          String // "Semestre 1", "Semestre 2"
+  cycle          String // "Préscolaire" | "Primaire" | "Collège" | "Lycée"
+  type           String   @default("Semestre") // "Semestre" (2) | "Trimestre" (3)
+  label          String // "Semestre 1", "Trimestre 2"…
   startDate      DateTime
   endDate        DateTime
   order          Int
@@ -38,30 +40,46 @@ model Period {
 
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
 
-  // One row per (année, order) — enables idempotent regeneration from the template.
-  @@unique([academicYearId, order])
+  // One row per (année, cycle, order) — idempotent regeneration from the template.
+  @@unique([academicYearId, cycle, order])
   @@index([academicYearId])
   @@map("periods")
 }
 
-// The semester schedule defined ONCE per établissement (jour+mois pattern for
-// S1 and S2). Every année derives its concrete Period rows from this template,
-// so the calendar is hands-off — no per-année setup. See module_01 §D.
-model SemesterTemplate {
-  id          String   @id @default(cuid())
-  schoolId    String   @unique
-  s1StartDay   Int @default(1)
-  s1StartMonth Int @default(9) // September
-  s1EndDay     Int @default(31)
-  s1EndMonth   Int @default(1) // January (wraps into next year)
-  s2StartDay   Int @default(1)
-  s2StartMonth Int @default(2) // February
-  s2EndDay     Int @default(30)
-  s2EndMonth   Int @default(6) // June
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+// The période schedule defined ONCE per (établissement, cycle). Each cycle picks
+// its découpage — 2 semestres OR 3 trimestres — and the day+month bounds of each,
+// held as PeriodTemplateSlot rows. Every année derives its concrete Period rows
+// from these, so the calendar is hands-off. See module_01 §D.
+model PeriodTemplate {
+  id        String   @id @default(cuid())
+  schoolId  String
+  cycle     String // "Préscolaire" | "Primaire" | "Collège" | "Lycée"
+  type      String   @default("Semestre") // "Semestre" (2 slots) | "Trimestre" (3 slots)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  school School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  slots  PeriodTemplateSlot[]
 
-  @@map("semester_templates")
+  // One template per (école, cycle).
+  @@unique([schoolId, cycle])
+  @@index([schoolId])
+  @@map("period_templates")
+}
+
+// One période boundary of a template (jour+mois only — the année is inferred).
+model PeriodTemplateSlot {
+  id         String @id @default(cuid())
+  templateId String
+  order      Int
+  startDay   Int
+  startMonth Int
+  endDay     Int
+  endMonth   Int
+
+  template PeriodTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, order])
+  @@index([templateId])
+  @@map("period_template_slots")
 }

@@ -29,7 +29,7 @@ model School {
   bankAccounts    BankAccount[]
   enrollmentObjectives EnrollmentObjective[]
   enrollments          Enrollment[]
-  semesterTemplate     SemesterTemplate?
+  periodTemplates      PeriodTemplate[]
   services        Service[]
   grilleTarifs    GrilleTarif[]
   levelTuitions   LevelTuition[]

@@ -35,8 +35,8 @@ export const academicYearService = {
     });
     // Generate each année's semester periods from the template (idempotent), so
     // périodes exist automatically without any per-année setup.
-    const { semesterTemplateService } = await import('./period.service.js');
-    for (const y of years) await semesterTemplateService.ensurePeriods(scope, y);
+    const { periodTemplateService } = await import('./period.service.js');
+    for (const y of years) await periodTemplateService.ensurePeriods(scope, y);
     return years;
   },
 
