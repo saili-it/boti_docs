@@ -1,6 +1,7 @@
-import { prisma, NotFoundError, ForbiddenError, BadRequestError } from '@boti/core';
+import { prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '@boti/core';
 import { STUDENT_STATUS } from '../schemas/student.schema.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
+import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
 
 const INCLUDE = {
   parent: {
@@ -244,13 +245,34 @@ export const studentService = {
   },
 
   /**
-   * Hard delete — removes the student permanently from the DB. Enrollments,
-   * attendances and grades cascade (per the schema FKs), so there is no
-   * "remove enrollments first" step. The `reason` is for the audit log only
-   * (the row itself is gone).
+   * Hard delete — removes the student permanently. Reserved for records created
+   * by mistake: it is BLOCKED once the student has any real history, because the
+   * delete cascades enrollments away and detaches (SetNull) the inscriptions
+   * that carry the factures/reçus/paiements — erasing an enrolled, billed élève.
+   * Archive (soft, reversible) is the correct path for a real student. The
+   * `reason` is for the audit log.
    */
   async remove(scope, id, reason) {
     const student = await this.getById(scope, id);
+    const [enrollments, inscriptions] = await Promise.all([
+      prisma.enrollment.count({ where: { studentId: id } }),
+      prisma.inscription.count({
+        where: {
+          studentId: id,
+          status: { in: [INSCRIPTION_STATUS.VALIDATED, INSCRIPTION_STATUS.COMPLETED] },
+        },
+      }),
+    ]);
+    const blockers = [
+      enrollments && `${enrollments} enrôlement(s)`,
+      inscriptions && `${inscriptions} inscription(s) facturée(s)`,
+    ].filter(Boolean);
+    if (blockers.length > 0) {
+      throw new ConflictError(
+        `Impossible de supprimer définitivement l'élève : il a ${blockers.join(', ')}. ` +
+          `Archivez-le plutôt pour conserver son historique (scolarité, factures, reçus).`
+      );
+    }
     // Audit line (the row is about to be physically removed).
     console.info(
       `[student:delete] ${student.firstName} ${student.lastName} (${id}) dans l'école ${scope} — motif: ${reason ?? '—'}`
