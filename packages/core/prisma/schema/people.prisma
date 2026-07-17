@@ -21,9 +21,7 @@ model User {
   school      School?      @relation(fields: [schoolId], references: [id], onDelete: SetNull)
   employee    Employee?    @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   memberships UserSchool[]
-  teacher     Teacher?
   parent      Parent?
-  tasks       Task[]
 
   @@index([employeeId])
   @@map("users")
@@ -47,18 +45,6 @@ model UserSchool {
   @@index([userId])
   @@index([schoolId])
   @@map("user_schools")
-}
-
-model Teacher {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  evaluations Evaluation[]
-
-  @@map("teachers")
 }
 
 // A Parent is a CLIENT (responsable) of the école. It may optionally be backed by
@@ -111,8 +97,6 @@ model Student {
   parent       Parent?       @relation(fields: [parentId], references: [id], onDelete: SetNull)
   guardianLinks StudentGuardian[]
   enrollments  Enrollment[]
-  attendances  Attendance[]
-  grades       Grade[]
   inscriptions Inscription[] // the inscriptions for this student (new + réinscriptions)
   endOfYearDecisions EndOfYearDecision[]
 

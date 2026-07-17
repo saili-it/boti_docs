@@ -1,5 +1,5 @@
 // ============================================================================
-// Enrollments & Attendance
+// Enrollments
 // ============================================================================
 
 // An enrollment registers a student into a NIVEAU for an année scolaire.
@@ -29,71 +29,5 @@ model Enrollment {
   @@map("enrollments")
 }
 
-model Attendance {
-  id        String   @id @default(cuid())
-  classId   String
-  studentId String
-  date      DateTime
-  status    String // "present", "absent", "late", "justified"
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([classId, studentId, date])
-  @@map("attendances")
-}
-
-// ============================================================================
-// Academic Records
-// ============================================================================
-
-model Subject {
-  id          String   @id @default(cuid())
-  name        String
-  coefficient Float    @default(1)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  evaluations Evaluation[]
-
-  @@map("subjects")
-}
-
-model Evaluation {
-  id        String   @id @default(cuid())
-  classId   String
-  periodId  String
-  subjectId String
-  teacherId String?
-  type      String // "exam", "test", "quiz"
-  maxScore  Float    @default(20)
-  status    String   @default("draft") // "draft", "pending", "validated", "locked"
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  class   Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  period  Period   @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  subject Subject  @relation(fields: [subjectId], references: [id])
-  teacher Teacher? @relation(fields: [teacherId], references: [id])
-  grades  Grade[]
-
-  @@map("evaluations")
-}
-
-model Grade {
-  id           String   @id @default(cuid())
-  evaluationId String
-  studentId    String
-  score        Float?
-  comment      String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-  student    Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([evaluationId, studentId])
-  @@map("grades")
-}
+// NOTE: attendance, subjects, evaluations & grades (notes/bulletins) belong to
+// the future pedagogic module, which will define its own schema when built.

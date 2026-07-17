@@ -21,8 +21,6 @@ model Class {
   site         Site?        @relation(fields: [siteId], references: [id])
 
   enrollments Enrollment[]
-  attendances Attendance[]
-  evaluations Evaluation[]
 
   @@unique([academicYearId, levelId, section, siteId])
   @@map("classes")

@@ -37,7 +37,6 @@ model Period {
   updatedAt      DateTime @updatedAt
 
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
-  evaluations  Evaluation[]
 
   // One row per (année, order) — enables idempotent regeneration from the template.
   @@unique([academicYearId, order])
