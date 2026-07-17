@@ -59,6 +59,8 @@ services:
       HOST: "0.0.0.0"
       DATABASE_URL: "postgresql://boti_user:boti_password@postgres:5432/boti_dev?schema=public"
       JWT_SECRET: "demo_jwt_secret_change_me_for_real_deployments"
+      # Guards POST /auth/register (internal provisioning). Change for real use.
+      INTERNAL_API_TOKEN: "demo_internal_token_change_me_1234"
       CORS_ORIGIN: "http://localhost:8081"
       # MinIO (object storage)
       MINIO_ENDPOINT: minio

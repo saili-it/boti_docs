@@ -13,6 +13,9 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  // Secret for internal provisioning endpoints (POST /auth/register). When
+  // unset, those endpoints are disabled entirely.
+  INTERNAL_API_TOKEN: z.string().min(16).optional(),
   CORS_ORIGIN: z.string().default('http://localhost:3001'),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])

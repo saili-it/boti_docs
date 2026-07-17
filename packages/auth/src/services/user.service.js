@@ -7,6 +7,7 @@ import {
   BadRequestError,
   ForbiddenError,
   ROLES,
+  invalidateUserState,
 } from '@boti/core';
 
 /** Never expose the password hash. */
@@ -117,12 +118,15 @@ export const userService = {
     }
 
     const updated = await prisma.user.update({ where: { id }, data: patch, select: PUBLIC_SELECT });
+    // Deactivation / role change must bite immediately, not after the cache TTL.
+    invalidateUserState(id);
     return withDisplayName(updated);
   },
 
   async remove(scope, id) {
     await this.getById(scope, id);
     await prisma.user.delete({ where: { id } });
+    invalidateUserState(id);
   },
 };
 

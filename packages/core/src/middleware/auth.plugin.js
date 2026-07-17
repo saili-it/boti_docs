@@ -7,6 +7,7 @@ import {
   loadPermissions,
 } from '../services/rbac.service.js';
 import { UnauthorizedError, ForbiddenError } from '../errors/index.js';
+import { getUserState } from '../auth/user-state.js';
 
 /**
  * Core auth plugin. Registers JWT support and decorates the instance with:
@@ -34,11 +35,33 @@ async function authPlugin(fastify, opts) {
   });
 
   // Verify the bearer token and attach the decoded identity to request.user.
+  // Then re-validate the claims against current DB state (cached ~1 min): a
+  // deactivated/deleted user, a demoted admin or a revoked membership must not
+  // keep access for the remaining lifetime of a stateless JWT.
   fastify.decorate('authenticate', async function authenticate(request) {
     try {
       await request.jwtVerify();
     } catch {
       throw new UnauthorizedError('Jeton d’authentification invalide ou manquant');
+    }
+
+    const state = await getUserState(request.user.sub);
+    if (!state || !state.isActive) {
+      throw new UnauthorizedError('Compte désactivé');
+    }
+    if (request.user.isAdmin && !state.isAdmin) {
+      throw new UnauthorizedError('Privilèges administrateur révoqués');
+    }
+    const { schoolId, role, isAdmin } = request.user;
+    if (schoolId && role && !isAdmin) {
+      const stillMember = state.memberships.some(
+        (m) => m.schoolId === schoolId && m.role === role
+      );
+      if (!stillMember) {
+        throw new UnauthorizedError(
+          'Accès à cet établissement révoqué. Reconnectez-vous.'
+        );
+      }
     }
   });
 

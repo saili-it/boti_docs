@@ -1,7 +1,11 @@
-import { User, Building2, Check, ArrowRightLeft } from 'lucide-react';
+import { useState } from 'react';
+import { User, Building2, Check, ArrowRightLeft, KeyRound } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSelectSchool } from './use-auth';
 import { toast } from '@/stores/toast.store';
@@ -65,6 +69,9 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
+      {/* Self-service password change */}
+      <ChangePasswordCard />
+
       {/* Établissements the user is affected to */}
       <Card>
         <CardHeader>
@@ -112,6 +119,63 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function ChangePasswordCard() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (next.length < 8) return toast.error('Le nouveau mot de passe doit faire au moins 8 caractères');
+    if (next !== confirm) return toast.error('La confirmation ne correspond pas');
+    setSaving(true);
+    try {
+      await api.post('/auth/change-password', { currentPassword: current, newPassword: next });
+      toast.success('Mot de passe modifié');
+      setCurrent(''); setNext(''); setConfirm('');
+    } catch (err) {
+      toast.error(err.message || 'Impossible de modifier le mot de passe');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <KeyRound className="h-4 w-4" /> Changer mon mot de passe
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="grid max-w-xl grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-current">Mot de passe actuel</Label>
+            <Input id="pw-current" type="password" autoComplete="current-password"
+              value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-new">Nouveau mot de passe</Label>
+            <Input id="pw-new" type="password" autoComplete="new-password"
+              value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pw-confirm">Confirmation</Label>
+            <Input id="pw-confirm" type="password" autoComplete="new-password"
+              value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
+          </div>
+          <div className="sm:col-span-3">
+            <Button type="submit" disabled={saving || !current || !next || !confirm}>
+              {saving ? 'Modification…' : 'Modifier le mot de passe'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 

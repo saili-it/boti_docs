@@ -2,6 +2,7 @@ import {
   prisma,
   roleHasPermission,
   refreshPermissions,
+  invalidateUserState,
   NotFoundError,
   BadRequestError,
   ConflictError,
@@ -78,6 +79,7 @@ export const membershipService = {
     }
     await prisma.userSchool.create({ data: { userId, schoolId, role } });
     await refreshPermissions();
+    invalidateUserState(userId);
     return this.listForUser(userId);
   },
 
@@ -94,6 +96,7 @@ export const membershipService = {
       data: { role },
     });
     await refreshPermissions();
+    invalidateUserState(userId);
     return this.listForUser(userId);
   },
 
@@ -108,6 +111,7 @@ export const membershipService = {
       where: { userId_schoolId: { userId, schoolId } },
     });
     await refreshPermissions();
+    invalidateUserState(userId);
     return this.listForUser(userId);
   },
 };

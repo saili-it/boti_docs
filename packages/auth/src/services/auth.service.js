@@ -57,10 +57,15 @@ export const authService = {
       data: {
         ...input,
         password,
-        // Mirror the home école/role as the user's first membership.
-        memberships: {
-          create: { schoolId: input.schoolId, role: input.role ?? ROLES.PARENT },
-        },
+        // Mirror the home école/role as the user's first membership. An admin
+        // is école-independent and may have no membership at all.
+        ...(input.schoolId
+          ? {
+              memberships: {
+                create: { schoolId: input.schoolId, role: input.role ?? ROLES.PARENT },
+              },
+            }
+          : {}),
       },
       select: PUBLIC_USER_SELECT,
     });
@@ -80,6 +85,22 @@ export const authService = {
     // Re-fetch the public shape (with employee) so the display name resolves.
     const safe = await prisma.user.findUnique({ where: { id: user.id }, select: PUBLIC_USER_SELECT });
     return withDisplayName(safe);
+  },
+
+  /** Self-service password change — the user must prove the current one. */
+  async changePassword(userId, currentPassword, newPassword) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedError('Compte introuvable ou désactivé');
+    }
+    const ok = await verifyPassword(currentPassword, user.password);
+    if (!ok) {
+      throw new UnauthorizedError('Mot de passe actuel incorrect');
+    }
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password: await hashPassword(newPassword) },
+    });
   },
 
   /** The écoles this user may enter (the switcher's options). */

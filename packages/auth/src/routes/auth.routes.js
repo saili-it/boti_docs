@@ -1,6 +1,30 @@
-import { ROLES } from '@boti/core';
-import { registerSchema, loginSchema, selectSchoolSchema } from '../schemas/auth.schema.js';
+import { timingSafeEqual } from 'node:crypto';
+import { ROLES, config, UnauthorizedError } from '@boti/core';
+import {
+  registerSchema,
+  loginSchema,
+  selectSchoolSchema,
+  changePasswordSchema,
+} from '../schemas/auth.schema.js';
 import { authService } from '../services/auth.service.js';
+
+/**
+ * Guard for internal provisioning endpoints: constant-time comparison of the
+ * `x-internal-token` header against INTERNAL_API_TOKEN. Disabled (always 401)
+ * when the env var is not configured.
+ */
+function requireInternalToken(request) {
+  const expected = config.INTERNAL_API_TOKEN;
+  const provided = request.headers['x-internal-token'];
+  if (!expected || typeof provided !== 'string') {
+    throw new UnauthorizedError('Jeton interne requis');
+  }
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    throw new UnauthorizedError('Jeton interne invalide');
+  }
+}
 
 /**
  * Auth routes. Two-step login for multi-établissement access:
@@ -13,8 +37,12 @@ import { authService } from '../services/auth.service.js';
  * school is selected. Switching écoles = calling /select-school again.
  */
 export default async function authRoutes(fastify) {
-  // POST /register — create a user account (+ home-école membership).
+  // POST /register — INTERNAL PROVISIONING ONLY (e.g. create an admin account
+  // from a deployment script). Guarded by INTERNAL_API_TOKEN passed as the
+  // `x-internal-token` header; the endpoint is disabled when the env var is
+  // unset. Regular account creation goes through POST /api/users (RBAC).
   fastify.post('/register', async (request, reply) => {
+    requireInternalToken(request);
     const body = registerSchema.parse(request.body);
     const user = await authService.register(body);
     return reply.code(201).send({ user });
@@ -61,6 +89,22 @@ export default async function authRoutes(fastify) {
         role: m.role,
       });
       return reply.send({ token, membership: m });
+    }
+  );
+
+  // POST /change-password — self-service: prove the current password, set a
+  // new one. Works with the identity token (no école selection needed).
+  fastify.post(
+    '/change-password',
+    { preHandler: [fastify.authenticate] },
+    async (request, reply) => {
+      const body = changePasswordSchema.parse(request.body);
+      await authService.changePassword(
+        request.user.sub,
+        body.currentPassword,
+        body.newPassword
+      );
+      return reply.code(204).send();
     }
   );
 
