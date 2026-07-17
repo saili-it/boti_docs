@@ -33,23 +33,51 @@ export const levelService = {
     return prisma.level.update({ where: { id }, data, include: INCLUDE });
   },
 
+  /**
+   * Delete a level — ONLY when nothing references it. Some FKs would raise
+   * (classes/enrollments/inscriptions/objectives), others cascade silently
+   * (grille/scolarité/tests wiped) or set-null silently (levels pointing here as
+   * their nextLevel — the progression chain breaks). Any reference blocks the
+   * delete; deactivate (isActive:false) to retire a niveau while keeping it.
+   */
   async remove(id) {
     await this.getById(id);
-    // A level is referenced by classes, enrollments and inscriptions. Block the
-    // delete with a clear message rather than letting the DB raise a FK error.
-    const [classes, enrollments, inscriptions] = await Promise.all([
+    const [
+      classes,
+      enrollments,
+      inscriptions,
+      preinscriptions,
+      objectives,
+      grille,
+      tuitions,
+      tests,
+      prevLevels,
+    ] = await Promise.all([
       prisma.class.count({ where: { levelId: id } }),
       prisma.enrollment.count({ where: { levelId: id } }),
       prisma.inscription.count({ where: { levelId: id } }),
+      prisma.preinscription.count({ where: { levelId: id } }),
+      prisma.enrollmentObjective.count({ where: { levelId: id } }),
+      prisma.grilleTarif.count({ where: { levelId: id } }),
+      prisma.levelTuition.count({ where: { levelId: id } }),
+      prisma.testTemplate.count({ where: { levelId: id } }),
+      prisma.level.count({ where: { nextLevelId: id } }),
     ]);
     const blockers = [
       classes && `${classes} classe(s)`,
-      enrollments && `${enrollments} inscription(s)`,
+      enrollments && `${enrollments} enrôlement(s)`,
       inscriptions && `${inscriptions} inscription(s)`,
+      preinscriptions && `${preinscriptions} préinscription(s)`,
+      objectives && `${objectives} objectif(s) de planification`,
+      grille && `${grille} ligne(s) de grille tarifaire`,
+      tuitions && `${tuitions} tarif(s) de scolarité`,
+      tests && `${tests} test(s) d'admission`,
+      prevLevels && `${prevLevels} niveau(x) qui le référencent comme niveau suivant`,
     ].filter(Boolean);
     if (blockers.length > 0) {
       throw new ConflictError(
-        `Impossible de supprimer le niveau : il est utilisé par ${blockers.join(', ')}`
+        `Impossible de supprimer le niveau : il est utilisé par ${blockers.join(', ')}. ` +
+          `Désactivez-le plutôt pour le retirer sans casser ces liens.`
       );
     }
     await prisma.level.delete({ where: { id } });
