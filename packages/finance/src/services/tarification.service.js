@@ -77,6 +77,32 @@ export const serviceService = {
     if (tarifs) await syncTarifs(scope, id, tarifs);
     return this.getWithTarifs(scope, id);
   },
+
+  /**
+   * Delete a service — ONLY when no dossier uses it. inscription_services
+   * cascades, so a blind delete would silently drop the service from every
+   * PENDING inscription's basket (their generated facture would then be wrong),
+   * and wipe its grille tarifaire. Any usage blocks it; deactivate
+   * (isActive:false) to retire a service while keeping dossiers intact.
+   */
+  async remove(scope, id) {
+    await serviceCrud.getById(scope, id);
+    const [inBaskets, billed] = await Promise.all([
+      prisma.inscriptionService.count({ where: { serviceId: id } }),
+      prisma.factureLine.count({ where: { serviceId: id } }),
+    ]);
+    const blockers = [
+      inBaskets && `${inBaskets} dossier(s) d'inscription`,
+      billed && `${billed} ligne(s) de facture`,
+    ].filter(Boolean);
+    if (blockers.length > 0) {
+      throw new ConflictError(
+        `Impossible de supprimer le service : il est utilisé par ${blockers.join(', ')}. ` +
+          `Désactivez-le plutôt pour le retirer sans corrompre ces dossiers.`
+      );
+    }
+    await serviceCrud.remove(scope, id);
+  },
 };
 
 /** Upsert the given tarif lines for a service; remove lines no longer present. */
