@@ -5,6 +5,7 @@ import {
   listStudentQuery,
   archiveStudentSchema,
   deleteStudentSchema,
+  searchParentsQuery,
 } from '../schemas/student.schema.js';
 import { studentService } from '../services/student.service.js';
 
@@ -19,6 +20,11 @@ export default async function studentRoutes(fastify) {
     const query = listStudentQuery.parse(request.query);
     return { students: await studentService.list(scope, query) };
   });
+
+  // Search existing parents (for the "select existing parent" path in the form).
+  fastify.get('/parents/search', canRead, async (request) => ({
+    parents: await studentService.searchParents(activeSchoolId(request), searchParentsQuery.parse(request.query)),
+  }));
 
   fastify.get('/:id', canRead, async (request) => ({
     student: await studentService.getById(activeSchoolId(request), request.params.id),

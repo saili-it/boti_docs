@@ -83,9 +83,21 @@ model Student {
   parentId    String?
   firstName   String
   lastName    String
+  firstNameAr String? // Prénom en arabe
+  lastNameAr  String? // Nom en arabe
   dateOfBirth DateTime? // optional — minimal data at inscription, completed later
+  birthPlace  String? // Lieu de naissance
   masarCode   String?
+  matricule   String? // Matricule interne (auto-généré si absent)
+  cin         String? // CIN (si applicable)
   gender      String?
+  email       String?
+  phone       String? // GSM
+  address     String? // Adresse
+  quartier    String? // Quartier
+  previousSchool String? // Ancien établissement
+  inscriptionDate DateTime? // Date d'inscription
+  entryDate       DateTime? // Date d'entrée (référence pour les services financiers)
   photo       String?
   // Lifecycle: "active" | "archived". Archiving is a soft, reversible state with
   // a motif (e.g. départ, exclusion). Deletion is a hard remove (see service).
@@ -104,6 +116,8 @@ model Student {
   inscriptions Inscription[] // the inscriptions for this student (new + réinscriptions)
   endOfYearDecisions EndOfYearDecision[]
 
+  // Matricules are sequenced per école — enforce it (NULLs exempt).
+  @@unique([schoolId, matricule])
   @@index([schoolId])
   @@map("students")
 }

@@ -1,7 +1,15 @@
-import { prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '@boti/core';
+import {
+  prisma,
+  NotFoundError,
+  ForbiddenError,
+  BadRequestError,
+  ConflictError,
+  assertYearWritable,
+} from '@boti/core';
 import { STUDENT_STATUS } from '../schemas/student.schema.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
+import { nextSequence } from './sequence.service.js';
 
 const INCLUDE = {
   parent: {
@@ -202,9 +210,114 @@ export const studentService = {
     };
   },
 
+  /** Search existing parents (clients) of the école — for the "select" path. */
+  async searchParents(scope, { q, limit = 20 } = {}) {
+    const search = q?.trim();
+    return prisma.parent.findMany({
+      where: {
+        schoolId: scope,
+        ...(search
+          ? {
+              OR: [
+                { firstName: { contains: search, mode: 'insensitive' } },
+                { lastName: { contains: search, mode: 'insensitive' } },
+                { phone: { contains: search, mode: 'insensitive' } },
+                { email: { contains: search, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: Math.min(limit, 50),
+      select: { id: true, firstName: true, lastName: true, phone: true, email: true },
+    });
+  },
+
+  /**
+   * Create a student — the full "Nouvel élève" form. Beyond the student's own
+   * fields it optionally: enrolls the student into a niveau/année (creates an
+   * Enrollment), links a parent (an existing one by `parentId`, or a new one
+   * from `newParent`) as the PRIMARY tuteur, and auto-generates a matricule when
+   * none is supplied. All in one transaction. Blocked on an archived année.
+   */
   async create(scope, data) {
-    if (data.parentId) await assertParentExists(data.parentId);
-    return prisma.student.create({ data: { ...data, schoolId: scope }, include: INCLUDE });
+    const {
+      academicYearId,
+      levelId,
+      parentId,
+      newParent,
+      relationship,
+      matricule,
+      ...studentData
+    } = data;
+
+    if (academicYearId) {
+      await assertYearWritable(academicYearId, scope);
+      await assertLevelYear(scope, levelId, academicYearId);
+    }
+    if (parentId) await assertParentExists(parentId, scope);
+
+    return prisma.$transaction(async (tx) => {
+      // 1. Resolve the parent: existing (parentId) or a freshly-created one.
+      let resolvedParentId = parentId ?? null;
+      if (!resolvedParentId && newParent && (newParent.firstName || newParent.lastName || newParent.phone)) {
+        const parent = await tx.parent.create({
+          data: {
+            schoolId: scope,
+            firstName: newParent.firstName ?? null,
+            lastName: newParent.lastName ?? null,
+            phone: newParent.phone ?? null,
+            email: newParent.email ?? null,
+            address: newParent.address ?? null,
+          },
+        });
+        resolvedParentId = parent.id;
+      }
+
+      // 2. Matricule: keep the supplied one, else auto-generate (MAT-YYYY-NNNN).
+      const finalMatricule = matricule?.trim() || (await nextSequence(tx, scope, 'MATRICULE'));
+
+      // 3. Create the student.
+      const student = await tx.student.create({
+        data: {
+          ...studentData,
+          schoolId: scope,
+          matricule: finalMatricule,
+          parentId: resolvedParentId,
+        },
+        include: INCLUDE,
+      });
+
+      // 4. Primary tuteur link (mirrors Student.parentId; drives fiche/fratrie).
+      if (resolvedParentId) {
+        await tx.studentGuardian.upsert({
+          where: { studentId_parentId: { studentId: student.id, parentId: resolvedParentId } },
+          create: {
+            studentId: student.id,
+            parentId: resolvedParentId,
+            relationship: relationship ?? 'tuteur',
+            isPrimary: true,
+          },
+          update: {},
+        });
+      }
+
+      // 5. Enroll into the niveau/année when provided (classId NULL — affectation later).
+      if (academicYearId && levelId) {
+        await tx.enrollment.create({
+          data: {
+            schoolId: scope,
+            studentId: student.id,
+            levelId,
+            academicYearId,
+            classId: null,
+            status: ENROLLMENT_STATUS.ACTIVE,
+          },
+        });
+      }
+
+      return student;
+    });
   },
 
   async update(scope, id, data) {
@@ -281,7 +394,23 @@ export const studentService = {
   },
 };
 
-async function assertParentExists(parentId) {
+async function assertParentExists(parentId, scope) {
   const parent = await prisma.parent.findUnique({ where: { id: parentId } });
   if (!parent) throw new BadRequestError("Le parent référencé n'existe pas");
+  if (scope && parent.schoolId && parent.schoolId !== scope) {
+    throw new ForbiddenError("Le parent appartient à un autre établissement");
+  }
+}
+
+/** The niveau + année must exist and belong to the école. */
+async function assertLevelYear(scope, levelId, academicYearId) {
+  if (!levelId) throw new BadRequestError('Le niveau est requis pour inscrire dans une année');
+  const [level, year] = await Promise.all([
+    prisma.level.findUnique({ where: { id: levelId } }),
+    prisma.academicYear.findUnique({ where: { id: academicYearId } }),
+  ]);
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
+  if (!year || year.schoolId !== scope) {
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
+  }
 }
