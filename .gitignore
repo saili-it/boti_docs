@@ -30,3 +30,6 @@ Thumbs.db
 
 # Build
 .turbo
+
+# Local DB backups
+backups/
