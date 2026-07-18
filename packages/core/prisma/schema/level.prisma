@@ -24,6 +24,7 @@ model Level {
   enrollments     Enrollment[]
   inscriptions    Inscription[]
   preinscriptions Preinscription[]
+  prospectStudents ProspectStudent[]
   enrollmentObjectives EnrollmentObjective[]
   grilleTarifs    GrilleTarif[]
   tuitions        LevelTuition[]

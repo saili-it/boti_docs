@@ -65,7 +65,10 @@ model TestOption {
 // public tokenised link; one submission then locked.
 model TestAttempt {
   id            String @id @default(cuid())
-  inscriptionId String
+  // A test belongs to EITHER a prospect student (new front-door flow) or an
+  // inscription (legacy). Exactly one is set.
+  inscriptionId     String?
+  prospectStudentId String?
   templateId    String
   token         String @unique // secret for the public /test/:token link
 
@@ -81,11 +84,13 @@ model TestAttempt {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  inscription Inscription  @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
-  template    TestTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  answers     TestAnswer[]
+  inscription     Inscription?     @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  prospectStudent ProspectStudent? @relation(fields: [prospectStudentId], references: [id], onDelete: Cascade)
+  template        TestTemplate     @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  answers         TestAnswer[]
 
   @@index([inscriptionId])
+  @@index([prospectStudentId])
   @@index([templateId])
   @@map("test_attempts")
 }

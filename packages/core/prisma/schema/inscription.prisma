@@ -99,6 +99,8 @@ model Inscription {
   // Admission test attempt(s) — auto-created if the niveau has a test template.
   // Usually one; a retest decision creates another.
   testAttempts      TestAttempt[]
+  // The prospect student this inscription was converted from (if any).
+  prospectStudent   ProspectStudent?
 
   // A student has at most one inscription per année (blocks double re-enrollment).
   @@unique([studentId, academicYearId])

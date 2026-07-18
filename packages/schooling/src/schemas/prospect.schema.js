@@ -12,8 +12,24 @@ export const PROSPECT_SOURCE = {
 };
 const PROSPECT_SOURCES = Object.values(PROSPECT_SOURCE);
 
-// A prospect (parent/lead) — captured at step 1 of an inscription. Reusable
-// across siblings. `sourceDetail` is only meaningful when source = "other".
+export const ADMISSION_RESULT = { PENDING: 'pending', ADMIS: 'admis', NON_ADMIS: 'non_admis' };
+
+// A student captured in the family file (parent + students).
+const prospectStudentSchema = z.object({
+  firstName: z.string().min(1).max(80),
+  lastName: z.string().min(1).max(80),
+  firstNameAr: z.string().max(80).optional().nullable(),
+  lastNameAr: z.string().max(80).optional().nullable(),
+  gender: z.enum(['M', 'F']).optional().nullable(),
+  dateOfBirth: z.coerce.date().optional().nullable(),
+  birthPlace: z.string().max(120).optional().nullable(),
+  masarCode: z.string().max(40).optional().nullable(),
+  academicYearId: z.string().min(1),
+  levelId: z.string().min(1),
+});
+
+// A prospect = the family admission file: parent + one or more students, plus a
+// finance-visible note. `sourceDetail` is only meaningful when source = "other".
 export const createProspectSchema = z
   .object({
     firstName: z.string().min(1).max(80),
@@ -23,11 +39,19 @@ export const createProspectSchema = z
     address: z.string().max(240).optional().nullable(),
     source: z.enum(PROSPECT_SOURCES),
     sourceDetail: z.string().max(160).optional().nullable(),
+    note: z.string().max(1000).optional().nullable(),
+    students: z.array(prospectStudentSchema).min(1, 'Au moins un élève est requis'),
   })
   .refine((d) => d.source !== PROSPECT_SOURCE.OTHER || (d.sourceDetail && d.sourceDetail.trim()), {
     message: 'Précisez la source quand « Autre » est sélectionné',
     path: ['sourceDetail'],
   });
+
+export const setNoteSchema = z.object({ note: z.string().max(1000).optional().nullable() });
+export const setAdmissionSchema = z.object({
+  prospectStudentId: z.string().min(1),
+  admissionResult: z.enum([ADMISSION_RESULT.PENDING, ADMISSION_RESULT.ADMIS, ADMISSION_RESULT.NON_ADMIS]),
+});
 
 export const updateProspectSchema = z
   .object({
@@ -38,11 +62,13 @@ export const updateProspectSchema = z
     address: z.string().max(240).optional().nullable(),
     source: z.enum(PROSPECT_SOURCES).optional(),
     sourceDetail: z.string().max(160).optional().nullable(),
+    note: z.string().max(1000).optional().nullable(),
   })
   .refine((d) => Object.keys(d).length > 0, { message: 'At least one field is required' });
 
 export const listProspectQuery = z.object({
   source: z.enum(PROSPECT_SOURCES).optional(),
+  status: z.enum(['nouveau', 'converti']).optional(),
   q: z.string().max(120).optional(),
 });
 

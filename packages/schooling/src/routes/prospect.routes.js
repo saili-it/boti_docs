@@ -3,6 +3,8 @@ import {
   createProspectSchema,
   updateProspectSchema,
   listProspectQuery,
+  setNoteSchema,
+  setAdmissionSchema,
 } from '../schemas/prospect.schema.js';
 import { prospectService } from '../services/prospect.service.js';
 
@@ -42,4 +44,25 @@ export default async function prospectRoutes(fastify) {
     await prospectService.remove(activeSchoolId(request), request.params.id);
     return reply.code(204).send();
   });
+
+  // Finance-visible secretary note.
+  fastify.put('/:id/note', canWrite, async (request) => {
+    const { note } = setNoteSchema.parse(request.body);
+    return { prospect: await prospectService.setNote(activeSchoolId(request), request.params.id, note) };
+  });
+
+  // Admission decision on one student's test (admis / non_admis / pending).
+  fastify.put('/:id/admission', canWrite, async (request) => {
+    const { prospectStudentId, admissionResult } = setAdmissionSchema.parse(request.body);
+    return {
+      prospect: await prospectService.setAdmission(
+        activeSchoolId(request), request.params.id, prospectStudentId, admissionResult
+      ),
+    };
+  });
+
+  // "Valider tous" — convert the family file to finance (one inscription/student).
+  fastify.put('/:id/validate', canWrite, async (request) => ({
+    prospect: await prospectService.validateAll(activeSchoolId(request), request.params.id),
+  }));
 }

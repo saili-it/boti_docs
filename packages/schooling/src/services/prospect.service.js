@@ -1,21 +1,49 @@
-import { prisma, NotFoundError, ForbiddenError } from '@boti/core';
+import { prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '@boti/core';
+import { testAttemptService } from './test-attempt.service.js';
+import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
 
-const INCLUDE = {
+const LIST_INCLUDE = {
   parent: { select: { id: true } },
-  _count: { select: { inscriptions: true } },
+  _count: { select: { students: true, inscriptions: true } },
 };
 
+// The fiche: parent + all students with their niveau/année, admission decision
+// and admission test attempt (score/status), plus the finance-visible note.
+const FICHE_INCLUDE = {
+  parent: { select: { id: true } },
+  students: {
+    orderBy: { createdAt: 'asc' },
+    include: {
+      level: { select: { id: true, labelFr: true, cycle: true } },
+      academicYear: { select: { id: true, label: true } },
+      testAttempts: {
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true, token: true, status: true, score: true, maxScore: true,
+          scorePercent: true, submittedAt: true,
+        },
+      },
+      inscription: { select: { id: true, status: true } },
+    },
+  },
+};
+
+const ADMISSION = { PENDING: 'pending', ADMIS: 'admis', NON_ADMIS: 'non_admis' };
+
 /**
- * Prospects (leads) — the parent captured at step 1 of an inscription. Persisted
- * as soon as step 1 is completed (so a lead is kept even if the inscription is
- * abandoned) and reused across siblings. Scoped to the active établissement.
+ * Prospects — the FAMILY ADMISSION FILE: a parent + one or more students, each
+ * with their desired niveau/année, an admission test (attached here, at the
+ * prospect stage) and an admission decision. The secretary can leave a note that
+ * finance reads. "Valider tous" converts the file to finance (an Inscription per
+ * student). Scoped to the active établissement.
  */
 export const prospectService = {
-  async list(scope, { source, q } = {}) {
+  async list(scope, { source, status, q } = {}) {
     return prisma.prospect.findMany({
       where: {
         schoolId: scope,
         ...(source ? { source } : {}),
+        ...(status ? { status } : {}),
         ...(q
           ? {
               OR: [
@@ -26,13 +54,14 @@ export const prospectService = {
             }
           : {}),
       },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      include: INCLUDE,
+      orderBy: [{ createdAt: 'desc' }],
+      include: LIST_INCLUDE,
     });
   },
 
+  /** The full fiche (parent + students + tests + note). */
   async getById(scope, id) {
-    const prospect = await prisma.prospect.findUnique({ where: { id }, include: INCLUDE });
+    const prospect = await prisma.prospect.findUnique({ where: { id }, include: FICHE_INCLUDE });
     if (!prospect) throw new NotFoundError('Prospect introuvable');
     if (prospect.schoolId !== scope) {
       throw new ForbiddenError('Prospect appartient à un autre établissement');
@@ -40,30 +69,149 @@ export const prospectService = {
     return prospect;
   },
 
+  /**
+   * Create a family file: the parent + its students. Each student's niveau/année
+   * must belong to the école; if the niveau has an active test template, an
+   * admission test is auto-attached to the student.
+   */
   async create(scope, data) {
-    return prisma.prospect.create({
-      data: { ...normalize(data), schoolId: scope },
-      include: INCLUDE,
+    const { students = [], ...parent } = data;
+    if (!students.length) throw new BadRequestError('Au moins un élève est requis');
+    for (const s of students) await assertLevelYear(scope, s.levelId, s.academicYearId);
+
+    const prospect = await prisma.$transaction(async (tx) => {
+      const p = await tx.prospect.create({
+        data: { ...normalize(parent), schoolId: scope, status: 'nouveau' },
+      });
+      for (const s of students) {
+        const ps = await tx.prospectStudent.create({
+          data: {
+            prospectId: p.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            firstNameAr: s.firstNameAr ?? null,
+            lastNameAr: s.lastNameAr ?? null,
+            gender: s.gender ?? null,
+            dateOfBirth: s.dateOfBirth ?? null,
+            birthPlace: s.birthPlace ?? null,
+            masarCode: s.masarCode ?? null,
+            academicYearId: s.academicYearId,
+            levelId: s.levelId,
+          },
+        });
+        await testAttemptService.createForProspectStudent(scope, ps.id, s.levelId, tx);
+      }
+      return p;
+    });
+    return this.getById(scope, prospect.id);
+  },
+
+  /** Update the parent info + the finance-visible note. */
+  async update(scope, id, data) {
+    await this.getById(scope, id);
+    return prisma.prospect.update({
+      where: { id },
+      data: normalize(data),
+      include: FICHE_INCLUDE,
     });
   },
 
-  async update(scope, id, data) {
+  /** Set the finance-visible secretary note. */
+  async setNote(scope, id, note) {
     await this.getById(scope, id);
-    return prisma.prospect.update({ where: { id }, data: normalize(data), include: INCLUDE });
+    return prisma.prospect.update({
+      where: { id },
+      data: { note: note?.trim() || null },
+      include: FICHE_INCLUDE,
+    });
+  },
+
+  /** Admission decision on one student's test: admis / non_admis / pending. */
+  async setAdmission(scope, id, prospectStudentId, admissionResult) {
+    const prospect = await this.getById(scope, id);
+    const student = prospect.students.find((s) => s.id === prospectStudentId);
+    if (!student) throw new NotFoundError('Élève du prospect introuvable');
+    if (!Object.values(ADMISSION).includes(admissionResult)) {
+      throw new BadRequestError('Décision invalide');
+    }
+    await prisma.prospectStudent.update({
+      where: { id: prospectStudentId },
+      data: { admissionResult },
+    });
+    return this.getById(scope, id);
+  },
+
+  /**
+   * "Valider tous" — convert the family file to finance: create an Inscription
+   * for every student not rejected (non_admis), carrying the admission decision.
+   * Marks the prospect "converti". Idempotent: already-converted students skip.
+   */
+  async validateAll(scope, id) {
+    const prospect = await this.getById(scope, id);
+    const toConvert = prospect.students.filter(
+      (s) => !s.inscription && s.admissionResult !== ADMISSION.NON_ADMIS
+    );
+    if (!toConvert.length) {
+      throw new ConflictError('Aucun élève à convertir (déjà convertis ou non admis)');
+    }
+
+    const contactName = `${prospect.lastName} ${prospect.firstName}`.trim();
+    await prisma.$transaction(async (tx) => {
+      for (const s of toConvert) {
+        const inscription = await tx.inscription.create({
+          data: {
+            schoolId: scope,
+            academicYearId: s.academicYearId,
+            levelId: s.levelId,
+            type: INSCRIPTION_TYPE.NEW,
+            status: INSCRIPTION_STATUS.PENDING,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            lastNameAr: s.lastNameAr ?? null,
+            dateOfBirth: s.dateOfBirth ?? null,
+            birthPlace: s.birthPlace ?? null,
+            gender: s.gender ?? null,
+            masarCode: s.masarCode ?? null,
+            admissionResult: s.admissionResult === ADMISSION.PENDING ? null : s.admissionResult,
+            prospectId: prospect.id,
+            contactName,
+            contactPhone: prospect.phone ?? null,
+            contactEmail: prospect.email ?? null,
+          },
+        });
+        await tx.prospectStudent.update({
+          where: { id: s.id },
+          data: { inscriptionId: inscription.id },
+        });
+      }
+      await tx.prospect.update({ where: { id }, data: { status: 'converti' } });
+    });
+    return this.getById(scope, id);
   },
 
   async remove(scope, id) {
     await this.getById(scope, id);
-    // Inscriptions referencing this prospect keep their snapshotted contact*
-    // fields; the FK is SET NULL on delete.
     await prisma.prospect.delete({ where: { id } });
   },
 };
 
+/** The niveau + année must exist and belong to the école. */
+async function assertLevelYear(scope, levelId, academicYearId) {
+  if (!levelId || !academicYearId) throw new BadRequestError('Niveau et année requis pour chaque élève');
+  const [level, year] = await Promise.all([
+    prisma.level.findUnique({ where: { id: levelId } }),
+    prisma.academicYear.findUnique({ where: { id: academicYearId } }),
+  ]);
+  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
+  if (!year || year.schoolId !== scope) {
+    throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
+  }
+}
+
 /** Normalise empty strings to null for the optional fields. */
 function normalize(data) {
   const out = { ...data };
-  for (const k of ['phone', 'email', 'address', 'sourceDetail']) {
+  for (const k of ['phone', 'email', 'address', 'sourceDetail', 'note']) {
     if (out[k] === '') out[k] = null;
   }
   return out;

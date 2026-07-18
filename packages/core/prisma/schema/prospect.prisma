@@ -28,14 +28,58 @@ model Prospect {
   // Set once this prospect has been converted to a real client (Parent).
   parentId String?
 
+  // Secretary note about the family — VISIBLE TO FINANCE on the fiche.
+  note String?
+  // Family admission file lifecycle: "nouveau" -> "converti" (sent to finance).
+  status String @default("nouveau")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school       School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  parent       Parent?       @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  school       School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  parent       Parent?           @relation(fields: [parentId], references: [id], onDelete: SetNull)
   inscriptions Inscription[]
+  students     ProspectStudent[]
 
   @@index([schoolId])
   @@index([schoolId, lastName])
   @@map("prospects")
+}
+
+// A student captured within a prospect (the family admission file), BEFORE any
+// inscription. Holds the child's info + desired niveau/année, its admission test
+// (attached here, at the prospect stage) and the admission decision. On
+// "Valider tous" the prospect is converted to finance: an Inscription is created
+// from each ProspectStudent.
+model ProspectStudent {
+  id          String    @id @default(cuid())
+  prospectId  String
+  firstName   String
+  lastName    String
+  firstNameAr String?
+  lastNameAr  String?
+  gender      String?
+  dateOfBirth DateTime?
+  birthPlace  String?
+  masarCode   String?
+  academicYearId String
+  levelId        String
+
+  // Admission decision on this student's test: "pending" | "admis" | "non_admis".
+  admissionResult String @default("pending")
+
+  // Set once converted → the inscription this student produced.
+  inscriptionId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prospect     Prospect      @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level        Level         @relation(fields: [levelId], references: [id])
+  inscription  Inscription?  @relation(fields: [inscriptionId], references: [id], onDelete: SetNull)
+  testAttempts TestAttempt[]
+
+  @@index([prospectId])
+  @@map("prospect_students")
 }

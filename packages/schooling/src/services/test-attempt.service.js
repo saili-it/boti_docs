@@ -30,6 +30,24 @@ export const testAttemptService = {
     });
   },
 
+  /** Attach an admission test to a prospect student (front-door flow). */
+  async createForProspectStudent(scope, prospectStudentId, levelId, client = prisma) {
+    const template = await client.testTemplate.findFirst({
+      where: { schoolId: scope, levelId, isActive: true },
+      select: { id: true },
+    });
+    if (!template) return null;
+
+    return client.testAttempt.create({
+      data: {
+        prospectStudentId,
+        templateId: template.id,
+        token: generateToken(),
+        status: 'pending',
+      },
+    });
+  },
+
   /**
    * PUBLIC: fetch an attempt by its token for the applicant to take. Strips the
    * correct-answer flags (never leak them to the client). Throws if already
