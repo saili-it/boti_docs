@@ -43,6 +43,8 @@ export default function ResourcePage({
   allowCreate = true,
   // Set true to hide the built-in delete button (page provides its own via rowActions).
   hideDelete = false,
+  // Set false to hide the built-in edit button (e.g. auto-managed resources).
+  allowEdit = true,
   searchable,
   // Optional: override the delete flow. Receives the row; should perform the
   // delete itself and return true if the row was handled (skip default delete).
@@ -238,14 +240,16 @@ export default function ResourcePage({
                           {rowActions && rowActions(row)}
                           {canWrite && (
                             <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Modifier"
-                                onClick={() => openEdit(row)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
+                              {allowEdit && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="Modifier"
+                                  onClick={() => openEdit(row)}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              )}
                               {!hideDelete && (
                                 <Button
                                   variant="ghost"

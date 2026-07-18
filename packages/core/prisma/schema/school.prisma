@@ -9,6 +9,12 @@ model School {
   phone         String?
   email         String?
   logo          String?
+  // Academic-year calendar (day+month pattern). Set once; academic years are
+  // generated automatically from it — no per-year creation. Default 01/09 → 30/06.
+  yearStartDay   Int @default(1)
+  yearStartMonth Int @default(9)
+  yearEndDay     Int @default(30)
+  yearEndMonth   Int @default(6)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

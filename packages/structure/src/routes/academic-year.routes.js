@@ -1,11 +1,21 @@
+import { z } from 'zod';
 import { activeSchoolId } from '@boti/core';
-import {
-  createAcademicYearSchema,
-  updateAcademicYearSchema,
-} from '../schemas/academic-year.schema.js';
 import { academicYearService } from '../services/academic-year.service.js';
 
-/** CRUD for Academic Years — scoped to the active établissement. */
+const day = z.number().int().min(1).max(31);
+const month = z.number().int().min(1).max(12);
+const calendarSchema = z.object({
+  yearStartDay: day,
+  yearStartMonth: month,
+  yearEndDay: day,
+  yearEndMonth: month,
+});
+
+/**
+ * Academic years — fully automatic. The admin sets the calendar (start/end
+ * day+month) once; years are generated and their lifecycle managed from it.
+ * Scoped to the active établissement.
+ */
 export default async function academicYearRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('academicYear:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('academicYear:write')] };
@@ -18,17 +28,14 @@ export default async function academicYearRoutes(fastify) {
     academicYear: await academicYearService.getById(activeSchoolId(request), request.params.id),
   }));
 
-  fastify.post('/', canWrite, async (request, reply) => {
-    const scope = activeSchoolId(request);
-    const body = createAcademicYearSchema.parse(request.body);
-    const academicYear = await academicYearService.create(scope, body);
-    return reply.code(201).send({ academicYear });
-  });
+  // The academic-year calendar (start/end day+month pattern). One per école.
+  fastify.get('/calendar', canRead, async (request) => ({
+    calendar: await academicYearService.getCalendar(activeSchoolId(request)),
+  }));
 
-  fastify.put('/:id', canWrite, async (request) => {
-    const scope = activeSchoolId(request);
-    const body = updateAcademicYearSchema.parse(request.body);
-    return { academicYear: await academicYearService.update(scope, request.params.id, body) };
+  fastify.put('/calendar', canWrite, async (request) => {
+    const body = calendarSchema.parse(request.body);
+    return { calendar: await academicYearService.updateCalendar(activeSchoolId(request), body) };
   });
 
   fastify.delete('/:id', canWrite, async (request, reply) => {

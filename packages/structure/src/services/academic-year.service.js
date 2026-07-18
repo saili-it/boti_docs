@@ -8,12 +8,14 @@ const INCLUDE = {
 /** All methods are scoped to the active établissement (`scope`). */
 export const academicYearService = {
   /**
-   * List the école's academic years. Management is fully automatic: the admin
-   * defines each year by its dates, and this derives every year's lifecycle
-   * status (upcoming/active/archived) + the operating year from today's date on
-   * each load. No auto-creation, no manual "current"/"next" flag.
+   * List the école's academic years. Fully automatic: from the school's calendar
+   * (a single start/end day+month pattern) it auto-generates the current + next
+   * year (idempotent), then derives every year's lifecycle status
+   * (upcoming/active/archived) + the operating year from today. No per-year
+   * creation, no manual "current"/"next" flag.
    */
   async list(scope, refDate = new Date()) {
+    await ensureYears(scope, refDate);
     await syncStatuses(scope, refDate);
     const years = await prisma.academicYear.findMany({
       where: { schoolId: scope },
@@ -35,48 +37,28 @@ export const academicYearService = {
     return year;
   },
 
-  /**
-   * Create a year from its dates. The label is auto-derived when omitted and the
-   * status is derived from the dates — the admin only supplies start + end.
-   */
-  async create(scope, data) {
-    assertDateOrder(data.startDate, data.endDate);
-    const label = data.label || deriveLabel(data.startDate, data.endDate);
-    try {
-      return await prisma.academicYear.create({
-        data: {
-          schoolId: scope,
-          label,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          status: deriveStatus(data.startDate, data.endDate),
-        },
-        include: INCLUDE,
-      });
-    } catch (err) {
-      throw mapDuplicate(err);
-    }
+  /** The école's academic-year calendar (start/end day+month pattern). */
+  async getCalendar(scope) {
+    const s = await prisma.school.findUnique({
+      where: { id: scope },
+      select: { yearStartDay: true, yearStartMonth: true, yearEndDay: true, yearEndMonth: true },
+    });
+    if (!s) throw new NotFoundError('Établissement introuvable');
+    return s;
   },
 
-  async update(scope, id, data) {
-    const current = await this.getById(scope, id);
-    const { schoolId, ...rest } = data; // école is fixed by scope
-
-    const start = rest.startDate ?? current.startDate;
-    const end = rest.endDate ?? current.endDate;
-    assertDateOrder(start, end);
-
-    // Re-derive the label from the (new) dates unless one was explicitly given.
-    const patch = { ...rest };
-    if (rest.startDate || rest.endDate) {
-      if (!rest.label) patch.label = deriveLabel(start, end);
-      patch.status = deriveStatus(start, end);
-    }
-    try {
-      return await prisma.academicYear.update({ where: { id }, data: patch, include: INCLUDE });
-    } catch (err) {
-      throw mapDuplicate(err);
-    }
+  /**
+   * Update the calendar pattern, then re-align the auto-managed (non-archived)
+   * years to it so the change takes effect immediately. Past/archived years keep
+   * their historical dates.
+   */
+  async updateCalendar(scope, cal) {
+    assertDayMonth(cal.yearStartDay, cal.yearStartMonth);
+    assertDayMonth(cal.yearEndDay, cal.yearEndMonth);
+    await prisma.school.update({ where: { id: scope }, data: cal });
+    // Regenerate current + next from the new pattern (updates their dates).
+    await ensureYears(scope, new Date(), { realign: true });
+    return this.getCalendar(scope);
   },
 
   /**
@@ -137,13 +119,6 @@ export const academicYearService = {
   },
 };
 
-/** Auto-derived label from the dates, e.g. Sept 2025 → June 2026 = "2025/2026". */
-function deriveLabel(startDate, endDate) {
-  const a = new Date(startDate).getUTCFullYear();
-  const b = new Date(endDate).getUTCFullYear();
-  return a === b ? `${a}` : `${a}/${b}`;
-}
-
 /** Lifecycle status from the dates: before start / within / after end. */
 function deriveStatus(startDate, endDate, refDate = new Date()) {
   const now = refDate.getTime();
@@ -193,15 +168,69 @@ async function syncStatuses(scope, refDate) {
   }
 }
 
-function assertDateOrder(start, end) {
-  if (new Date(start) >= new Date(end)) {
-    throw new BadRequestError('La date de début doit être antérieure à la date de fin');
+function assertDayMonth(day, month) {
+  if (!Number.isInteger(day) || day < 1 || day > 31) {
+    throw new BadRequestError('Jour invalide (1–31)');
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new BadRequestError('Mois invalide (1–12)');
   }
 }
 
-function mapDuplicate(err) {
-  if (err?.code === 'P2002') {
-    return new ConflictError('Une année scolaire avec ce libellé existe déjà');
+/** The académic year that CONTAINS `date`, from the school's day+month pattern. */
+function computeYear(cal, date) {
+  const y = date.getUTCFullYear();
+  const startThisYear = Date.UTC(y, cal.yearStartMonth - 1, cal.yearStartDay);
+  const startYear = date.getTime() >= startThisYear ? y : y - 1;
+  return yearFromStart(cal, startYear);
+}
+
+/** Build a year descriptor from its start (calendar) year + the pattern. */
+function yearFromStart(cal, startYear) {
+  const startDate = new Date(Date.UTC(startYear, cal.yearStartMonth - 1, cal.yearStartDay));
+  // End is in the next calendar year when the end month is at/before the start.
+  const endYear = cal.yearEndMonth > cal.yearStartMonth ? startYear : startYear + 1;
+  const endDate = new Date(Date.UTC(endYear, cal.yearEndMonth - 1, cal.yearEndDay));
+  const label = startYear === endYear ? `${startYear}` : `${startYear}/${endYear}`;
+  return { label, startDate, endDate };
+}
+
+/**
+ * Auto-generate the current + next académic year from the school's calendar.
+ * Idempotent: creates them if missing. With { realign }, also refreshes the
+ * dates/label of any existing NON-archived matching year to the new pattern
+ * (used when the calendar changes). Archived years keep their historical dates.
+ */
+async function ensureYears(scope, refDate, { realign = false } = {}) {
+  const cal = await prisma.school.findUnique({
+    where: { id: scope },
+    select: { yearStartDay: true, yearStartMonth: true, yearEndDay: true, yearEndMonth: true },
+  });
+  if (!cal) return; // école introuvable (rien à générer)
+
+  const current = computeYear(cal, refDate);
+  const next = yearFromStart(cal, new Date(current.startDate).getUTCFullYear() + 1);
+
+  for (const y of [current, next]) {
+    const existing = await prisma.academicYear.findUnique({
+      where: { schoolId_label: { schoolId: scope, label: y.label } },
+      select: { id: true, status: true },
+    });
+    if (!existing) {
+      await prisma.academicYear.create({
+        data: {
+          schoolId: scope,
+          label: y.label,
+          startDate: y.startDate,
+          endDate: y.endDate,
+          status: deriveStatus(y.startDate, y.endDate, refDate),
+        },
+      });
+    } else if (realign && existing.status !== 'archived') {
+      await prisma.academicYear.update({
+        where: { id: existing.id },
+        data: { startDate: y.startDate, endDate: y.endDate },
+      });
+    }
   }
-  return err;
 }

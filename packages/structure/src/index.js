@@ -22,10 +22,6 @@ export { createLevelSchema, updateLevelSchema } from './schemas/level.schema.js'
 
 export { default as academicYearRoutes } from './routes/academic-year.routes.js';
 export { academicYearService } from './services/academic-year.service.js';
-export {
-  createAcademicYearSchema,
-  updateAcademicYearSchema,
-} from './schemas/academic-year.schema.js';
 
 export { default as planificationRoutes } from './routes/planification.routes.js';
 export { planificationService } from './services/planification.service.js';
