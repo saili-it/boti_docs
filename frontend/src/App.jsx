@@ -22,6 +22,9 @@ import StudentFormPage from '@/features/schooling/StudentFormPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import PreinscriptionDetailPage from '@/features/schooling/PreinscriptionDetailPage';
+import ProspectsPage from '@/features/schooling/ProspectsPage';
+import ProspectFormPage from '@/features/schooling/ProspectFormPage';
+import ProspectDetailPage from '@/features/schooling/ProspectDetailPage';
 import InscriptionsPage from '@/features/schooling/InscriptionsPage';
 import InscriptionFormPage from '@/features/schooling/InscriptionFormPage';
 import InscriptionDetailPage from '@/features/schooling/InscriptionDetailPage';
@@ -64,6 +67,9 @@ function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
+        <Route path="/prospects" element={<ProspectsPage />} />
+        <Route path="/prospects/new" element={<ProspectFormPage />} />
+        <Route path="/prospects/:id" element={<ProspectDetailPage />} />
         <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
         <Route path="/preinscriptions/:id" element={<PreinscriptionDetailPage />} />
         <Route path="/inscriptions" element={<InscriptionsPage />} />

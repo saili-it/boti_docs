@@ -18,6 +18,7 @@ import {
   FileText,
   UserCheck,
   UserPlus,
+  Contact,
   RefreshCw,
   UserCircle,
   ReceiptText,
@@ -57,6 +58,7 @@ const GROUPS = [
     label: 'Suivi des inscriptions',
     icon: ClipboardList,
     items: [
+      { to: '/prospects', label: 'Prospects (familles)', icon: Contact, perm: 'enrollment:read', end: true },
       { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
       { to: '/inscriptions', label: "Demandes d'inscription", icon: ClipboardList, perm: 'enrollment:read', end: true },
       { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
