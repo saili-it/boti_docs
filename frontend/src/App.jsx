@@ -18,6 +18,7 @@ import ClassDetailPage from '@/features/schooling/ClassDetailPage';
 import DocumentTypesPage from '@/features/structure/DocumentTypesPage';
 import RoomsPage from '@/features/structure/RoomsPage';
 import StudentsPage from '@/features/schooling/StudentsPage';
+import StudentFormPage from '@/features/schooling/StudentFormPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import PreinscriptionDetailPage from '@/features/schooling/PreinscriptionDetailPage';
@@ -71,6 +72,7 @@ function App() {
         <Route path="/inscriptions/:id" element={<InscriptionDetailPage />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
+        <Route path="/students/new" element={<StudentFormPage />} />
         <Route path="/students/:id" element={<StudentDetailPage />} />
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />

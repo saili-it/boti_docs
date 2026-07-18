@@ -67,7 +67,7 @@ export default function StudentsPage() {
       <div className="flex items-center justify-end">
         <div className="flex items-center gap-2">
           {canWrite && (
-            <Button variant="outline" size="icon" title="Nouvel élève" onClick={() => setEditing('new')}>
+            <Button variant="outline" size="icon" title="Nouvel élève" onClick={() => navigate('/students/new')}>
               <Plus className="h-4 w-4" />
             </Button>
           )}
