@@ -12,7 +12,7 @@ import {
   academicYearsResource,
   prospectsResource,
 } from '@/lib/resources';
-import { formatDate as fmt, cn } from '@/lib/utils';
+import { formatDate as fmt, cn, selectableYears } from '@/lib/utils';
 import { useGrilleServices, useNiveauCapacity } from './schooling.api';
 import { toast } from '@/stores/toast.store';
 
@@ -224,7 +224,7 @@ function StudentStep({ form, set, levels, years, onBack, onNext, hideNav }) {
             <F label="Promotion (année)" required>
               <Select value={form.academicYearId} onChange={(e) => set('academicYearId', e.target.value)}>
                 <option value="">— Choisir —</option>
-                {(years || []).map((y) => <option key={y.id} value={y.id}>{y.label}{y.isCurrent ? ' (actuelle)' : ''}</option>)}
+                {selectableYears(years, form.academicYearId).map((y) => <option key={y.id} value={y.id}>{y.label}{y.isCurrent ? ' (actuelle)' : ''}</option>)}
               </Select>
             </F>
             <F label="Nom" required><Input value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></F>

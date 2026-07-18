@@ -21,7 +21,7 @@ import {
   levelsResource,
   academicYearsResource,
 } from '@/lib/resources';
-import { formatDate as fmt } from '@/lib/utils';
+import { formatDate as fmt, selectableYears } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -200,7 +200,7 @@ function CreateDialog({ open, onClose }) {
           <Label>Année scolaire</Label>
           <Select value={form.academicYearId} onChange={(e) => set('academicYearId', e.target.value)}>
             <option value="">Sélectionner une année…</option>
-            {(years || []).map((y) => (
+            {selectableYears(years, form.academicYearId).map((y) => (
               <option key={y.id} value={y.id}>
                 {y.label}
                 {y.isCurrent ? ' (actuelle)' : ''}

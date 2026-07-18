@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { levelsResource, academicYearsResource } from '@/lib/resources';
+import { selectableYears } from '@/lib/utils';
 import { useGenerationPreview, useGenerateClasses } from './schooling.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
@@ -110,7 +111,7 @@ export default function ClassGenerationPage() {
               onChange={(e) => setAcademicYearId(e.target.value)}
             >
               <option value="">Sélectionner une année…</option>
-              {(years || []).map((y) => (
+              {selectableYears(years, academicYearId).map((y) => (
                 <option key={y.id} value={y.id}>
                   {y.label}
                   {y.isCurrent ? ' (actuelle)' : ''}

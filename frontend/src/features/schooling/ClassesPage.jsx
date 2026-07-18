@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
+import { selectableYears } from '@/lib/utils';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
@@ -479,7 +480,7 @@ function ClassDialog({ cls, levels, years, sites, defaultYearId, onClose }) {
         <Row label="Promotion">
           <Select value={form.academicYearId} onChange={(e) => set('academicYearId', e.target.value)}>
             <option value="">— Choisir —</option>
-            {(years || []).map((y) => (
+            {selectableYears(years, form.academicYearId).map((y) => (
               <option key={y.id} value={y.id}>{y.label}</option>
             ))}
           </Select>
