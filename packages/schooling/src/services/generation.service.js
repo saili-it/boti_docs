@@ -1,4 +1,4 @@
-import { prisma, BadRequestError, ForbiddenError, NotFoundError } from '@boti/core';
+import { prisma, BadRequestError, ForbiddenError, NotFoundError, assertYearWritable } from '@boti/core';
 
 // Default section names for plan-based generation (PS-GREEN, PS-RED…).
 const SECTION_NAMES = ['GREEN', 'RED', 'WHITE', 'BLUE', 'YELLOW', 'ORANGE', 'PURPLE', 'PINK'];
@@ -87,6 +87,7 @@ export const generationService = {
   async generate(scope, input) {
     const { levelId, academicYearId, sections, mode, assignments, includeAssigned, allowEmpty } = input;
     const { level } = await assertLevelAndYear(scope, levelId, academicYearId);
+    await assertYearWritable(academicYearId, scope);
 
     // Validate any provided sites belong to the école.
     const siteIds = [...new Set(sections.map((s) => s.siteId).filter(Boolean))];

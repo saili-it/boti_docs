@@ -3,6 +3,7 @@ import {
   NotFoundError,
   BadRequestError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
 
@@ -68,6 +69,7 @@ export const reinscriptionService = {
    */
   async create(scope, { toYearId, items }) {
     await assertYearInScope(scope, toYearId);
+    await assertYearWritable(toYearId, scope);
     if (!items?.length) throw new BadRequestError('Aucun élève à réinscrire');
 
     const studentIds = [...new Set(items.map((i) => i.studentId))];

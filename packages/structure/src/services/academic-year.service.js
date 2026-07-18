@@ -113,6 +113,36 @@ export const academicYearService = {
     }
     await prisma.academicYear.delete({ where: { id } });
   },
+
+  /**
+   * Re-open an archived année for exceptional corrections (a late payment, a
+   * fix). It becomes writable again until it is re-locked. Only archived years
+   * can be re-opened.
+   */
+  async reopen(scope, id) {
+    const year = await this.getById(scope, id);
+    if (year.status !== 'archived') {
+      throw new ConflictError("Seule une année archivée peut être ré-ouverte");
+    }
+    return prisma.academicYear.update({
+      where: { id },
+      data: { reopenedAt: new Date() },
+      include: INCLUDE,
+    });
+  },
+
+  /** Re-lock a re-opened année (back to read-only archive). */
+  async relock(scope, id) {
+    const year = await this.getById(scope, id);
+    if (year.status !== 'archived' || !year.reopenedAt) {
+      throw new ConflictError("Cette année n'est pas ré-ouverte");
+    }
+    return prisma.academicYear.update({
+      where: { id },
+      data: { reopenedAt: null },
+      include: INCLUDE,
+    });
+  },
 };
 
 /**
@@ -152,25 +182,46 @@ async function ensureYears(scope, refDate) {
         label: y.label,
         startDate: y.startDate,
         endDate: y.endDate,
+        status: 'upcoming',
         isCurrent: false,
       },
     });
   }
 
-  // Make sure exactly the current année is flagged.
-  const currentRow = await prisma.academicYear.findUnique({
-    where: { schoolId_label: { schoolId: scope, label: current.label } },
-    select: { id: true, isCurrent: true },
+  // Derive each année's lifecycle status from its dates (auto clôture by date):
+  //   before start → upcoming · within → active · after end → archived (locked).
+  const now = refDate.getTime();
+  const rows = await prisma.academicYear.findMany({
+    where: { schoolId: scope },
+    orderBy: { startDate: 'asc' },
+    select: { id: true, startDate: true, endDate: true, status: true, isCurrent: true, reopenedAt: true },
   });
-  if (currentRow && !currentRow.isCurrent) {
-    await prisma.academicYear.updateMany({
-      where: { schoolId: scope, isCurrent: true },
-      data: { isCurrent: false },
-    });
-    await prisma.academicYear.update({
-      where: { id: currentRow.id },
-      data: { isCurrent: true },
-    });
+  const withStatus = rows.map((y) => {
+    let status;
+    if (now < y.startDate.getTime()) status = 'upcoming';
+    else if (now <= y.endDate.getTime()) status = 'active';
+    else status = 'archived';
+    return { ...y, nextStatus: status };
+  });
+
+  // The "operating" year (isCurrent) = the active year if there is one, else —
+  // during the summer gap — the nearest upcoming year (that is where you enrol
+  // for the coming rentrée), else the most recent archived year.
+  const operating =
+    withStatus.find((y) => y.nextStatus === 'active') ||
+    withStatus.find((y) => y.nextStatus === 'upcoming') ||
+    [...withStatus].reverse().find((y) => y.nextStatus === 'archived');
+
+  for (const y of withStatus) {
+    const isCurrent = operating?.id === y.id;
+    // An archived year that becomes current again drops its re-open override.
+    const reopenedAt = y.nextStatus === 'archived' ? y.reopenedAt : null;
+    if (y.status !== y.nextStatus || y.isCurrent !== isCurrent || y.reopenedAt !== reopenedAt) {
+      await prisma.academicYear.update({
+        where: { id: y.id },
+        data: { status: y.nextStatus, isCurrent, reopenedAt },
+      });
+    }
   }
 }
 

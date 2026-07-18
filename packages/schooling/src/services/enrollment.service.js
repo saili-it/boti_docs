@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 
 const INCLUDE = {
@@ -50,6 +51,7 @@ export const enrollmentService = {
   async create(scope, data) {
     const { studentId, levelId, academicYearId, classId, status } = data;
     await assertRefs(scope, { studentId, levelId, academicYearId, classId });
+    await assertYearWritable(academicYearId, scope);
     try {
       return await prisma.enrollment.create({
         data: { schoolId: scope, studentId, levelId, academicYearId, classId: classId ?? null, status },
@@ -68,6 +70,7 @@ export const enrollmentService = {
   /** Affectation: set or clear the class of a single enrollment. */
   async affect(scope, id, classId) {
     const enr = await this.getById(scope, id);
+    await assertYearWritable(enr.academicYearId, scope);
     if (classId) {
       const cls = await assertClassInScope(scope, classId);
       // The class must be for the same niveau + année as the enrollment.

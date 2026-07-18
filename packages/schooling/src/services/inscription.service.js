@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 import {
   INSCRIPTION_STATUS,
@@ -91,6 +92,7 @@ export const inscriptionService = {
   async create(scope, data) {
     const { levelId, academicYearId, preinscriptionId, prospectId, serviceIds, ...rest } = data;
     await assertLevelAndYear(scope, levelId, academicYearId);
+    await assertYearWritable(academicYearId, scope);
     if (preinscriptionId) await assertPreinscriptionInScope(scope, preinscriptionId);
 
     // When linked to a prospect (parent from step 1), snapshot its coordinates
@@ -188,6 +190,7 @@ export const inscriptionService = {
       throw new ConflictError(`Inscription est déjà ${ins.status}`);
     }
     if (ins.facture) throw new ConflictError('Une facture existe déjà pour cette inscription');
+    await assertYearWritable(ins.academicYearId, scope);
 
     // Price each selected service from the niveau grille (snapshot into lines).
     const selected = ins.services ?? [];

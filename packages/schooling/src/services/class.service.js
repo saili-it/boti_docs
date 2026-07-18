@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { CLASS_STATUS } from '../schemas/class.schema.js';
@@ -93,6 +94,7 @@ export const classService = {
     // Force the class into the active école regardless of client input.
     const payload = { ...data, schoolId: scope };
     await assertRefs(payload);
+    await assertYearWritable(payload.academicYearId, scope);
     try {
       return await prisma.class.create({ data: payload, include: DETAIL_INCLUDE });
     } catch (err) {

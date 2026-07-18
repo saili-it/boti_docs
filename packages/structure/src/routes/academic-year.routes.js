@@ -35,4 +35,13 @@ export default async function academicYearRoutes(fastify) {
     await academicYearService.remove(activeSchoolId(request), request.params.id);
     return reply.code(204).send();
   });
+
+  // Re-open an archived année (temporarily writable) / re-lock it.
+  fastify.put('/:id/reopen', canWrite, async (request) => ({
+    academicYear: await academicYearService.reopen(activeSchoolId(request), request.params.id),
+  }));
+
+  fastify.put('/:id/relock', canWrite, async (request) => ({
+    academicYear: await academicYearService.relock(activeSchoolId(request), request.params.id),
+  }));
 }

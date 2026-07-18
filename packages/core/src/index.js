@@ -34,6 +34,9 @@ export {
 // Request scope helpers (active établissement, membership context)
 export { activeSchoolId, userContext } from './scope/index.js';
 
+// Archived-year write-lock (shared by schooling & finance)
+export { assertYearWritable, isYearLocked } from './scope/year-lock.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

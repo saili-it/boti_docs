@@ -1,4 +1,4 @@
-import { prisma, NotFoundError, ConflictError } from '@boti/core';
+import { prisma, NotFoundError, ConflictError, assertYearWritable } from '@boti/core';
 import { billingService, FACTURE_STATUS, FACTURE_INCLUDE } from '@boti/finance';
 import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
@@ -29,6 +29,7 @@ export const signingService = {
 
     const ins = await prisma.inscription.findUnique({ where: { id: facture.inscriptionId } });
     if (!ins) throw new NotFoundError('Inscription pour cette facture introuvable');
+    await assertYearWritable(ins.academicYearId, scope);
 
     return prisma.$transaction(async (tx) => {
       // 1. Sign the facture.

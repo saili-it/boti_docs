@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 
@@ -142,6 +143,7 @@ export const billingService = {
     if (facture.status === FACTURE_STATUS.SIGNED) {
       throw new ConflictError('La facture est déjà signée ; aucun paiement supplémentaire autorisé');
     }
+    await assertYearWritable(facture.inscription?.academicYearId, scope);
     const amount = round2(data.amount);
     if (amount <= 0) throw new BadRequestError('Le montant du paiement doit être positif');
 
@@ -193,6 +195,11 @@ export const billingService = {
     if (payment.facture.status === FACTURE_STATUS.SIGNED) {
       throw new ConflictError("Impossible de modifier les paiements d'une facture signée");
     }
+    const insc = await prisma.inscription.findUnique({
+      where: { id: payment.facture.inscriptionId },
+      select: { academicYearId: true },
+    });
+    await assertYearWritable(insc?.academicYearId, scope);
 
     return prisma.$transaction(async (tx) => {
       await tx.payment.delete({ where: { id: paymentId } });

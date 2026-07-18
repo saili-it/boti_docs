@@ -4,7 +4,15 @@ model AcademicYear {
   label     String // "2025/2026"
   startDate DateTime
   endDate   DateTime
+  // Lifecycle, derived from the dates (see ensureYears):
+  //   "upcoming" (before startDate) → "active" (the current operating year,
+  //   exactly one) → "archived" (after endDate: locked, read-only snapshot).
+  status    String   @default("active")
+  // isCurrent mirrors status === "active" — kept for the many existing reads.
   isCurrent Boolean  @default(false)
+  // Admin override: when set, an archived year is temporarily writable again
+  // (exceptional corrections). Cleared on re-lock or when it becomes current.
+  reopenedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

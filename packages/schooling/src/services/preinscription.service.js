@@ -4,6 +4,7 @@ import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  assertYearWritable,
 } from '@boti/core';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
 import { inscriptionService } from './inscription.service.js';
@@ -43,6 +44,7 @@ export const preinscriptionService = {
   async create(scope, data) {
     const { academicYearId, levelId } = data;
     await assertYear(scope, academicYearId);
+    await assertYearWritable(academicYearId, scope);
     if (levelId) await assertLevel(levelId);
     return prisma.preinscription.create({
       data: { ...data, schoolId: scope, status: PREINSCRIPTION_STATUS.PENDING },
