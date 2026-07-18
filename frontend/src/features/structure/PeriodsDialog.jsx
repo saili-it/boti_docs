@@ -164,7 +164,7 @@ function DateField({ label, slot, onSet, dayKey, monthKey, disabled }) {
     <div className="space-y-1">
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <div className="flex gap-2">
-        <Select className="w-20" value={slot[dayKey] ?? ''} disabled={disabled}
+        <Select className="w-24" value={slot[dayKey] ?? ''} disabled={disabled}
           onChange={(e) => onSet(dayKey, e.target.value)}>
           {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
             <option key={d} value={d}>{d}</option>
