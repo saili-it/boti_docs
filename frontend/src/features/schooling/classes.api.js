@@ -13,22 +13,6 @@ export function useClassDetail(id) {
 
 const invalidate = (qc) => qc.invalidateQueries({ queryKey: classesResource.queryKey });
 
-export function useArchiveClass() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, reason }) => api.put(`/classes/${id}/archive`, { reason }),
-    onSuccess: () => invalidate(qc),
-  });
-}
-
-export function useRestoreClass() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id) => api.put(`/classes/${id}/restore`),
-    onSuccess: () => invalidate(qc),
-  });
-}
-
 export function useDeleteClass() {
   const qc = useQueryClient();
   return useMutation({

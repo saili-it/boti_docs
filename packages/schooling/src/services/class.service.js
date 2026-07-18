@@ -7,7 +7,6 @@ import {
   assertYearWritable,
 } from '@boti/core';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
-import { CLASS_STATUS } from '../schemas/class.schema.js';
 
 const DETAIL_INCLUDE = {
   school: { select: { id: true, name: true } },
@@ -23,12 +22,10 @@ const DETAIL_INCLUDE = {
  * verify the row belongs to it. This is the tenant enforcement layer.
  */
 export const classService = {
-  async list(scope, { siteId, academicYearId, levelId, status } = {}) {
-    const statusFilter = status ? { status } : { status: CLASS_STATUS.ACTIVE };
+  async list(scope, { siteId, academicYearId, levelId } = {}) {
     const classes = await prisma.class.findMany({
       where: {
         schoolId: scope,
-        ...statusFilter,
         ...(siteId ? { siteId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
         ...(levelId ? { levelId } : {}),
@@ -112,29 +109,6 @@ export const classService = {
     } catch (err) {
       throw mapUniqueError(err);
     }
-  },
-
-  /** Archive a class (soft, reversible) with a motif. */
-  async archive(scope, id, reason) {
-    const cls = await this.getById(scope, id);
-    if (cls.status === CLASS_STATUS.ARCHIVED) {
-      throw new BadRequestError('La classe est déjà archivée');
-    }
-    return prisma.class.update({
-      where: { id },
-      data: { status: CLASS_STATUS.ARCHIVED, archiveReason: reason ?? null, archivedAt: new Date() },
-      include: DETAIL_INCLUDE,
-    });
-  },
-
-  /** Restore an archived class to active. */
-  async restore(scope, id) {
-    await this.getById(scope, id);
-    return prisma.class.update({
-      where: { id },
-      data: { status: CLASS_STATUS.ACTIVE, archiveReason: null, archivedAt: null },
-      include: DETAIL_INCLUDE,
-    });
   },
 
   /**

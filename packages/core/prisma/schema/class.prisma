@@ -8,10 +8,6 @@ model Class {
   displayName    String // e.g., "CP RED"
   masarTitle     String? // "Massar Titre" — the class title as it appears in MASSAR
   capacity       Int      @default(30)
-  // Lifecycle: "active" | "archived" (soft, reversible, with a motif).
-  status         String   @default("active")
-  archiveReason  String?
-  archivedAt     DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

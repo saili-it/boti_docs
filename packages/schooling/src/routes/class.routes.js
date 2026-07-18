@@ -3,7 +3,6 @@ import {
   createClassSchema,
   updateClassSchema,
   listClassQuery,
-  archiveClassSchema,
   deleteClassSchema,
 } from '../schemas/class.schema.js';
 import { classService } from '../services/class.service.js';
@@ -41,15 +40,6 @@ export default async function classRoutes(fastify) {
     const body = updateClassSchema.parse(request.body);
     return { class: await classService.update(scope, request.params.id, body) };
   });
-
-  fastify.put('/:id/archive', canWrite, async (request) => {
-    const { reason } = archiveClassSchema.parse(request.body);
-    return { class: await classService.archive(activeSchoolId(request), request.params.id, reason) };
-  });
-
-  fastify.put('/:id/restore', canWrite, async (request) => ({
-    class: await classService.restore(activeSchoolId(request), request.params.id),
-  }));
 
   fastify.delete('/:id', canDelete, async (request, reply) => {
     const { reason } = deleteClassSchema.parse(request.body ?? {});
