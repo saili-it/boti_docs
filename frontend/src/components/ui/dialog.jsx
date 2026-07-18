@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 
 /**
@@ -48,7 +49,10 @@ export function Dialog({ open, onClose, children, className }) {
     else body.push(child);
   });
 
-  return (
+  // Portal to <body> so the modal is never positioned relative to a transformed
+  // ancestor (the page container's persistent fade-up transform would otherwise
+  // offset `position: fixed` and break centering).
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 animate-fade-in"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
@@ -68,7 +72,8 @@ export function Dialog({ open, onClose, children, className }) {
         <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5">{body}</div>
         {footer}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
