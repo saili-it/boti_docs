@@ -32,8 +32,9 @@ const columns = [
   { key: 'status', label: 'Statut', render: (r) => <StatusBadge row={r} /> },
 ];
 
+// The admin defines a year by its dates only — the libellé ("2025/2026") is
+// auto-derived, and the statut (à venir/active/archivée) follows the dates.
 const fields = [
-  { name: 'label', label: 'Libellé', type: 'text', required: true, placeholder: '2025/2026' },
   { name: 'startDate', label: 'Date de début', type: 'date', required: true },
   { name: 'endDate', label: 'Date de fin', type: 'date', required: true },
 ];
@@ -90,23 +91,21 @@ export default function AcademicYearsPage() {
     <>
       <ResourcePage
         title="Années scolaires"
-        description="Les années vont du 01 sept. au 30 juin et sont gérées automatiquement : l'année en cours et la suivante apparaissent d'elles-mêmes. Une année devient « archivée » (lecture seule) après sa date de fin — plus aucune inscription, paiement ni modification. Ré-ouvrez-la ponctuellement pour une correction. Les périodes se définissent via « Gestion des périodes »."
+        description="Définissez chaque année par ses seules dates de début et de fin — le libellé et le statut sont automatiques. Une année devient « active » entre ses dates, puis « archivée » (lecture seule) après sa date de fin : plus aucune inscription, paiement ni modification. Ré-ouvrez-la ponctuellement pour une correction. Les périodes se définissent via « Gestion des périodes »."
         resource={academicYearsResource}
         schema={schema}
         columns={columns}
         fields={fields}
         actions={headerActions}
-        allowCreate={false}
         rowActions={rowActions}
         writePerm="academicYear:write"
-        emptyValues={{ label: '', startDate: '', endDate: '' }}
+        emptyValues={{ startDate: '', endDate: '' }}
         toFormValues={(r) => ({
           id: r.id,
-          label: r.label,
           startDate: fmt(r.startDate),
           endDate: fmt(r.endDate),
         })}
-        toPayload={(v) => ({ label: v.label, startDate: v.startDate, endDate: v.endDate })}
+        toPayload={(v) => ({ startDate: v.startDate, endDate: v.endDate })}
       />
 
       <PeriodsDialog open={periodsOpen} onClose={() => setPeriodsOpen(false)} />

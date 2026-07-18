@@ -5,36 +5,22 @@ const INCLUDE = {
   _count: { select: { classes: true, enrollments: true } },
 };
 
-/**
- * Global default academic-year calendar: 01 September → 30 June. Overridable per
- * année when creating one manually (start/end dates). The current/next year is
- * derived automatically from today's date + this config — see ensureYears().
- */
-export const ACADEMIC_YEAR_CONFIG = {
-  startDay: 1,
-  startMonth: 9, // September
-  endDay: 30,
-  endMonth: 6, // June
-};
-
 /** All methods are scoped to the active établissement (`scope`). */
 export const academicYearService = {
   /**
-   * List the école's academic years — but first AUTO-ENSURE the current and next
-   * year exist (idempotent) and that `isCurrent` points at the year containing
-   * today. This is what makes year management "automatic": opening the app keeps
-   * the calendar up to date with no manual step. As Sept 1 passes, the new year
-   * simply appears as current on the next load.
+   * List the école's academic years. Management is fully automatic: the admin
+   * defines each year by its dates, and this derives every year's lifecycle
+   * status (upcoming/active/archived) + the operating year from today's date on
+   * each load. No auto-creation, no manual "current"/"next" flag.
    */
   async list(scope, refDate = new Date()) {
-    await ensureYears(scope, refDate);
+    await syncStatuses(scope, refDate);
     const years = await prisma.academicYear.findMany({
       where: { schoolId: scope },
       orderBy: { startDate: 'desc' },
       include: INCLUDE,
     });
-    // Generate each année's semester periods from the template (idempotent), so
-    // périodes exist automatically without any per-année setup.
+    // Generate each année's semester periods from the template (idempotent).
     const { periodTemplateService } = await import('./period.service.js');
     for (const y of years) await periodTemplateService.ensurePeriods(scope, y);
     return years;
@@ -49,18 +35,24 @@ export const academicYearService = {
     return year;
   },
 
-  /** Manual create (dates overridable). Auto-create normally handles this. */
+  /**
+   * Create a year from its dates. The label is auto-derived when omitted and the
+   * status is derived from the dates — the admin only supplies start + end.
+   */
   async create(scope, data) {
     assertDateOrder(data.startDate, data.endDate);
-
-    if (data.isCurrent) {
-      await prisma.academicYear.updateMany({
-        where: { schoolId: scope, isCurrent: true },
-        data: { isCurrent: false },
-      });
-    }
+    const label = data.label || deriveLabel(data.startDate, data.endDate);
     try {
-      return await prisma.academicYear.create({ data: { ...data, schoolId: scope } });
+      return await prisma.academicYear.create({
+        data: {
+          schoolId: scope,
+          label,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          status: deriveStatus(data.startDate, data.endDate),
+        },
+        include: INCLUDE,
+      });
     } catch (err) {
       throw mapDuplicate(err);
     }
@@ -74,14 +66,14 @@ export const academicYearService = {
     const end = rest.endDate ?? current.endDate;
     assertDateOrder(start, end);
 
-    if (rest.isCurrent) {
-      await prisma.academicYear.updateMany({
-        where: { schoolId: scope, isCurrent: true, id: { not: id } },
-        data: { isCurrent: false },
-      });
+    // Re-derive the label from the (new) dates unless one was explicitly given.
+    const patch = { ...rest };
+    if (rest.startDate || rest.endDate) {
+      if (!rest.label) patch.label = deriveLabel(start, end);
+      patch.status = deriveStatus(start, end);
     }
     try {
-      return await prisma.academicYear.update({ where: { id }, data: rest });
+      return await prisma.academicYear.update({ where: { id }, data: patch, include: INCLUDE });
     } catch (err) {
       throw mapDuplicate(err);
     }
@@ -145,51 +137,27 @@ export const academicYearService = {
   },
 };
 
-/**
- * Compute an académic year's { startYear, label, startDate, endDate } for the
- * year that CONTAINS `date`, using the configured start/end day+month.
- */
-export function computeYear(date = new Date(), cfg = ACADEMIC_YEAR_CONFIG) {
-  const y = date.getUTCFullYear();
-  // Has the start (e.g. Sep 1) already occurred this calendar year?
-  const startThisYear = Date.UTC(y, cfg.startMonth - 1, cfg.startDay);
-  const startYear = date.getTime() >= startThisYear ? y : y - 1;
-  return yearFromStart(startYear, cfg);
+/** Auto-derived label from the dates, e.g. Sept 2025 → June 2026 = "2025/2026". */
+function deriveLabel(startDate, endDate) {
+  const a = new Date(startDate).getUTCFullYear();
+  const b = new Date(endDate).getUTCFullYear();
+  return a === b ? `${a}` : `${a}/${b}`;
 }
 
-/** Build the year descriptor from its start (calendar) year. */
-function yearFromStart(startYear, cfg = ACADEMIC_YEAR_CONFIG) {
-  const startDate = new Date(Date.UTC(startYear, cfg.startMonth - 1, cfg.startDay));
-  const endDate = new Date(Date.UTC(startYear + 1, cfg.endMonth - 1, cfg.endDay));
-  return { startYear, label: `${startYear}/${startYear + 1}`, startDate, endDate };
+/** Lifecycle status from the dates: before start / within / after end. */
+function deriveStatus(startDate, endDate, refDate = new Date()) {
+  const now = refDate.getTime();
+  if (now < new Date(startDate).getTime()) return 'upcoming';
+  if (now <= new Date(endDate).getTime()) return 'active';
+  return 'archived';
 }
 
 /**
- * Ensure the current année (and next) exist for `scope` and that exactly the
- * current one is flagged isCurrent. Idempotent — safe to call on every list.
+ * Re-derive every year's lifecycle status + the operating year (isCurrent) from
+ * today's date. No creation: the admin defines the years; this only keeps their
+ * automatic state in sync. Idempotent — safe on every list.
  */
-async function ensureYears(scope, refDate) {
-  const current = computeYear(refDate);
-  const next = yearFromStart(current.startYear + 1);
-
-  // Upsert both (create if missing; never clobber manual date overrides).
-  for (const y of [current, next]) {
-    await prisma.academicYear.upsert({
-      where: { schoolId_label: { schoolId: scope, label: y.label } },
-      update: {},
-      create: {
-        schoolId: scope,
-        label: y.label,
-        startDate: y.startDate,
-        endDate: y.endDate,
-        status: 'upcoming',
-        isCurrent: false,
-      },
-    });
-  }
-
-  // Derive each année's lifecycle status from its dates (auto clôture by date):
-  //   before start → upcoming · within → active · after end → archived (locked).
+async function syncStatuses(scope, refDate) {
   const now = refDate.getTime();
   const rows = await prisma.academicYear.findMany({
     where: { schoolId: scope },

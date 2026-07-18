@@ -30,11 +30,10 @@ export const siteSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+// The admin supplies only the dates; label + status are derived server-side.
 export const academicYearSchema = z.object({
-  label: z.string().min(1, 'Label is required'),
   startDate: z.string().min(1, 'Start date is required'),
   endDate: z.string().min(1, 'End date is required'),
-  isCurrent: z.boolean().optional(),
 });
 
 export const classSchema = z.object({
