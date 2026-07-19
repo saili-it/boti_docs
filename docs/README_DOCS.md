@@ -23,6 +23,9 @@ This folder contains the complete specification and design documentation for the
 - **fonctionnalites_modules_Boti.md** — Feature list by module
 - **communication_deep_dive_Boti.md** — Deep dive into the Communication module
 
+### Code Quality
+- **code_review_findings_Boti.md** — Plain-language report of the 46 problems found in the code (AI review, 2026-07-19), with examples and fixes, ranked by severity
+
 ### Module Specifications
 - **modules_Boti.md** — Top-level modules and navigation structure
 - **modules/module_01_foundation.md** — Foundation module specification
