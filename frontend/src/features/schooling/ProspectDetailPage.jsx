@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
-import { ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users } from 'lucide-react';
+import { ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users, Link2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -28,7 +28,8 @@ export default function ProspectDetailPage() {
   if (isLoading || !p) return <p className="text-sm text-muted-foreground">Chargement…</p>;
 
   const converted = p.status === 'converti';
-  const pending = p.students.filter((s) => !s.inscription && s.admissionResult !== 'non_admis');
+  // Every not-yet-sent student is eligible for "Valider tous" (even non_admis).
+  const pending = p.students.filter((s) => !s.inscription);
 
   const decide = (student, result) =>
     setAdmission.mutate(
@@ -38,7 +39,10 @@ export default function ProspectDetailPage() {
 
   const validateAll = () =>
     validate.mutate(undefined, {
-      onSuccess: () => toast.success('Prospect converti — inscriptions envoyées à la finance'),
+      onSuccess: () => {
+        toast.success('Famille envoyée à la finance (Encaissements)');
+        navigate('/finance/encaissements');
+      },
       onError: (e) => toast.error(e.message || 'Échec'),
     });
 
@@ -63,7 +67,7 @@ export default function ProspectDetailPage() {
           )}
           {canWrite && !converted && (
             <Button onClick={validateAll} disabled={validate.isPending || !pending.length}>
-              <Check className="h-4 w-4" /> Valider tous ({pending.length})
+              <Check className="h-4 w-4" /> Valider &amp; envoyer à la finance ({pending.length})
             </Button>
           )}
         </div>
@@ -139,7 +143,7 @@ function StudentRow({ student: s, canWrite, onDecide, deciding }) {
 
       {/* Admission test */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <div className="text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           {test ? (
             test.status === 'submitted' ? (
               <span className="inline-flex items-center gap-1.5">
@@ -147,9 +151,14 @@ function StudentRow({ student: s, canWrite, onDecide, deciding }) {
                 {test.scorePercent != null && <Badge variant="info">{Math.round(test.scorePercent)}%</Badge>}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <Clock className="h-4 w-4" /> Test en attente
-              </span>
+              <>
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Clock className="h-4 w-4" /> Test en attente
+                </span>
+                <Button size="sm" variant="outline" onClick={() => copyTestLink(test.token)}>
+                  <Link2 className="mr-1 h-3.5 w-3.5" /> Lien test
+                </Button>
+              </>
             )
           ) : (
             <span className="text-muted-foreground">Aucun test d'admission pour ce niveau</span>
@@ -171,6 +180,17 @@ function StudentRow({ student: s, canWrite, onDecide, deciding }) {
       </div>
     </div>
   );
+}
+
+/** Copy the public test link for an applicant to take the admission test. */
+async function copyTestLink(token) {
+  const link = `${window.location.origin}/test/${token}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast.success('Lien du test copié');
+  } catch {
+    toast.error('Copie impossible — ' + link);
+  }
 }
 
 function AdmissionBadge({ result, converted }) {

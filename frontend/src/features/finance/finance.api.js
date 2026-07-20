@@ -44,3 +44,26 @@ export function useSaveTuition() {
     onSuccess: () => qc.invalidateQueries({ queryKey: TUITION_KEY }),
   });
 }
+
+/** Available services for a niveau (grille) — the finance service picker. */
+export function useGrilleServices(levelId) {
+  return useQuery({
+    queryKey: ['/billing/grille-services', levelId ?? 'none'],
+    enabled: Boolean(levelId),
+    queryFn: async () =>
+      (await api.get(`/billing/grille-services?levelId=${encodeURIComponent(levelId)}`)).services,
+  });
+}
+
+/** Generate the facture for a pending inscription (services + remise chosen here). */
+export function useGenerateFacture() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ inscriptionId, ...body }) =>
+      api.post(`/billing/inscription/${inscriptionId}/facture`, body),
+    onSuccess: (_d, { inscriptionId }) => {
+      qc.invalidateQueries({ queryKey: ['/billing', 'inscription', inscriptionId] });
+      qc.invalidateQueries({ queryKey: ['/inscriptions'] });
+    },
+  });
+}

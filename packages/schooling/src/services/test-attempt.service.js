@@ -58,6 +58,7 @@ export const testAttemptService = {
       where: { token },
       include: {
         inscription: { select: { firstName: true, lastName: true } },
+        prospectStudent: { select: { firstName: true, lastName: true } },
         template: {
           include: {
             level: { select: { labelFr: true } },
@@ -71,13 +72,14 @@ export const testAttemptService = {
     });
     if (!attempt) throw new NotFoundError('Test introuvable');
 
+    // The applicant is a prospect student (new front-door) or an inscription.
+    const who = attempt.prospectStudent ?? attempt.inscription;
+
     return {
       token: attempt.token,
       status: attempt.status,
       submittedAt: attempt.submittedAt,
-      applicant: attempt.inscription
-        ? `${attempt.inscription.firstName} ${attempt.inscription.lastName}`.trim()
-        : null,
+      applicant: who ? `${who.firstName} ${who.lastName}`.trim() : null,
       title: attempt.template.title,
       level: attempt.template.level?.labelFr ?? null,
       // Questions WITHOUT isCorrect — the public client must not see the key.

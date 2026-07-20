@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Wallet, ArrowLeft } from 'lucide-react';
+import { Wallet, ArrowLeft, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,16 +10,19 @@ import {
 import { inscriptionsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
 import DossierManager from '@/features/schooling/DossierManager';
+import FactureBuilder from './FactureBuilder';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
 const STATUS_TABS = [
+  { value: 'pending_validation', label: 'À facturer' },
   { value: 'validated', label: 'À encaisser' },
   { value: 'completed', label: 'Réglées' },
   { value: 'all', label: 'Toutes' },
 ];
-const STATUS_LABEL = { validated: 'à payer', completed: 'réglée' };
-const statusVariant = (s) => (s === 'completed' ? 'success' : 'warning');
+const STATUS_LABEL = { pending_validation: 'à facturer', validated: 'à payer', completed: 'réglée' };
+const statusVariant = (s) =>
+  s === 'completed' ? 'success' : s === 'pending_validation' ? 'secondary' : 'warning';
 
 /**
  * Encaissements — the FINANCE-owned view of validated inscription dossiers. Here
@@ -30,7 +33,7 @@ const statusVariant = (s) => (s === 'completed' ? 'success' : 'warning');
 export default function EncaissementsPage() {
   const canWrite = useAuthStore((s) => s.can('finance:write'));
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState('validated');
+  const [status, setStatus] = useState('pending_validation');
   const openId = params.get('dossier');
 
   // Finance only cares about dossiers that have a facture: validated + completed.
@@ -67,9 +70,27 @@ export default function EncaissementsPage() {
             </p>
           </div>
         </div>
+
+        {/* Secretary note (from the prospect) — visible to finance. */}
+        {open?.prospect?.note && (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <FileText className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <div className="font-medium">Note du secrétaire</div>
+              <div className="whitespace-pre-wrap">{open.prospect.note}</div>
+            </div>
+          </div>
+        )}
+
         <Card>
           <CardContent className="pt-6">
-            <DossierManager inscriptionId={openId} canWrite={canWrite} />
+            {open && !open.facture ? (
+              // Not yet billed: finance picks services + remise and generates the facture.
+              <FactureBuilder inscription={open} canWrite={canWrite} onGenerated={() => setStatus('validated')} />
+            ) : (
+              // Billed: record payments + sign.
+              <DossierManager inscriptionId={openId} canWrite={canWrite} />
+            )}
           </CardContent>
         </Card>
       </div>
@@ -82,7 +103,8 @@ export default function EncaissementsPage() {
       <div>
         <h1 className="text-lg font-semibold">Encaissements</h1>
         <p className="text-sm text-muted-foreground">
-          Dossiers validés : enregistrez les paiements puis signez pour émettre le reçu et créer l’élève.
+          Dossiers reçus de l'accueil : choisissez les services et générez la facture, puis
+          enregistrez les paiements et signez pour émettre le reçu et créer l'élève.
         </p>
       </div>
 

@@ -25,9 +25,6 @@ import PreinscriptionDetailPage from '@/features/schooling/PreinscriptionDetailP
 import ProspectsPage from '@/features/schooling/ProspectsPage';
 import ProspectFormPage from '@/features/schooling/ProspectFormPage';
 import ProspectDetailPage from '@/features/schooling/ProspectDetailPage';
-import InscriptionsPage from '@/features/schooling/InscriptionsPage';
-import InscriptionFormPage from '@/features/schooling/InscriptionFormPage';
-import InscriptionDetailPage from '@/features/schooling/InscriptionDetailPage';
 import ReinscriptionPage from '@/features/schooling/ReinscriptionPage';
 import TestTemplatesPage from '@/features/schooling/TestTemplatesPage';
 import PublicTestPage from '@/features/schooling/PublicTestPage';
@@ -72,10 +69,12 @@ function App() {
         <Route path="/prospects/:id" element={<ProspectDetailPage />} />
         <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
         <Route path="/preinscriptions/:id" element={<PreinscriptionDetailPage />} />
-        <Route path="/inscriptions" element={<InscriptionsPage />} />
+        {/* Inscriptions are managed via the Prospect fiche (reception) → Finance.
+            The standalone inscription list/fiche were removed; keep redirects so
+            old links land somewhere sensible. */}
+        <Route path="/inscriptions" element={<Navigate to="/prospects" replace />} />
         <Route path="/inscriptions/new" element={<Navigate to="/prospects/new" replace />} />
-        <Route path="/inscriptions/:id/edit" element={<InscriptionFormPage />} />
-        <Route path="/inscriptions/:id" element={<InscriptionDetailPage />} />
+        <Route path="/inscriptions/:id" element={<Navigate to="/prospects" replace />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
         <Route path="/students" element={<StudentsPage />} />
         <Route path="/students/new" element={<StudentFormPage />} />

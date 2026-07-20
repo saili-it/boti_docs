@@ -24,7 +24,7 @@ const INCLUDE = {
   enrollment: { select: { id: true, classId: true } },
   services: { include: { service: { select: { id: true, name: true } } } },
   prospect: {
-    select: { id: true, firstName: true, lastName: true, phone: true, email: true, source: true },
+    select: { id: true, firstName: true, lastName: true, phone: true, email: true, source: true, note: true },
   },
   testAttempts: {
     orderBy: { createdAt: 'desc' },

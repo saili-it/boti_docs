@@ -30,22 +30,36 @@ const prospectStudentSchema = z.object({
 
 // A prospect = the family admission file: parent + one or more students, plus a
 // finance-visible note. `sourceDetail` is only meaningful when source = "other".
+//
+// `parentProspectId` (optional): reuse an EXISTING parent. When set, the new file
+// is linked to that parent's shared Parent client and the parent coordinate
+// fields are copied server-side — so they may be omitted / blank here.
 export const createProspectSchema = z
   .object({
-    firstName: z.string().min(1).max(80),
-    lastName: z.string().min(1).max(80),
+    parentProspectId: z.string().min(1).optional().nullable(),
+    firstName: z.string().max(80).optional(),
+    lastName: z.string().max(80).optional(),
     phone: z.string().max(40).optional().nullable(),
     email: z.string().email().max(160).optional().nullable().or(z.literal('')),
     address: z.string().max(240).optional().nullable(),
-    source: z.enum(PROSPECT_SOURCES),
+    source: z.enum(PROSPECT_SOURCES).optional(),
     sourceDetail: z.string().max(160).optional().nullable(),
     note: z.string().max(1000).optional().nullable(),
     students: z.array(prospectStudentSchema).min(1, 'Au moins un élève est requis'),
   })
-  .refine((d) => d.source !== PROSPECT_SOURCE.OTHER || (d.sourceDetail && d.sourceDetail.trim()), {
-    message: 'Précisez la source quand « Autre » est sélectionné',
-    path: ['sourceDetail'],
-  });
+  // When creating a NEW parent (no parentProspectId), name + source are required.
+  .refine((d) => Boolean(d.parentProspectId) || (d.firstName?.trim() && d.lastName?.trim()), {
+    message: 'Nom et prénom du parent requis',
+    path: ['lastName'],
+  })
+  .refine((d) => Boolean(d.parentProspectId) || Boolean(d.source), {
+    message: 'La source est requise',
+    path: ['source'],
+  })
+  .refine(
+    (d) => Boolean(d.parentProspectId) || d.source !== PROSPECT_SOURCE.OTHER || (d.sourceDetail && d.sourceDetail.trim()),
+    { message: 'Précisez la source quand « Autre » est sélectionné', path: ['sourceDetail'] }
+  );
 
 export const setNoteSchema = z.object({ note: z.string().max(1000).optional().nullable() });
 export const setAdmissionSchema = z.object({

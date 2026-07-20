@@ -60,7 +60,6 @@ const GROUPS = [
     items: [
       { to: '/prospects', label: 'Prospects (familles)', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
       { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
-      { to: '/inscriptions', label: "Demandes d'inscription", icon: ClipboardList, perm: 'enrollment:read', end: true },
       { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
       { to: '/prospects/new', label: 'Nouveau prospect', icon: UserPlus, perm: 'enrollment:write' },
       { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
@@ -130,7 +129,6 @@ const GROUPS = [
 // Extra titles for pages not represented by a nav item (detail/sub pages).
 const EXTRA_TITLES = [
   { to: '/prospects/new', label: 'Nouveau prospect' },
-  { to: '/inscriptions/:id/edit', label: "Modifier l'inscription" },
   { to: '/students/', label: "Fiche élève" },
   { to: '/classes/', label: 'Détail de la classe' },
   { to: '/profile', label: 'Mon profil' },

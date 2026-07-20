@@ -4,6 +4,16 @@ import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.sch
 
 const LIST_INCLUDE = {
   parent: { select: { id: true } },
+  // Students + their niveau for the CRM row chips ("ENFANTS").
+  students: {
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      level: { select: { id: true, labelFr: true } },
+    },
+  },
   _count: { select: { students: true, inscriptions: true } },
 };
 
@@ -75,13 +85,37 @@ export const prospectService = {
    * admission test is auto-attached to the student.
    */
   async create(scope, data) {
-    const { students = [], ...parent } = data;
+    const { students = [], parentProspectId, ...parent } = data;
     if (!students.length) throw new BadRequestError('Au moins un élève est requis');
     for (const s of students) await assertLevelYear(scope, s.levelId, s.academicYearId);
 
+    // Reusing an existing parent: pull the parent coordinates from the selected
+    // prospect and link both files to a single shared Parent client.
+    let sharedParentId = null;
+    let parentData = normalize(parent);
+    if (parentProspectId) {
+      const src = await prisma.prospect.findUnique({ where: { id: parentProspectId } });
+      if (!src) throw new BadRequestError('Parent existant introuvable');
+      if (src.schoolId !== scope) {
+        throw new ForbiddenError('Parent appartient à un autre établissement');
+      }
+      sharedParentId = await ensureParentForProspect(scope, src);
+      // Copy the parent coordinates (source of truth is the selected prospect).
+      parentData = {
+        firstName: src.firstName,
+        lastName: src.lastName,
+        phone: src.phone,
+        email: src.email,
+        address: src.address,
+        source: src.source,
+        sourceDetail: src.sourceDetail,
+        note: parent.note?.trim() || null,
+      };
+    }
+
     const prospect = await prisma.$transaction(async (tx) => {
       const p = await tx.prospect.create({
-        data: { ...normalize(parent), schoolId: scope, status: 'nouveau' },
+        data: { ...parentData, schoolId: scope, status: 'nouveau', parentId: sharedParentId },
       });
       for (const s of students) {
         const ps = await tx.prospectStudent.create({
@@ -148,11 +182,11 @@ export const prospectService = {
    */
   async validateAll(scope, id) {
     const prospect = await this.getById(scope, id);
-    const toConvert = prospect.students.filter(
-      (s) => !s.inscription && s.admissionResult !== ADMISSION.NON_ADMIS
-    );
+    // Send EVERY not-yet-converted student to finance (including non_admis — the
+    // decision is carried onto the inscription for finance's information).
+    const toConvert = prospect.students.filter((s) => !s.inscription);
     if (!toConvert.length) {
-      throw new ConflictError('Aucun élève à convertir (déjà convertis ou non admis)');
+      throw new ConflictError('Aucun élève à convertir (déjà tous convertis)');
     }
 
     const contactName = `${prospect.lastName} ${prospect.firstName}`.trim();
@@ -215,4 +249,26 @@ function normalize(data) {
     if (out[k] === '') out[k] = null;
   }
   return out;
+}
+
+/**
+ * Ensure a prospect has a real Parent client to share across its family files.
+ * Reuses the prospect's existing parentId when set; otherwise materialises a
+ * Parent from its coordinates and stamps it back onto the source prospect. Returns
+ * the shared parentId.
+ */
+async function ensureParentForProspect(scope, prospect) {
+  if (prospect.parentId) return prospect.parentId;
+  const parent = await prisma.parent.create({
+    data: {
+      schoolId: scope,
+      firstName: prospect.firstName,
+      lastName: prospect.lastName,
+      phone: prospect.phone,
+      email: prospect.email,
+      address: prospect.address,
+    },
+  });
+  await prisma.prospect.update({ where: { id: prospect.id }, data: { parentId: parent.id } });
+  return parent.id;
 }

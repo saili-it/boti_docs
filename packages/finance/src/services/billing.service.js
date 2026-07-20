@@ -134,6 +134,111 @@ export const billingService = {
     return f;
   },
 
+  /** Available services for a niveau (from the grille), for the finance picker. */
+  async grilleServices(scope, levelId) {
+    if (!levelId) return [];
+    const tarifs = await prisma.grilleTarif.findMany({
+      where: { schoolId: scope, levelId },
+      include: { service: { select: { id: true, name: true } } },
+      orderBy: { obligatoire: 'desc' },
+    });
+    return tarifs.map((t) => ({
+      serviceId: t.serviceId,
+      name: t.service?.name ?? 'Service',
+      price: t.price ?? 0,
+      obligatoire: t.obligatoire,
+    }));
+  },
+
+  /**
+   * Generate the facture for a PENDING inscription (the finance step). Builds the
+   * lines from the chosen optionnel services (obligatoires auto-added from the
+   * grille) + the mandatory scolarité (1er [+ dernier] mois) + an optional remise
+   * (negative line), then moves the inscription to "validated" and assigns a
+   * matricule. This is the reception→finance handoff: services + remise are chosen
+   * HERE, not on the inscription. Idempotent guard: refuses if a facture exists.
+   */
+  async generateFacture(scope, inscriptionId, opts = {}) {
+    const { serviceIds = [], tuitionMonths = 2, discountValue, discountType, discountReason } = opts;
+
+    const ins = await prisma.inscription.findUnique({ where: { id: inscriptionId } });
+    if (!ins) throw new NotFoundError('Inscription introuvable');
+    if (ins.schoolId !== scope) throw new ForbiddenError('Inscription appartient à un autre établissement');
+    // 'pending_validation' is the only state a facture can be generated from.
+    if (ins.status !== 'pending_validation') {
+      throw new ConflictError(`Inscription est déjà ${ins.status}`);
+    }
+    const existing = await prisma.facture.findUnique({ where: { inscriptionId } });
+    if (existing) throw new ConflictError('Une facture existe déjà pour cette inscription');
+    await assertYearWritable(ins.academicYearId, scope);
+
+    // Services: obligatoires (auto) + chosen optionnels, priced from the grille.
+    const tarifs = await prisma.grilleTarif.findMany({
+      where: { schoolId: scope, levelId: ins.levelId },
+      include: { service: { select: { id: true, name: true } } },
+    });
+    const chosen = new Set(serviceIds);
+    const lines = [];
+    for (const t of tarifs) {
+      if (t.obligatoire || chosen.has(t.serviceId)) {
+        lines.push({
+          serviceId: t.serviceId,
+          label: t.service?.name ?? 'Service',
+          amount: t.price ?? 0,
+          obligatoire: t.obligatoire,
+        });
+      }
+    }
+
+    // Mandatory scolarité (1er [+ dernier] mois) at the niveau's monthly tuition.
+    lines.push(...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)));
+
+    const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+
+    // Negotiated remise → a NEGATIVE line (traçabilité), clamped to the subtotal.
+    let remise = 0;
+    if (discountValue && discountValue > 0) {
+      remise = discountType === 'percent' ? (servicesTotal * discountValue) / 100 : discountValue;
+      remise = Math.min(round2(remise), servicesTotal);
+      if (remise > 0) {
+        const motif = discountReason ? ` — ${discountReason}` : '';
+        lines.push({ serviceId: null, label: `Remise${motif}`, amount: -remise, obligatoire: false });
+      }
+    }
+    const totalAmount = round2(servicesTotal - remise);
+
+    return prisma.$transaction(async (tx) => {
+      const number = await nextFactureNumber(tx, scope);
+      const facture = await tx.facture.create({
+        data: {
+          schoolId: scope,
+          inscriptionId,
+          number,
+          totalAmount,
+          paidAmount: 0,
+          status: FACTURE_STATUS.UNPAID,
+          lines: { create: lines },
+        },
+        include: FACTURE_INCLUDE,
+      });
+
+      // Assign a matricule now that the dossier is confirmed (idempotent).
+      const matricule = ins.matricule || (await nextMatricule(tx, scope));
+      await tx.inscription.update({
+        where: { id: inscriptionId },
+        data: {
+          // 'validated' — carries the dossier to the payable stage.
+          ...(ins.discountValue !== undefined
+            ? { discountValue, discountType: discountType ?? null, discountReason: discountReason ?? null }
+            : {}),
+          status: 'validated',
+          matricule,
+        },
+      });
+      return facture;
+    });
+  },
+
   /**
    * Record one installment against a facture. Recomputes paidAmount and the
    * status (unpaid -> partial -> paid). Cannot pay a signed facture or overpay.
@@ -219,3 +324,46 @@ export const billingService = {
   },
 
 };
+
+/** Mandatory scolarité lines: 1er (+ dernier) month at the niveau's tuition. */
+async function buildTuitionLines(scope, levelId, academicYearId, tuitionMonths, entryDate) {
+  const [levelTuition, year] = await Promise.all([
+    prisma.levelTuition.findUnique({
+      where: { schoolId_levelId: { schoolId: scope, levelId } },
+      select: { amount: true },
+    }),
+    prisma.academicYear.findUnique({ where: { id: academicYearId }, select: { startDate: true, endDate: true } }),
+  ]);
+  const tuition = levelTuition?.amount ?? 0;
+  if (tuition <= 0) return [];
+
+  const firstDate = entryDate ?? year?.startDate ?? null;
+  const firstLabel = firstDate ? `Scolarité — 1er mois (${monthLabel(firstDate)})` : 'Scolarité — 1er mois';
+  const lines = [{ serviceId: null, label: firstLabel, amount: tuition, obligatoire: true }];
+
+  if (tuitionMonths >= 2) {
+    const lastLabel = year?.endDate
+      ? `Scolarité — dernier mois (${monthLabel(year.endDate)})`
+      : 'Scolarité — dernier mois';
+    lines.push({ serviceId: null, label: lastLabel, amount: tuition, obligatoire: true });
+  }
+  return lines;
+}
+
+function monthLabel(date) {
+  return new Date(date).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+}
+
+// Human-facing document numbers, derived by counting existing rows in the same
+// transaction (the per-école unique index on `number` is the final backstop).
+async function nextFactureNumber(tx, schoolId) {
+  const year = new Date().getFullYear();
+  const count = await tx.facture.count({ where: { schoolId } });
+  return `FAC-${year}-${String(count + 1).padStart(4, '0')}`;
+}
+
+async function nextMatricule(tx, schoolId) {
+  const year = new Date().getFullYear();
+  const count = await tx.inscription.count({ where: { schoolId, matricule: { not: null } } });
+  return `MAT-${year}-${String(count + 1).padStart(4, '0')}`;
+}

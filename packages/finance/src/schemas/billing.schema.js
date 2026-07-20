@@ -27,3 +27,13 @@ export const paymentsJournalQuery = z.object({
   method: z.enum(PAYMENT_METHODS).optional(),
   q: z.string().max(120).optional(),
 });
+
+// Generate a facture for a pending inscription: the chosen optionnel services
+// (obligatoires are auto-added) + mandatory scolarité + an optional remise.
+export const generateFactureSchema = z.object({
+  serviceIds: z.array(z.string().min(1)).max(50).optional(),
+  tuitionMonths: z.coerce.number().int().min(1).max(12).optional(),
+  discountValue: z.number().nonnegative().max(1000000).optional().nullable(),
+  discountType: z.enum(['percent', 'fixed']).optional().nullable(),
+  discountReason: z.string().max(160).optional().nullable(),
+});

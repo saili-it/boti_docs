@@ -41,6 +41,19 @@ export default function ProspectFormPage() {
     return { ...contact, address: '', source: 'preinscription', sourceDetail: '' };
   });
   const [note, setNote] = useState('');
+
+  // Existing-parent selection: pick a prior prospect (parent) to reuse. When set,
+  // the parent fields are locked and copied server-side; students still attach to
+  // the new file, which links to the same shared Parent client.
+  const [parentMode, setParentMode] = useState('new'); // 'new' | 'existing'
+  const [parentSearch, setParentSearch] = useState('');
+  const [selectedParent, setSelectedParent] = useState(null); // a prospect row
+  const parentQuery = useQuery({
+    queryKey: ['/prospects', 'parent-search', parentSearch],
+    enabled: parentMode === 'existing' && parentSearch.trim().length >= 2,
+    queryFn: async () =>
+      (await api.get(`/prospects?q=${encodeURIComponent(parentSearch.trim())}`)).prospects,
+  });
   const [students, setStudents] = useState(() => [
     {
       ...blankStudent(),
@@ -77,12 +90,19 @@ export default function ProspectFormPage() {
 
   const setP = (k, v) => setParent((p) => ({ ...p, [k]: v }));
   const setS = (i, k, v) => setStudents((arr) => arr.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
-  const addStudent = () => setStudents((arr) => [...arr, { ...blankStudent(), lastName: parent.lastName }]);
+  const addStudent = () =>
+    setStudents((arr) => [...arr, { ...blankStudent(), lastName: selectedParent?.lastName || parent.lastName }]);
   const removeStudent = (i) => setStudents((arr) => arr.filter((_, idx) => idx !== i));
 
+  const usingExisting = parentMode === 'existing';
+
   const submit = async () => {
-    if (!parent.firstName.trim() || !parent.lastName.trim()) return toast.error('Nom et prénom du parent requis');
-    if (parent.source === 'other' && !parent.sourceDetail.trim()) return toast.error('Précisez la source « Autre »');
+    if (usingExisting) {
+      if (!selectedParent) return toast.error('Choisissez un parent existant');
+    } else {
+      if (!parent.firstName.trim() || !parent.lastName.trim()) return toast.error('Nom et prénom du parent requis');
+      if (parent.source === 'other' && !parent.sourceDetail.trim()) return toast.error('Précisez la source « Autre »');
+    }
     if (!students.length) return toast.error('Au moins un élève');
     for (const s of students) {
       if (!s.firstName.trim() || !s.lastName.trim()) return toast.error('Nom et prénom de chaque élève requis');
@@ -91,24 +111,28 @@ export default function ProspectFormPage() {
       if (!s.levelId) return toast.error('Niveau requis pour chaque élève');
     }
 
-    const payload = {
-      firstName: parent.firstName.trim(),
-      lastName: parent.lastName.trim(),
-      phone: parent.phone.trim() || null,
-      email: parent.email.trim() || null,
-      address: parent.address.trim() || null,
-      source: parent.source,
-      sourceDetail: parent.source === 'other' ? parent.sourceDetail.trim() : null,
-      note: note.trim() || null,
-      students: students.map((s) => ({
-        firstName: s.firstName.trim(),
-        lastName: s.lastName.trim(),
-        gender: s.gender || null,
-        dateOfBirth: s.dateOfBirth || null,
-        academicYearId: s.academicYearId || defaultYearId,
-        levelId: s.levelId,
-      })),
-    };
+    const studentsPayload = students.map((s) => ({
+      firstName: s.firstName.trim(),
+      lastName: s.lastName.trim(),
+      gender: s.gender || null,
+      dateOfBirth: s.dateOfBirth || null,
+      academicYearId: s.academicYearId || defaultYearId,
+      levelId: s.levelId,
+    }));
+
+    const payload = usingExisting
+      ? { parentProspectId: selectedParent.id, note: note.trim() || null, students: studentsPayload }
+      : {
+          firstName: parent.firstName.trim(),
+          lastName: parent.lastName.trim(),
+          phone: parent.phone.trim() || null,
+          email: parent.email.trim() || null,
+          address: parent.address.trim() || null,
+          source: parent.source,
+          sourceDetail: parent.source === 'other' ? parent.sourceDetail.trim() : null,
+          note: note.trim() || null,
+          students: studentsPayload,
+        };
 
     try {
       const prospect = await create.mutateAsync(payload);
@@ -129,24 +153,99 @@ export default function ProspectFormPage() {
       {/* Parent */}
       <Card>
         <CardContent className="space-y-4 p-6">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <UserPlus className="h-4 w-4 text-primary" /> Parent / Responsable
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <UserPlus className="h-4 w-4 text-primary" /> Parent / Responsable
+            </div>
+            {/* Mode toggle: new vs existing parent */}
+            <div className="flex overflow-hidden rounded-full border text-xs">
+              <button
+                type="button"
+                className={`px-3 py-1.5 ${!usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/40'}`}
+                onClick={() => { setParentMode('new'); setSelectedParent(null); }}
+              >
+                Nouveau parent
+              </button>
+              <button
+                type="button"
+                className={`px-3 py-1.5 ${usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/40'}`}
+                onClick={() => setParentMode('existing')}
+              >
+                Parent existant
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <F label="Nom"><Input value={parent.lastName} onChange={(e) => setP('lastName', e.target.value)} /></F>
-            <F label="Prénom"><Input value={parent.firstName} onChange={(e) => setP('firstName', e.target.value)} /></F>
-            <F label="Téléphone"><Input value={parent.phone} onChange={(e) => setP('phone', e.target.value)} /></F>
-            <F label="Email"><Input type="email" value={parent.email} onChange={(e) => setP('email', e.target.value)} /></F>
-            <F label="Adresse" full><Input value={parent.address} onChange={(e) => setP('address', e.target.value)} /></F>
-            <F label="Comment nous a-t-il connu ?">
-              <Select value={parent.source} onChange={(e) => setP('source', e.target.value)}>
-                {SOURCES.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
-              </Select>
-            </F>
-            {parent.source === 'other' && (
-              <F label="Précisez"><Input value={parent.sourceDetail} onChange={(e) => setP('sourceDetail', e.target.value)} /></F>
-            )}
-          </div>
+
+          {usingExisting ? (
+            selectedParent ? (
+              // Locked view of the chosen existing parent.
+              <div className="flex items-start justify-between rounded-lg border bg-muted/30 p-4">
+                <div className="space-y-0.5 text-sm">
+                  <div className="font-semibold">{selectedParent.lastName} {selectedParent.firstName}</div>
+                  {selectedParent.phone && <div className="text-muted-foreground">{selectedParent.phone}</div>}
+                  {selectedParent.email && <div className="text-muted-foreground">{selectedParent.email}</div>}
+                  <div className="text-xs text-muted-foreground">
+                    {selectedParent._count?.students ?? 0} élève(s) · {selectedParent._count?.inscriptions ?? 0} inscription(s)
+                  </div>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => setSelectedParent(null)}>Changer</Button>
+              </div>
+            ) : (
+              // Search box for an existing parent.
+              <div className="space-y-2">
+                <F label="Rechercher un parent (nom ou téléphone)" full>
+                  <Input
+                    autoFocus
+                    value={parentSearch}
+                    onChange={(e) => setParentSearch(e.target.value)}
+                    placeholder="Ex. Fassi ou 0611…"
+                  />
+                </F>
+                {parentSearch.trim().length < 2 ? (
+                  <p className="text-xs text-muted-foreground">Tapez au moins 2 caractères.</p>
+                ) : parentQuery.isLoading ? (
+                  <p className="text-xs text-muted-foreground">Recherche…</p>
+                ) : !parentQuery.data?.length ? (
+                  <p className="text-xs text-muted-foreground">Aucun parent trouvé.</p>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto rounded-lg border">
+                    {parentQuery.data.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="flex w-full items-center justify-between border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted/40"
+                        onClick={() => setSelectedParent(p)}
+                      >
+                        <span>
+                          <span className="font-medium">{p.lastName} {p.firstName}</span>
+                          {p.phone && <span className="ml-2 text-muted-foreground">{p.phone}</span>}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {p._count?.students ?? 0} élève(s)
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <F label="Nom"><Input value={parent.lastName} onChange={(e) => setP('lastName', e.target.value)} /></F>
+              <F label="Prénom"><Input value={parent.firstName} onChange={(e) => setP('firstName', e.target.value)} /></F>
+              <F label="Téléphone"><Input value={parent.phone} onChange={(e) => setP('phone', e.target.value)} /></F>
+              <F label="Email"><Input type="email" value={parent.email} onChange={(e) => setP('email', e.target.value)} /></F>
+              <F label="Adresse" full><Input value={parent.address} onChange={(e) => setP('address', e.target.value)} /></F>
+              <F label="Comment nous a-t-il connu ?">
+                <Select value={parent.source} onChange={(e) => setP('source', e.target.value)}>
+                  {SOURCES.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
+                </Select>
+              </F>
+              {parent.source === 'other' && (
+                <F label="Précisez"><Input value={parent.sourceDetail} onChange={(e) => setP('sourceDetail', e.target.value)} /></F>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 

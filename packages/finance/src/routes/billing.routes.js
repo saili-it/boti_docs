@@ -1,5 +1,9 @@
 import { activeSchoolId } from '@boti/core';
-import { createPaymentSchema, paymentsJournalQuery } from '../schemas/billing.schema.js';
+import {
+  createPaymentSchema,
+  paymentsJournalQuery,
+  generateFactureSchema,
+} from '../schemas/billing.schema.js';
 import { billingService } from '../services/billing.service.js';
 
 /**
@@ -23,6 +27,18 @@ export default async function billingRoutes(fastify) {
   fastify.get('/inscription/:inscriptionId/facture', canRead, async (r) => ({
     facture: await billingService.getFactureForInscription(scope(r), r.params.inscriptionId),
   }));
+
+  // Available services (grille) for a niveau — the finance service picker.
+  fastify.get('/grille-services', canRead, async (r) => ({
+    services: await billingService.grilleServices(scope(r), r.query?.levelId),
+  }));
+
+  // Generate the facture for a pending inscription (services + remise chosen here).
+  fastify.post('/inscription/:inscriptionId/facture', canWrite, async (r, reply) => {
+    const body = generateFactureSchema.parse(r.body);
+    const facture = await billingService.generateFacture(scope(r), r.params.inscriptionId, body);
+    return reply.code(201).send({ facture });
+  });
 
   fastify.get('/factures/:id', canRead, async (r) => ({
     facture: await billingService.getFacture(scope(r), r.params.id),
