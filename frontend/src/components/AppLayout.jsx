@@ -58,11 +58,11 @@ const GROUPS = [
     label: 'Suivi des inscriptions',
     icon: ClipboardList,
     items: [
-      { to: '/prospects', label: 'Prospects (familles)', icon: Contact, perm: 'enrollment:read', end: true },
+      { to: '/prospects', label: 'Prospects (familles)', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
       { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
       { to: '/inscriptions', label: "Demandes d'inscription", icon: ClipboardList, perm: 'enrollment:read', end: true },
       { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
-      { to: '/inscriptions/new', label: 'Nouvelle inscription', icon: UserPlus, perm: 'enrollment:write' },
+      { to: '/prospects/new', label: 'Nouveau prospect', icon: UserPlus, perm: 'enrollment:write' },
       { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
       { to: '/class-generation', label: 'Génération des classes', icon: Wand2, perm: 'class:write' },
     ],
@@ -129,7 +129,7 @@ const GROUPS = [
 
 // Extra titles for pages not represented by a nav item (detail/sub pages).
 const EXTRA_TITLES = [
-  { to: '/inscriptions/new', label: 'Nouvelle inscription' },
+  { to: '/prospects/new', label: 'Nouveau prospect' },
   { to: '/inscriptions/:id/edit', label: "Modifier l'inscription" },
   { to: '/students/', label: "Fiche élève" },
   { to: '/classes/', label: 'Détail de la classe' },
@@ -239,13 +239,17 @@ export default function AppLayout() {
 
   const title = pageTitle(location.pathname);
 
+  // An item is visible when it has no perm, its `perm` is held, or any of its
+  // `perms` (any-of) is held.
+  const itemVisible = (i) => (!i.perm || can(i.perm)) && (!i.perms || i.perms.some(can));
+
   // Standalone top links the user may see.
-  const topLinks = TOP_LINKS.filter((i) => !i.perm || can(i.perm));
+  const topLinks = TOP_LINKS.filter(itemVisible);
 
   // Groups with at least one visible item.
   const visibleGroups = GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((i) => !i.perm || can(i.perm)),
+    items: g.items.filter(itemVisible),
   })).filter((g) => g.items.length > 0);
 
   // Open the group that contains the current route by default.

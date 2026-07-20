@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2, UserPlus, Baby } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
+import { api } from '@/lib/api';
 import { prospectsResource, levelsResource, academicYearsResource } from '@/lib/resources';
 import { selectableYears } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
@@ -20,15 +22,58 @@ const blankStudent = () => ({ firstName: '', lastName: '', gender: 'M', dateOfBi
 /** Create a family file: the parent + one or more students. */
 export default function ProspectFormPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const preId = params.get('fromPreinscription');
   const create = prospectsResource.useCreate();
   const { data: levels } = levelsResource.useList();
   const { data: years } = academicYearsResource.useList();
+  const { data: pre, isLoading: preLoading } = useQuery({
+    queryKey: ['/preinscriptions', preId],
+    enabled: Boolean(preId),
+    queryFn: async () => (await api.get(`/preinscriptions/${preId}`)).preinscription,
+  });
   const writableYears = useMemo(() => selectableYears(years), [years]);
   const defaultYearId = (writableYears.find((y) => y.isCurrent) ?? writableYears[0])?.id ?? '';
 
-  const [parent, setParent] = useState({ firstName: '', lastName: '', phone: '', email: '', address: '', source: 'reco', sourceDetail: '' });
+  const [parent, setParent] = useState(() => {
+    if (!pre) return { firstName: '', lastName: '', phone: '', email: '', address: '', source: 'reco', sourceDetail: '' };
+    const contact = splitContact(pre.contactName, pre.contactPhone, pre.contactEmail);
+    return { ...contact, address: '', source: 'preinscription', sourceDetail: '' };
+  });
   const [note, setNote] = useState('');
-  const [students, setStudents] = useState([{ ...blankStudent() }]);
+  const [students, setStudents] = useState(() => [
+    {
+      ...blankStudent(),
+      firstName: pre?.firstName ?? '',
+      lastName: pre?.lastName ?? '',
+      academicYearId: pre?.academicYear?.id ?? pre?.academicYearId ?? '',
+      levelId: pre?.level?.id ?? pre?.levelId ?? '',
+    },
+  ]);
+
+  useEffect(() => {
+    if (!pre) return;
+    const contact = splitContact(pre.contactName, pre.contactPhone, pre.contactEmail);
+    setParent((current) => (current.source === 'reco' && !current.firstName && !current.lastName ? { ...contact, address: '', source: 'preinscription', sourceDetail: '' } : current));
+    setStudents((current) => {
+      if (current.length !== 1) return current;
+      const student = current[0];
+      if (student.firstName || student.lastName || student.levelId || student.academicYearId) return current;
+      return [
+        {
+          ...student,
+          firstName: pre.firstName ?? '',
+          lastName: pre.lastName ?? '',
+          academicYearId: pre.academicYear?.id ?? pre.academicYearId ?? '',
+          levelId: pre.level?.id ?? pre.levelId ?? '',
+        },
+      ];
+    });
+  }, [pre]);
+
+  if (preId && preLoading) {
+    return <p className="text-sm text-muted-foreground">Chargement du lead…</p>;
+  }
 
   const setP = (k, v) => setParent((p) => ({ ...p, [k]: v }));
   const setS = (i, k, v) => setStudents((arr) => arr.map((s, idx) => (idx === i ? { ...s, [k]: v } : s)));
@@ -172,6 +217,13 @@ export default function ProspectFormPage() {
       </div>
     </div>
   );
+}
+
+function splitContact(contactName, phone, email) {
+  const parts = (contactName || '').trim().split(/\s+/).filter(Boolean);
+  const lastName = parts[0] ?? '';
+  const firstName = parts.slice(1).join(' ');
+  return { firstName, lastName, phone: phone ?? '', email: email ?? '' };
 }
 
 function F({ label, children, full }) {

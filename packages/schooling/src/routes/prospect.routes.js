@@ -1,4 +1,4 @@
-import { activeSchoolId } from '@boti/core';
+import { activeSchoolId, ForbiddenError } from '@boti/core';
 import {
   createProspectSchema,
   updateProspectSchema,
@@ -9,11 +9,22 @@ import {
 import { prospectService } from '../services/prospect.service.js';
 
 /**
- * Prospects (leads / parents captured at step 1 of an inscription). Guarded by
- * `enrollment` perms (same as inscriptions). Scoped to the active établissement.
+ * Prospects = the family admission file. Writes are the secretary's
+ * (`enrollment:write`); reads are open to enrollment OR finance readers, so the
+ * finance team can consult the family fiche + its note. Scoped to the école.
  */
 export default async function prospectRoutes(fastify) {
-  const canRead = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:read')] };
+  // Read = enrollment:read OR finance:read (or admin). The finance team reads
+  // the secretary's note on the fiche.
+  const readEnrollmentOrFinance = async (request) => {
+    const perms = request.permissions || [];
+    if (perms.includes('*') || perms.includes('enrollment:read') || perms.includes('finance:read')) {
+      return;
+    }
+    throw new ForbiddenError('Permission de lecture requise (inscriptions ou finance)');
+  };
+
+  const canRead = { preHandler: [fastify.authenticate, readEnrollmentOrFinance] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:write')] };
   const canDelete = { preHandler: [fastify.authenticate, fastify.authorize('enrollment:delete')] };
 

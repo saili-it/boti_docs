@@ -127,10 +127,9 @@ function FollowupPanel({ pre }) {
 }
 
 /**
- * Accept → open the SAME 3-step inscription wizard, seeded from this lead. The
- * wizard creates the inscription (with prospect, obligatoire services, and the
- * auto-assigned admission test) and marks this lead converted on submit. We do
- * NOT create the inscription here, to avoid a double dossier.
+ * Accept → open the prospect creation form, seeded from this lead. The prospect
+ * is created with the student + automatically linked admission test, and this
+ * lead can then be followed from the prospect fiche.
  */
 function AcceptPanel({ pre }) {
   const navigate = useNavigate();
@@ -142,11 +141,11 @@ function AcceptPanel({ pre }) {
           <h3 className="font-semibold">Accepter → inscription</h3>
         </div>
         <p className="text-xs text-muted-foreground">
-          Ouvre le formulaire d'inscription (Parent → Élève → Services), pré-rempli avec les
-          informations du lead. L'inscription passe ensuite par la validation.
+          Ouvre le formulaire prospect (Parent → Élève), pré-rempli avec les informations du lead.
+          Le test d'admission sera lié automatiquement au(x) élève(s).
         </p>
-        <Button onClick={() => navigate(`/inscriptions/new?fromPreinscription=${pre.id}`)}>
-          <Check className="mr-1 h-4 w-4" /> Accepter & inscrire
+        <Button onClick={() => navigate(`/prospects/new?fromPreinscription=${pre.id}`)}>
+          <Check className="mr-1 h-4 w-4" /> Accepter & créer le prospect
         </Button>
       </CardContent>
     </Card>

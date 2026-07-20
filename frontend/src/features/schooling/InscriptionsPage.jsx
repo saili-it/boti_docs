@@ -55,8 +55,8 @@ export default function InscriptionsPage() {
           </p>
         </div>
         {canWrite && (
-          <Button onClick={() => navigate('/inscriptions/new')}>
-            <UserPlus className="h-4 w-4" /> Nouvelle inscription
+          <Button onClick={() => navigate('/prospects/new')}>
+            <UserPlus className="h-4 w-4" /> Nouveau prospect
           </Button>
         )}
       </div>

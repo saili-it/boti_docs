@@ -73,7 +73,7 @@ function App() {
         <Route path="/preinscriptions" element={<PreinscriptionsPage />} />
         <Route path="/preinscriptions/:id" element={<PreinscriptionDetailPage />} />
         <Route path="/inscriptions" element={<InscriptionsPage />} />
-        <Route path="/inscriptions/new" element={<InscriptionFormPage />} />
+        <Route path="/inscriptions/new" element={<Navigate to="/prospects/new" replace />} />
         <Route path="/inscriptions/:id/edit" element={<InscriptionFormPage />} />
         <Route path="/inscriptions/:id" element={<InscriptionDetailPage />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
