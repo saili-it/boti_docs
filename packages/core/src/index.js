@@ -37,6 +37,18 @@ export { activeSchoolId, userContext } from './scope/index.js';
 // Archived-year write-lock (shared by schooling & finance)
 export { assertYearWritable, isYearLocked } from './scope/year-lock.js';
 
+// Money helpers (shared remise calculation — see frontend/src/lib/remise.js)
+export {
+  round2,
+  computeRemise,
+  remiseLabel,
+  discountableBase,
+  isLineDiscountable,
+  DISCOUNT_TIERS,
+  DISCOUNT_POLICIES,
+  TUITION_DISCOUNT_POLICY,
+} from './money/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

@@ -76,7 +76,34 @@ export const prospectService = {
     if (prospect.schoolId !== scope) {
       throw new ForbiddenError('Prospect appartient à un autre établissement');
     }
+    await annotateTestAvailability(scope, prospect.students);
     return prospect;
+  },
+
+  /**
+   * Attach the niveau's admission test to a student that doesn't have one yet.
+   *
+   * A test is normally auto-attached at prospect creation, but only if the niveau
+   * ALREADY had an active template. When the test is created afterwards (the
+   * common case: the secretary hits "aucun test pour ce niveau", the direction
+   * then builds it), nothing ever revisits the student. This is the catch-up.
+   */
+  async assignTest(scope, id, prospectStudentId) {
+    const prospect = await this.getById(scope, id);
+    const student = prospect.students.find((s) => s.id === prospectStudentId);
+    if (!student) throw new NotFoundError('Élève du prospect introuvable');
+    if (student.testAttempts?.length) {
+      throw new ConflictError('Cet élève a déjà un test d’admission');
+    }
+    const attempt = await testAttemptService.createForProspectStudent(
+      scope, student.id, student.levelId
+    );
+    if (!attempt) {
+      throw new BadRequestError(
+        `Aucun test actif pour le niveau ${student.level?.labelFr ?? ''}`.trim()
+      );
+    }
+    return this.getById(scope, id);
   },
 
   /**
@@ -228,6 +255,25 @@ export const prospectService = {
     await prisma.prospect.delete({ where: { id } });
   },
 };
+
+/**
+ * Stamp `testAvailable` on each student: does their niveau have an active test
+ * template RIGHT NOW? Lets the fiche tell "ce niveau n'a pas de test" apart from
+ * "un test existe désormais, mais cet élève n'en a pas encore" — the second is
+ * fixable in one click (assignTest), the first is not.
+ *
+ * One query for all the niveaux on the fiche, not one per student.
+ */
+async function annotateTestAvailability(scope, students = []) {
+  const levelIds = [...new Set(students.map((s) => s.levelId).filter(Boolean))];
+  if (!levelIds.length) return;
+  const templates = await prisma.testTemplate.findMany({
+    where: { schoolId: scope, levelId: { in: levelIds }, isActive: true },
+    select: { levelId: true },
+  });
+  const withTest = new Set(templates.map((t) => t.levelId));
+  for (const s of students) s.testAvailable = withTest.has(s.levelId);
+}
 
 /** The niveau + année must exist and belong to the école. */
 async function assertLevelYear(scope, levelId, academicYearId) {

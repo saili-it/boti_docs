@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { activeSchoolId } from '@boti/core';
+import { activeSchoolId, DISCOUNT_TIERS, DISCOUNT_POLICIES } from '@boti/core';
 import {
   serviceService,
   discountReasonService,
@@ -17,14 +17,21 @@ const serviceBody = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional().nullable(),
   frequency: z.enum(['unique', 'mensuel', 'annuel']).optional(),
+  // Which remise this service accepts — "Remise acceptée" on the service form.
+  discountPolicy: z.enum(DISCOUNT_POLICIES).optional(),
   isActive: z.boolean().optional(),
   tarifs: z.array(tarifLine).max(100).optional(),
 });
 const reasonBody = z.object({ name: z.string().min(1).max(120), isActive: z.boolean().optional() });
+// Plain object (no .refine) so .partial() still works for PUT. The "a percentage
+// can't exceed 100" rule needs the MERGED row on update — it lives in
+// discountService, which sees both the patch and the existing record.
 const discountBody = z.object({
   name: z.string().min(1).max(120),
   type: z.enum(['percent', 'fixed']).default('percent'),
   value: z.number().min(0).max(1000000),
+  // Who may grant it: "admin" needs finance:discountAdmin at application time.
+  tier: z.enum(DISCOUNT_TIERS).optional(),
   reasonId: z.string().min(1).optional().nullable(),
   isActive: z.boolean().optional(),
 });

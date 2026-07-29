@@ -5,6 +5,10 @@ import {
   ConflictError,
   ForbiddenError,
   assertYearWritable,
+  round2,
+  computeRemise,
+  discountableBase,
+  TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
 import {
   INSCRIPTION_STATUS,
@@ -18,6 +22,9 @@ import { nextSequence } from './sequence.service.js';
 import { testAttemptService } from './test-attempt.service.js';
 
 const INCLUDE = {
+  // The catalogue remise chosen for this dossier (name/value/type/tier + motif),
+  // so the UI can label and price it without a second round-trip.
+  discount: { include: { reason: { select: { id: true, name: true } } } },
   level: { select: { id: true, labelFr: true, cycle: true } },
   academicYear: { select: { id: true, label: true, startDate: true, endDate: true } },
   student: { select: { id: true, firstName: true, lastName: true } },
@@ -94,6 +101,7 @@ export const inscriptionService = {
     await assertLevelAndYear(scope, levelId, academicYearId);
     await assertYearWritable(academicYearId, scope);
     if (preinscriptionId) await assertPreinscriptionInScope(scope, preinscriptionId);
+    if (rest.discountId) await assertDiscountInScope(scope, rest.discountId);
 
     // When linked to a prospect (parent from step 1), snapshot its coordinates
     // into the contact* fields so existing displays keep working even if the
@@ -150,6 +158,7 @@ export const inscriptionService = {
       throw new ConflictError('Seule une inscription en attente peut être modifiée');
     }
     const { serviceIds, ...rest } = data;
+    if (rest.discountId) await assertDiscountInScope(scope, rest.discountId);
     if (rest.levelId || rest.academicYearId) {
       await assertLevelAndYear(
         scope,
@@ -196,7 +205,7 @@ export const inscriptionService = {
     const selected = ins.services ?? [];
     const tarifs = await prisma.grilleTarif.findMany({
       where: { schoolId: scope, levelId: ins.levelId },
-      include: { service: { select: { id: true, name: true } } },
+      include: { service: { select: { id: true, name: true, discountPolicy: true } } },
     });
     const byService = new Map(tarifs.map((t) => [t.serviceId, t]));
 
@@ -207,36 +216,60 @@ export const inscriptionService = {
         label: t?.service?.name ?? s.service?.name ?? 'Service',
         amount: t?.price ?? 0,
         obligatoire: s.obligatoire,
+        // Whether a remise may reduce this line (see discountableBase below).
+        discountPolicy: t?.service?.discountPolicy ?? 'standard',
       };
     });
 
     // Mandatory scolarité: 1er (+ dernier) month at the niveau's monthly tuition.
-    // The 1er mois follows the student's entry date (entryDate).
-    lines.push(...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)));
+    // The 1er mois follows the student's entry date (entryDate). Not a Service,
+    // so it carries no policy of its own — it behaves as standard.
+    lines.push(
+      ...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)).map(
+        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY })
+      )
+    );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
-    // Apply the negotiated remise as a NEGATIVE line, for traçabilité. Percent is
-    // taken on the services subtotal; either way the remise is clamped so the
-    // total never goes below zero.
-    let remise = 0;
-    if (ins.discountValue && ins.discountValue > 0) {
-      remise =
-        ins.discountType === 'percent'
-          ? (servicesTotal * ins.discountValue) / 100
-          : ins.discountValue;
-      remise = Math.min(Math.round(remise * 100) / 100, servicesTotal);
-      if (remise > 0) {
-        const motif = ins.discountReason ? ` — ${ins.discountReason}` : '';
-        lines.push({
-          serviceId: null,
-          label: `Remise${motif}`,
-          amount: -remise,
-          obligatoire: false,
-        });
+    // Apply the remise as a NEGATIVE line, for traçabilité.
+    //
+    // A catalogue remise is re-read from the database so the amount billed always
+    // matches the remise as configured today, not whatever was snapshotted when
+    // reception first picked it. If the remise was meanwhile deactivated or
+    // deleted, fall back to the stored snapshot rather than failing the validation.
+    // A hand-typed remise négociée is always standard tier.
+    let value = ins.discountValue;
+    let type = ins.discountType;
+    let motifName = ins.discountReason;
+    let tier = 'standard';
+    if (ins.discountId) {
+      const d = await prisma.discount.findFirst({
+        where: { id: ins.discountId, schoolId: scope, isActive: true },
+        include: { reason: { select: { name: true } } },
+      });
+      if (d) {
+        value = Number(d.value);
+        type = d.type;
+        motifName = d.reason?.name ?? d.name;
+        tier = d.tier ?? 'standard';
       }
     }
-    const totalAmount = servicesTotal - remise;
+
+    // Only the lines whose service accepts this tier form the base — a percentage
+    // is taken on them and a fixed amount is clamped to them, so services marked
+    // "aucune remise" are never reduced.
+    const remise = computeRemise(discountableBase(lines, tier), value, type);
+    if (remise > 0) {
+      const motif = motifName ? ` — ${motifName}` : '';
+      lines.push({
+        serviceId: null,
+        label: `Remise${motif}`,
+        amount: -remise,
+        obligatoire: false,
+      });
+    }
+    const totalAmount = round2(servicesTotal - remise);
 
     return prisma.$transaction(async (tx) => {
       const number = await nextSequence(tx, scope, 'FACTURE');
@@ -248,7 +281,9 @@ export const inscriptionService = {
           totalAmount,
           paidAmount: 0,
           status: FACTURE_STATUS.UNPAID,
-          lines: { create: lines },
+          // discountPolicy is a routing hint for the calculation above, not a
+          // FactureLine column — drop it before persisting.
+          lines: { create: lines.map(({ discountPolicy, ...l }) => l) },
         },
       });
 
@@ -258,7 +293,15 @@ export const inscriptionService = {
 
       const updated = await tx.inscription.update({
         where: { id },
-        data: { status: INSCRIPTION_STATUS.VALIDATED, matricule },
+        data: {
+          status: INSCRIPTION_STATUS.VALIDATED,
+          matricule,
+          // Snapshot the remise as actually billed (resolved from the catalogue
+          // just above), so editing the catalogue later never rewrites history.
+          discountValue: value ?? null,
+          discountType: type ?? null,
+          discountReason: motifName ?? null,
+        },
         include: INCLUDE,
       });
 
@@ -447,6 +490,20 @@ async function assertPreinscriptionInScope(scope, preinscriptionId) {
   if (pre.schoolId !== scope) {
     throw new ForbiddenError('Préinscription appartient à un autre établissement');
   }
+}
+
+/**
+ * The catalogue remise must belong to this école and still be active — an
+ * inactive remise is retired policy and must not be granted to new dossiers.
+ */
+async function assertDiscountInScope(scope, discountId) {
+  const d = await prisma.discount.findUnique({ where: { id: discountId } });
+  if (!d) throw new BadRequestError("La remise référencée n'existe pas");
+  if (d.schoolId !== scope) {
+    throw new ForbiddenError('Remise appartient à un autre établissement');
+  }
+  if (d.isActive === false) throw new BadRequestError(`La remise « ${d.name} » est inactive`);
+  return d;
 }
 
 async function assertProspectInScope(scope, prospectId) {

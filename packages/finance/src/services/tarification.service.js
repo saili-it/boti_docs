@@ -148,19 +148,70 @@ export const discountService = {
   },
   async create(scope, data) {
     if (data.reasonId) await assertReason(scope, data.reasonId);
+    assertPercentInRange(data.type, data.value);
     return prisma.discount.create({ data: { ...data, schoolId: scope }, include: { reason: true } });
   },
   async update(scope, id, data) {
-    await this.getById(scope, id);
+    const current = await this.getById(scope, id);
     const { schoolId, ...rest } = data;
     if (rest.reasonId) await assertReason(scope, rest.reasonId);
+    // Validate the MERGED row: patching value alone on a percent remise, or
+    // flipping a 500 DH remise to "percent", must both be caught.
+    assertPercentInRange(rest.type ?? current.type, rest.value ?? Number(current.value));
     return prisma.discount.update({ where: { id }, data: rest, include: { reason: true } });
   },
   async remove(scope, id) {
     await this.getById(scope, id);
+    // A remise already granted to a dossier stays referenced by that dossier.
+    // Deleting it would silently SetNull the link and lose the "combien de fois"
+    // count, so refuse and point the user at the isActive toggle instead.
+    const used = await prisma.inscription.count({ where: { discountId: id } });
+    if (used > 0) {
+      throw new ConflictError(
+        `Remise utilisée par ${used} dossier(s) — désactivez-la au lieu de la supprimer`
+      );
+    }
     await prisma.discount.delete({ where: { id } });
   },
+
+  /**
+   * Resolve a catalogue remise for APPLICATION to a facture. Returns the fields
+   * to snapshot onto the inscription — the value/type/motif always come from the
+   * database, never from the client, so a tampered payload can't invent a 90 %
+   * remise. Inactive remises are refused: they are retired policy.
+   *
+   * `canDiscountAdmin` is the caller's finance:discountAdmin permission. An
+   * "admin" remise is refused without it — the picker hides those remises, so
+   * reaching here means a hand-crafted request.
+   */
+  async resolveForApply(scope, id, { canDiscountAdmin = false } = {}) {
+    const d = await this.getById(scope, id);
+    if (d.isActive === false) throw new BadRequestError(`La remise « ${d.name} » est inactive`);
+    if (d.tier === 'admin' && !canDiscountAdmin) {
+      throw new ForbiddenError(`La remise « ${d.name} » est réservée à l'administrateur`);
+    }
+    return {
+      discountId: d.id,
+      // Prisma Decimal → Number: Inscription.discountValue is a Float column.
+      discountValue: Number(d.value),
+      discountType: d.type,
+      // Snapshot the motif's name (falling back to the remise's own name) so the
+      // facture line keeps its label even if the motif is renamed or deleted.
+      discountReason: d.reason?.name ?? d.name,
+      tier: d.tier ?? 'standard',
+    };
+  },
 };
+/**
+ * A percentage over 100 would wipe the whole facture. computeRemise clamps it,
+ * which would silently hide the typo instead of surfacing it — refuse at write.
+ */
+function assertPercentInRange(type, value) {
+  if (type === 'percent' && Number(value) > 100) {
+    throw new BadRequestError('Un pourcentage ne peut pas dépasser 100 %');
+  }
+}
+
 async function assertReason(scope, reasonId) {
   const r = await prisma.discountReason.findUnique({ where: { id: reasonId } });
   if (!r || r.schoolId !== scope) throw new BadRequestError("Le motif référencé n'existe pas");
@@ -233,6 +284,9 @@ export const grilleTarifService = {
             serviceName: s.name,
             price: t?.price ?? 0,
             obligatoire: t?.obligatoire ?? true,
+            // Which remise tier may reduce this line — the dossier's estimate
+            // needs it to compute the same base as the backend.
+            discountPolicy: s.discountPolicy ?? 'standard',
             set: Boolean(t),
           };
         }),

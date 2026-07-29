@@ -30,9 +30,12 @@ export {
 // imports schooling.
 export { default as billingRoutes } from './routes/billing.routes.js';
 export { billingService, FACTURE_INCLUDE } from './services/billing.service.js';
+export { echeancierService, ECHEANCE_STATUS } from './services/echeancier.service.js';
 export {
   FACTURE_STATUS,
   createPaymentSchema,
   paymentsJournalQuery,
   generateFactureSchema,
+  createEncaissementSchema,
+  encaissementsQuery,
 } from './schemas/billing.schema.js';

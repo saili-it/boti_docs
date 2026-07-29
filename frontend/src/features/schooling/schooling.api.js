@@ -96,6 +96,8 @@ export function useGrilleServices(levelId) {
         name: l.serviceName,
         price: l.price,
         obligatoire: l.obligatoire,
+        // Which remise may reduce this service (drives the dossier's estimate).
+        discountPolicy: l.discountPolicy ?? 'standard',
       }));
     },
   });

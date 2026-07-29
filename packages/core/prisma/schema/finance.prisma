@@ -11,6 +11,12 @@ model Service {
   name        String
   description String?
   frequency   String   @default("mensuel") // "unique" | "mensuel" | "annuel" — billing frequency
+  // Which remise this service accepts ("Remise acceptée" on the service form):
+  //   "none"     — never discounted (e.g. frais d'inscription)
+  //   "standard" — a normal remise reduces it (and an admin one too: admin ≥ normal)
+  //   "admin"    — only a remise réservée à l'admin may touch it
+  // Default "standard" keeps every existing service discountable, as before.
+  discountPolicy String @default("standard")
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -19,6 +25,7 @@ model Service {
   tarifs GrilleTarif[]
   inscriptionServices InscriptionService[]
   factureLines        FactureLine[]
+  echeanceLines       EcheanceLine[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -93,6 +100,11 @@ model Discount {
   name      String
   type      String   @default("percent") // "percent" | "fixed"
   value     Decimal  @default(0) @db.Decimal(10, 2) // % when percent, DH when fixed
+  // WHO may grant this remise:
+  //   "standard" — any user with finance:write
+  //   "admin"    — requires finance:discountAdmin (the admin role holds "*")
+  // An admin remise also unlocks services marked "admin" in discountPolicy.
+  tier      String   @default("standard")
   reasonId  String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -100,6 +112,8 @@ model Discount {
 
   school School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   reason DiscountReason? @relation(fields: [reasonId], references: [id], onDelete: SetNull)
+  // Dossiers that were billed with this remise (used for the usage count).
+  inscriptions Inscription[]
 
   @@index([schoolId])
   @@map("discounts")

@@ -54,12 +54,21 @@ model Inscription {
   directionDecision String?
   rejectionReason   String?
 
-  // Negotiated remise (discount) captured during inscription, for traçabilité.
-  // On validation it becomes a negative FactureLine reducing the total.
+  // Remise (discount) applied to this dossier, for traçabilité. On validation it
+  // becomes a negative FactureLine reducing the total.
+  //
+  // Two ways to set it, both landing in the same snapshot fields below:
+  //   - catalogue: pick a Discount (discountId) — value/type/motif are then
+  //     resolved server-side from the catalogue row, never trusted from the client;
+  //   - négociée:  a one-off amount typed by finance, with discountId left null.
+  //
+  // discountValue/Type/Reason are always a SNAPSHOT of what was actually billed,
+  // so editing or deleting the catalogue row later never rewrites history.
   //   discountType: "percent" | "fixed"
+  discountId     String?
   discountValue  Float?
   discountType   String?
-  discountReason String? // motif de la remise
+  discountReason String? // motif de la remise (snapshot du nom du motif)
   discountNote   String?
 
   // Optional origin: a préinscription this came from.
@@ -87,11 +96,19 @@ model Inscription {
   prospect      Prospect?      @relation(fields: [prospectId], references: [id], onDelete: SetNull)
   student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
   enrollment    Enrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  // The catalogue remise chosen (Tarification → Remises). SetNull: deleting a
+  // remise from the catalogue must not delete dossiers — the billed amount
+  // survives in the discountValue/Type/Reason snapshot.
+  discount      Discount?      @relation(fields: [discountId], references: [id], onDelete: SetNull)
 
   // Services chosen for this inscription (obligatoires auto + chosen optionnels).
   services      InscriptionService[]
   // The facture ("commande") generated on validation, if any.
   facture       Facture?
+  // Monthly scolarité: one échéance per month, settled by encaissements. Runs
+  // in parallel to the facture and never blocks the signature.
+  echeances     Echeance[]
+  encaissements Encaissement[]
   // Uploaded pièces (acte de naissance, photo…) collected on the dossier.
   documents     InscriptionDocument[]
   // The end-of-year decision that produced this (réinscription), if any.
@@ -109,6 +126,8 @@ model Inscription {
   @@index([schoolId, status])
   @@index([academicYearId, levelId])
   @@index([prospectId])
+  // "Combien de fois la remise fratrie a-t-elle été accordée ?" — counts by remise.
+  @@index([discountId])
   @@map("inscriptions")
 }
 

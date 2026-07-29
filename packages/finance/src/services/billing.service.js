@@ -5,8 +5,13 @@ import {
   ConflictError,
   ForbiddenError,
   assertYearWritable,
+  round2,
+  computeRemise,
+  discountableBase,
+  TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
+import { discountService } from './tarification.service.js';
 
 export const FACTURE_INCLUDE = {
   lines: true,
@@ -16,9 +21,6 @@ export const FACTURE_INCLUDE = {
     select: { id: true, firstName: true, lastName: true, levelId: true, academicYearId: true },
   },
 };
-
-/** Round to 2 decimals to avoid float drift when comparing balances. */
-const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const billingService = {
   /** Fetch a facture (scoped) with its lines, payments and receipt. */
@@ -61,60 +63,95 @@ export const billingService = {
         }
       : undefined;
 
-    const payments = await prisma.payment.findMany({
-      where: {
-        facture: {
+    // The journal answers "what money came in?", so it covers BOTH streams:
+    // facture instalments (the inscription commande) and scolarité encaissements
+    // (the échéancier). They are separate tables, merged here so the filters,
+    // the total and the per-method breakdown all cover everything.
+    const INSCRIPTION_SELECT = {
+      id: true,
+      firstName: true,
+      lastName: true,
+      contactName: true,
+      contactPhone: true,
+      prospect: { select: { id: true, firstName: true, lastName: true, phone: true } },
+    };
+    const dateFilter = Object.keys(paidAt).length ? { paidAt } : {};
+
+    const [payments, encaissements] = await Promise.all([
+      prisma.payment.findMany({
+        where: {
+          facture: {
+            schoolId: scope,
+            ...(inscriptionFilter ? { inscription: inscriptionFilter } : {}),
+          },
+          ...dateFilter,
+          ...(method ? { method } : {}),
+        },
+        orderBy: { paidAt: 'desc' },
+        include: {
+          facture: { select: { number: true, inscription: { select: INSCRIPTION_SELECT } } },
+        },
+      }),
+      prisma.encaissement.findMany({
+        where: {
           schoolId: scope,
           ...(inscriptionFilter ? { inscription: inscriptionFilter } : {}),
+          ...dateFilter,
+          ...(method ? { method } : {}),
         },
-        ...(Object.keys(paidAt).length ? { paidAt } : {}),
-        ...(method ? { method } : {}),
-      },
-      orderBy: { paidAt: 'desc' },
-      include: {
-        facture: {
-          select: {
-            number: true,
-            inscription: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                contactName: true,
-                contactPhone: true,
-                prospect: {
-                  select: { id: true, firstName: true, lastName: true, phone: true },
-                },
-              },
-            },
-          },
+        orderBy: { paidAt: 'desc' },
+        include: {
+          inscription: { select: INSCRIPTION_SELECT },
+          allocations: { include: { echeance: { select: { label: true } } } },
         },
-      },
-    });
+      }),
+    ]);
 
-    const rows = payments.map((p) => {
-      const ins = p.facture?.inscription;
+    /** Parent = the prospect when linked, else the contact snapshot. */
+    const party = (ins) => {
       const pr = ins?.prospect;
-      // Parent = the prospect when linked, else the contact snapshot.
-      const parentName = pr
-        ? `${pr.lastName} ${pr.firstName}`.trim()
-        : ins?.contactName || null;
-      const parentPhone = pr?.phone ?? ins?.contactPhone ?? null;
       return {
-        id: p.id,
-        paidAt: p.paidAt,
-        amount: p.amount,
-        method: p.method,
-        reference: p.reference,
-        note: p.note,
-        factureNumber: p.facture?.number ?? null,
         inscriptionId: ins?.id ?? null,
         student: ins ? `${ins.lastName} ${ins.firstName}`.trim() : null,
         parentId: pr?.id ?? null,
-        parentName,
-        parentPhone,
+        parentName: pr ? `${pr.lastName} ${pr.firstName}`.trim() : ins?.contactName || null,
+        parentPhone: pr?.phone ?? ins?.contactPhone ?? null,
       };
-    });
+    };
+
+    const rows = [
+      ...payments.map((p) => ({
+        id: p.id,
+        kind: 'facture',
+        paidAt: p.paidAt,
+        amount: Number(p.amount),
+        method: p.method,
+        reference: p.reference,
+        note: p.note,
+        // What this settled: the inscription commande.
+        factureNumber: p.facture?.number ?? null,
+        label: p.facture?.number ?? 'Facture',
+        detail: "Frais d'inscription",
+        ...party(p.facture?.inscription),
+      })),
+      ...encaissements.map((e) => ({
+        id: e.id,
+        kind: 'scolarite',
+        paidAt: e.paidAt,
+        amount: Number(e.amount),
+        method: e.method,
+        reference: e.reference,
+        note: e.note,
+        factureNumber: null,
+        label: e.number,
+        // The months this encaissement settled.
+        detail: (e.allocations ?? [])
+          .map((a) => a.echeance?.label)
+          .filter(Boolean)
+          .join(' · ') || 'Scolarité',
+        ...party(e.inscription),
+      })),
+    ].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
 
     const total = round2(rows.reduce((s, r) => s + r.amount, 0));
     const byMethod = {};
@@ -134,20 +171,37 @@ export const billingService = {
     return f;
   },
 
-  /** Available services for a niveau (from the grille), for the finance picker. */
+  /**
+   * Available services for a niveau (from the grille), for the finance picker.
+   *
+   * Also returns the niveau's monthlyTuition: the facture screen needs it to
+   * preview the same total the server will compute (the scolarité lines are
+   * added server-side, and a percentage remise applies to them too).
+   */
   async grilleServices(scope, levelId) {
-    if (!levelId) return [];
-    const tarifs = await prisma.grilleTarif.findMany({
-      where: { schoolId: scope, levelId },
-      include: { service: { select: { id: true, name: true } } },
-      orderBy: { obligatoire: 'desc' },
-    });
-    return tarifs.map((t) => ({
-      serviceId: t.serviceId,
-      name: t.service?.name ?? 'Service',
-      price: t.price ?? 0,
-      obligatoire: t.obligatoire,
-    }));
+    if (!levelId) return { services: [], monthlyTuition: 0 };
+    const [tarifs, tuition] = await Promise.all([
+      prisma.grilleTarif.findMany({
+        where: { schoolId: scope, levelId },
+        include: { service: { select: { id: true, name: true, discountPolicy: true } } },
+        orderBy: { obligatoire: 'desc' },
+      }),
+      prisma.levelTuition.findUnique({
+        where: { schoolId_levelId: { schoolId: scope, levelId } },
+        select: { amount: true },
+      }),
+    ]);
+    return {
+      services: tarifs.map((t) => ({
+        serviceId: t.serviceId,
+        name: t.service?.name ?? 'Service',
+        price: t.price ?? 0,
+        obligatoire: t.obligatoire,
+        // Which remise tier may reduce this line — drives the preview's base.
+        discountPolicy: t.service?.discountPolicy ?? 'standard',
+      })),
+      monthlyTuition: tuition?.amount ?? 0,
+    };
   },
 
   /**
@@ -155,11 +209,13 @@ export const billingService = {
    * lines from the chosen optionnel services (obligatoires auto-added from the
    * grille) + the mandatory scolarité (1er [+ dernier] mois) + an optional remise
    * (negative line), then moves the inscription to "validated" and assigns a
-   * matricule. This is the reception→finance handoff: services + remise are chosen
-   * HERE, not on the inscription. Idempotent guard: refuses if a facture exists.
+   * matricule. This is the reception→finance handoff: services are chosen HERE.
+   * The remise is either a catalogue one picked here (`discountId`, re-read from
+   * the DB) or, failing that, the remise négociée already stored on the dossier
+   * by reception. Idempotent guard: refuses if a facture exists.
    */
   async generateFacture(scope, inscriptionId, opts = {}) {
-    const { serviceIds = [], tuitionMonths = 2, discountValue, discountType, discountReason } = opts;
+    const { serviceIds = [], tuitionMonths = 2, discountId, canDiscountAdmin = false } = opts;
 
     const ins = await prisma.inscription.findUnique({ where: { id: inscriptionId } });
     if (!ins) throw new NotFoundError('Inscription introuvable');
@@ -173,9 +229,11 @@ export const billingService = {
     await assertYearWritable(ins.academicYearId, scope);
 
     // Services: obligatoires (auto) + chosen optionnels, priced from the grille.
+    // discountPolicy travels with each line — it decides whether the remise is
+    // allowed to reduce it (see discountableBase).
     const tarifs = await prisma.grilleTarif.findMany({
       where: { schoolId: scope, levelId: ins.levelId },
-      include: { service: { select: { id: true, name: true } } },
+      include: { service: { select: { id: true, name: true, discountPolicy: true } } },
     });
     const chosen = new Set(serviceIds);
     const lines = [];
@@ -186,24 +244,47 @@ export const billingService = {
           label: t.service?.name ?? 'Service',
           amount: t.price ?? 0,
           obligatoire: t.obligatoire,
+          discountPolicy: t.service?.discountPolicy ?? 'standard',
         });
       }
     }
 
     // Mandatory scolarité (1er [+ dernier] mois) at the niveau's monthly tuition.
-    lines.push(...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)));
+    // Not a Service, so it carries no policy of its own — it behaves as standard.
+    lines.push(
+      ...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)).map(
+        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY })
+      )
+    );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
-    // Negotiated remise → a NEGATIVE line (traçabilité), clamped to the subtotal.
-    let remise = 0;
-    if (discountValue && discountValue > 0) {
-      remise = discountType === 'percent' ? (servicesTotal * discountValue) / 100 : discountValue;
-      remise = Math.min(round2(remise), servicesTotal);
-      if (remise > 0) {
-        const motif = discountReason ? ` — ${discountReason}` : '';
-        lines.push({ serviceId: null, label: `Remise${motif}`, amount: -remise, obligatoire: false });
-      }
+    // Which remise applies? A catalogue remise picked on this screen wins and is
+    // re-read from the database (never trust a client-supplied percentage).
+    // Otherwise fall back to the remise négociée already stored on the dossier by
+    // reception — before, that value was ignored here AND then overwritten, so a
+    // remise agreed with the parent silently vanished at facture time.
+    const { tier = 'standard', ...snapshot } = discountId
+      ? await discountService.resolveForApply(scope, discountId, { canDiscountAdmin })
+      : {
+          discountId: null,
+          discountValue: ins.discountValue ?? null,
+          discountType: ins.discountType ?? null,
+          discountReason: ins.discountReason ?? null,
+          // A remise négociée typed by hand is a standard one; granting it at the
+          // admin tier would let finance:write bypass the admin-only services.
+          tier: 'standard',
+        };
+
+    // Remise → a NEGATIVE line (traçabilité). It only reduces the lines whose
+    // service accepts this tier — services marked "aucune remise" (and, for a
+    // standard remise, those marked "remise admin") are excluded from the base
+    // AND protected from a fixed remise, which is clamped to that same base.
+    const base = discountableBase(lines, tier);
+    const remise = computeRemise(base, snapshot.discountValue, snapshot.discountType);
+    if (remise > 0) {
+      const motif = snapshot.discountReason ? ` — ${snapshot.discountReason}` : '';
+      lines.push({ serviceId: null, label: `Remise${motif}`, amount: -remise, obligatoire: false });
     }
     const totalAmount = round2(servicesTotal - remise);
 
@@ -217,7 +298,9 @@ export const billingService = {
           totalAmount,
           paidAmount: 0,
           status: FACTURE_STATUS.UNPAID,
-          lines: { create: lines },
+          // discountPolicy is a routing hint for the calculation above, not a
+          // FactureLine column — drop it before persisting.
+          lines: { create: lines.map(({ discountPolicy, ...l }) => l) },
         },
         include: FACTURE_INCLUDE,
       });
@@ -227,10 +310,10 @@ export const billingService = {
       await tx.inscription.update({
         where: { id: inscriptionId },
         data: {
+          // Snapshot what was actually billed, so editing the catalogue later
+          // never rewrites this dossier's history.
+          ...snapshot,
           // 'validated' — carries the dossier to the payable stage.
-          ...(ins.discountValue !== undefined
-            ? { discountValue, discountType: discountType ?? null, discountReason: discountReason ?? null }
-            : {}),
           status: 'validated',
           matricule,
         },
@@ -245,9 +328,10 @@ export const billingService = {
    */
   async addPayment(scope, factureId, data) {
     const facture = await this.getFacture(scope, factureId);
-    if (facture.status === FACTURE_STATUS.SIGNED) {
-      throw new ConflictError('La facture est déjà signée ; aucun paiement supplémentaire autorisé');
-    }
+    // A signed facture may still receive payments: signing no longer requires
+    // full payment (the élève is created whatever the parent has paid), so the
+    // remaining balance has to stay collectable afterwards. Only overpaying is
+    // refused, below.
     await assertYearWritable(facture.inscription?.academicYearId, scope);
     const amount = round2(data.amount);
     if (amount <= 0) throw new BadRequestError('Le montant du paiement doit être positif');
@@ -272,12 +356,17 @@ export const billingService = {
       });
 
       const paidAmount = round2(facture.paidAmount + amount);
-      const status =
-        paidAmount >= round2(facture.totalAmount)
-          ? FACTURE_STATUS.PAID
-          : paidAmount > 0
-            ? FACTURE_STATUS.PARTIAL
-            : FACTURE_STATUS.UNPAID;
+      // 'signed' is terminal — a late payment on a signed facture must not
+      // demote it back to paid/partial (the élève already exists).
+      let status = facture.status;
+      if (status !== FACTURE_STATUS.SIGNED) {
+        status =
+          paidAmount >= round2(facture.totalAmount)
+            ? FACTURE_STATUS.PAID
+            : paidAmount > 0
+              ? FACTURE_STATUS.PARTIAL
+              : FACTURE_STATUS.UNPAID;
+      }
 
       return tx.facture.update({
         where: { id: factureId },

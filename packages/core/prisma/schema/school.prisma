@@ -43,6 +43,8 @@ model School {
   discounts       Discount[]
   factures        Facture[]
   receipts        Receipt[]
+  echeances       Echeance[]
+  encaissements   Encaissement[]
   documentTypes   DocumentType[]
   rooms           Room[]
   endOfYearDecisions EndOfYearDecision[]

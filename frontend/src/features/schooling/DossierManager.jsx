@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, X, Wallet } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, X, Wallet, CalendarClock, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,12 @@ import {
   useFacture, useAddPayment, useRemovePayment, useSignFacture,
 } from './schooling.api';
 import DocumentsSection from './DocumentsSection';
+import EncaissementDialog from '@/features/finance/EncaissementDialog';
+import {
+  useEcheancier,
+  useEncaissements,
+  useRemoveEncaissement,
+} from '@/features/finance/finance.api';
 import { toast } from '@/stores/toast.store';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
@@ -101,45 +107,31 @@ export default function DossierManager({ inscriptionId, canWrite }) {
       {/* Documents */}
       <DocumentsSection inscriptionId={inscriptionId} canWrite={canWrite} />
 
-      {/* Payments */}
-      <div>
-        <div className="mb-1 text-sm font-medium">Paiements ({facture.payments.length})</div>
-        {facture.payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucun paiement encore.</p>
-        ) : (
-          <div className="overflow-hidden rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Date</TableHead><TableHead>Méthode</TableHead><TableHead>Réf.</TableHead><TableHead className="text-right">Montant</TableHead>{canWrite && !signed && <TableHead />}</TableRow>
-              </TableHeader>
-              <TableBody>
-                {facture.payments.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>{fmt(p.paidAt)}</TableCell>
-                    <TableCell>{p.method}</TableCell>
-                    <TableCell>{p.reference || '—'}</TableCell>
-                    <TableCell className="text-right">{money(p.amount)}</TableCell>
-                    {canWrite && !signed && (
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" title="Supprimer"
-                          onClick={() => removePayment.mutate(p.id, {
-                            onSuccess: () => toast.success('Paiement supprimé'),
-                            onError: (e) => toast.error(e.message || 'Échec'),
-                          })}>
-                          <X className="h-3.5 w-3.5 text-destructive" />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
+      {/* Scolarité mensuelle — its own stream, never blocks the signature */}
+      <EcheancierSection
+        inscriptionId={inscriptionId}
+        inscription={facture.inscription}
+        canWrite={canWrite}
+      />
 
-      {/* Add payment */}
-      {canWrite && !signed && (
+      {/* Every dirham received on this dossier — the facture instalments AND the
+          scolarité encaissements, in one record. They are two separate streams
+          in the database, but "what has this family paid?" is one question. */}
+      <PaymentsRecord
+        inscriptionId={inscriptionId}
+        facture={facture}
+        canWrite={canWrite}
+        signed={signed}
+        onRemovePayment={(id) =>
+          removePayment.mutate(id, {
+            onSuccess: () => toast.success('Paiement supprimé'),
+            onError: (e) => toast.error(e.message || 'Échec'),
+          })}
+      />
+
+      {/* Add payment — still available after signing, since signing no longer
+          requires the facture to be settled in full. */}
+      {canWrite && balance > 0 && (
         <div className="flex flex-wrap items-end gap-2 rounded-md border p-3">
           <div className="space-y-1">
             <Label className="text-xs">Montant (reste {money(balance)})</Label>
@@ -164,16 +156,18 @@ export default function DossierManager({ inscriptionId, canWrite }) {
         </div>
       )}
 
-      {/* Sign */}
+      {/* Sign — no longer gated on full payment: the élève is created whatever
+          the parent has paid, and the balance stays collectable afterwards. */}
       {!signed && (
         <div className="flex items-center justify-between rounded-md border border-primary/30 bg-primary/5 p-3">
           <span className="text-sm">
             {fullyPaid
               ? 'Facture entièrement payée — signez pour émettre le reçu et créer l’élève.'
-              : 'Réglez le solde pour pouvoir signer.'}
+              : `Solde restant ${money(balance)}. Vous pouvez signer dès maintenant : l’élève est créé
+                 et le reste peut être encaissé plus tard.`}
           </span>
           {canWrite && (
-            <Button disabled={!fullyPaid || sign.isPending} onClick={doSign}>
+            <Button disabled={sign.isPending} onClick={doSign}>
               <Check className="h-4 w-4" /> Signer & créer l’élève
             </Button>
           )}
@@ -182,7 +176,208 @@ export default function DossierManager({ inscriptionId, canWrite }) {
       {signed && (
         <div className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-800">
           Dossier complété — reçu {facture.receipt?.number} émis, élève créé et inscrit.
+          {balance > 0 && (
+            <span className="ml-1 text-amber-700">
+              Solde de {money(balance)} encore à encaisser sur la facture.
+            </span>
+          )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The dossier's full payment record: the facture instalments (inscription) and
+ * the scolarité encaissements, merged and sorted by date.
+ *
+ * They are separate tables in the database — a facture Payment settles the
+ * commande, an Encaissement settles months of the échéancier — but the clerk
+ * asking "qu'est-ce que cette famille a payé ?" wants one list. The TYPE column
+ * keeps the two readable apart, and each row deletes through its own endpoint.
+ */
+function PaymentsRecord({ inscriptionId, facture, canWrite, signed, onRemovePayment }) {
+  const { data: encData } = useEncaissements({ inscriptionId });
+  const removeEncaissement = useRemoveEncaissement();
+
+  const rows = useMemo(() => {
+    const fromFacture = (facture.payments || []).map((p) => ({
+      id: p.id,
+      kind: 'facture',
+      date: p.paidAt,
+      method: p.method,
+      reference: p.reference,
+      amount: Number(p.amount),
+      detail: 'Facture d’inscription',
+      // A signed facture's instalments are frozen: the reçu was issued on them.
+      canDelete: canWrite && !signed,
+    }));
+    const fromScolarite = (encData?.encaissements || []).map((e) => ({
+      id: e.id,
+      kind: 'scolarite',
+      date: e.paidAt,
+      method: e.method,
+      reference: e.reference,
+      amount: Number(e.amount),
+      detail: (e.allocations || []).map((a) => a.echeance?.label).filter(Boolean).join(' · ')
+        || 'Scolarité',
+      number: e.number,
+      canDelete: canWrite,
+    }));
+    return [...fromFacture, ...fromScolarite].sort(
+      (a, b) => new Date(b.date) - new Date(a.date)
+    );
+  }, [facture.payments, encData, canWrite, signed]);
+
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+
+  const del = (row) => {
+    if (row.kind === 'facture') return onRemovePayment(row.id);
+    removeEncaissement.mutate(row.id, {
+      onSuccess: () => toast.success('Encaissement supprimé — les mois redeviennent dus'),
+      onError: (e) => toast.error(e.message || 'Échec'),
+    });
+  };
+
+  return (
+    <div>
+      <div className="mb-1 flex flex-wrap items-baseline gap-2 text-sm">
+        <span className="font-medium">Paiements ({rows.length})</span>
+        {rows.length > 0 && (
+          <span className="text-muted-foreground">
+            Total encaissé : <span className="font-medium text-foreground">{money(total)}</span>
+          </span>
+        )}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Aucun paiement encore.</p>
+      ) : (
+        <div className="overflow-hidden rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Détail</TableHead>
+                <TableHead>Méthode</TableHead>
+                <TableHead>Réf.</TableHead>
+                <TableHead className="text-right">Montant</TableHead>
+                {canWrite && <TableHead />}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={`${r.kind}-${r.id}`}>
+                  <TableCell className="whitespace-nowrap">{fmt(r.date)}</TableCell>
+                  <TableCell>
+                    {r.kind === 'facture'
+                      ? <Badge variant="secondary">Inscription</Badge>
+                      : <Badge variant="info">Scolarité</Badge>}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {r.number ? `${r.number} — ` : ''}{r.detail}
+                  </TableCell>
+                  <TableCell>{r.method}</TableCell>
+                  <TableCell>{r.reference || '—'}</TableCell>
+                  <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
+                  {canWrite && (
+                    <TableCell className="text-right">
+                      {r.canDelete && (
+                        <Button variant="ghost" size="icon" title="Supprimer" onClick={() => del(r)}>
+                          <X className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The dossier's monthly scolarité: every month of the année with what it is made
+ * of (scolarité + the services billed monthly), what is settled and what is due.
+ *
+ * Deliberately separate from the facture above: unpaid months never block the
+ * signature, so a parent paying month by month still gets their child enrolled.
+ */
+function EcheancierSection({ inscriptionId, inscription, canWrite }) {
+  const { data: plan, isLoading } = useEcheancier(inscriptionId);
+  const [open, setOpen] = useState(false);
+
+  if (isLoading) return null;
+  if (!plan?.echeances?.length) {
+    return (
+      <div className="rounded-md border p-3 text-sm text-muted-foreground">
+        <CalendarClock className="mr-1 inline h-4 w-4" />
+        Aucune échéance de scolarité — configurez la scolarité mensuelle du niveau
+        (Tarification → Grille tarifaire).
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <CalendarClock className="h-4 w-4 text-primary" /> Scolarité mensuelle
+          <span className="font-normal text-muted-foreground">
+            {money(plan.paid)} réglé · reste {money(plan.balance)}
+          </span>
+        </div>
+        {canWrite && plan.balance > 0 && (
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus className="mr-1 h-3.5 w-3.5" /> Encaisser
+          </Button>
+        )}
+      </div>
+
+      <div className="overflow-hidden rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Mois</TableHead>
+              <TableHead>Détail</TableHead>
+              <TableHead className="text-right">Montant</TableHead>
+              <TableHead className="text-right">Reste</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {plan.echeances.map((e) => {
+              const rest = Number(e.amount) - Number(e.paidAmount);
+              return (
+                <TableRow key={e.id} className={rest <= 0.001 ? 'opacity-55' : ''}>
+                  <TableCell className="whitespace-nowrap">
+                    {e.label}
+                    {e.status === 'facture' && <Badge variant="secondary" className="ml-2">sur facture</Badge>}
+                    {e.status === 'paid' && <Badge variant="success" className="ml-2">payé</Badge>}
+                    {e.status === 'partial' && <Badge variant="warning" className="ml-2">partiel</Badge>}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {(e.lines || []).map((l) => `${l.label} ${money(l.amount)}`).join(' · ') || '—'}
+                  </TableCell>
+                  <TableCell className="text-right">{money(e.amount)}</TableCell>
+                  <TableCell className={`text-right ${rest > 0.001 ? 'text-amber-600' : 'text-green-700'}`}>
+                    {rest > 0.001 ? money(rest) : '—'}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      {open && (
+        <EncaissementDialog
+          inscription={{ id: inscriptionId, ...(inscription || {}) }}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

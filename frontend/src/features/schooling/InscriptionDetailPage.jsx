@@ -26,6 +26,13 @@ import {
 } from '@/components/ui/table';
 import { DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
 import { inscriptionsResource } from '@/lib/resources';
+import { discountsResource } from '@/features/finance/finance.api';
+import {
+  computeRemise,
+  discountableBase,
+  remiseLabel,
+  TUITION_DISCOUNT_POLICY,
+} from '@/lib/remise';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -201,19 +208,32 @@ function TestPanel({ inscription, canWrite }) {
   );
 }
 
-/** Negotiated remise (discount) — editable while pending; frozen once validated. */
+/**
+ * Remise — picked from the catalogue (Tarification → Remises), editable while the
+ * dossier is pending and frozen once validated. Only the id is stored: the server
+ * re-reads the value, type and motif at facture time, so a remise renamed or
+ * repriced in the catalogue stays correct here.
+ */
 function RemisePanel({ inscription, canWrite }) {
   const update = inscriptionsResource.useUpdate();
   const qc = useQueryClient();
   const editable = canWrite && inscription.status === 'pending_validation';
-  const [value, setValue] = useState(inscription.discountValue ?? '');
-  const [type, setType] = useState(inscription.discountType ?? 'percent');
-  const [reason, setReason] = useState(inscription.discountReason ?? '');
+
+  const canDiscountAdmin = useAuthStore((s) => s.can('finance:discountAdmin'));
+  const { data: allDiscounts } = discountsResource.useList();
+  const discounts = useMemo(
+    () =>
+      (allDiscounts || []).filter(
+        (d) => d.isActive !== false && (d.tier !== 'admin' || canDiscountAdmin)
+      ),
+    [allDiscounts, canDiscountAdmin]
+  );
+
+  const [discountId, setDiscountId] = useState(inscription.discountId ?? '');
 
   const save = () => {
-    const v = value === '' ? null : Number(value);
     update.mutate(
-      { id: inscription.id, discountValue: v, discountType: v ? type : null, discountReason: v ? (reason || null) : null },
+      { id: inscription.id, discountId: discountId || null },
       {
         onSuccess: () => {
           toast.success('Remise enregistrée');
@@ -224,20 +244,23 @@ function RemisePanel({ inscription, canWrite }) {
     );
   };
 
+  // What is currently applied: the catalogue remise if any, else the snapshot of
+  // a remise typed by hand before this screen used the catalogue.
+  const applied = inscription.discount ?? null;
+
   return (
     <Card>
       <CardContent className="space-y-3 pt-5">
         <div className="flex items-center gap-2">
           <Badge variant="warning">%</Badge>
-          <h3 className="font-semibold">Remise négociée</h3>
+          <h3 className="font-semibold">Remise</h3>
         </div>
 
         {!editable ? (
           inscription.discountValue ? (
             <p className="text-sm">
-              {inscription.discountType === 'percent'
-                ? `${inscription.discountValue}%`
-                : money(inscription.discountValue)}
+              {applied?.name ? `${applied.name} — ` : ''}
+              {remiseLabel(inscription.discountValue, inscription.discountType)}
               {inscription.discountReason ? ` · ${inscription.discountReason}` : ''}
               <span className="ml-2 text-xs text-muted-foreground">(appliquée à la facture)</span>
             </p>
@@ -247,38 +270,35 @@ function RemisePanel({ inscription, canWrite }) {
         ) : (
           <>
             <p className="text-xs text-muted-foreground">
-              Négociée avec le parent. Appliquée comme ligne négative à la validation (traçabilité).
+              Choisie dans le catalogue (Tarification → Remises). Appliquée comme ligne négative
+              à la validation (traçabilité).
             </p>
             <div className="flex items-end gap-2">
-              <div className="w-24 space-y-1">
-                <Label className="text-xs">Valeur</Label>
-                <Input type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} />
-              </div>
-              <div className="w-28 space-y-1">
-                <Label className="text-xs">Type</Label>
-                <Select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="percent">%</option>
-                  <option value="fixed">DH</option>
-                </Select>
-              </div>
               <div className="flex-1 space-y-1">
-                <Label className="text-xs">Motif</Label>
-                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex. Fratrie" />
+                <Label className="text-xs">Remise</Label>
+                <Select value={discountId} onChange={(e) => setDiscountId(e.target.value)}>
+                  <option value="">Aucune remise</option>
+                  {discounts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} — {remiseLabel(d.value, d.type)}
+                      {d.reason?.name ? ` (${d.reason.name})` : ''}
+                      {d.tier === 'admin' ? ' · admin' : ''}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <Button size="sm" disabled={update.isPending} onClick={save}>Enregistrer</Button>
             </div>
+            {!discounts.length && (
+              <p className="text-xs text-muted-foreground">
+                Aucune remise disponible. Créez-en une dans Tarification → Remises.
+              </p>
+            )}
           </>
         )}
       </CardContent>
     </Card>
   );
-}
-
-/** Compute the remise amount off a subtotal, matching the backend rules. */
-function computeRemise(ins, subtotal) {
-  if (!ins.discountValue || ins.discountValue <= 0) return 0;
-  const raw = ins.discountType === 'percent' ? (subtotal * ins.discountValue) / 100 : ins.discountValue;
-  return Math.min(Math.round(raw * 100) / 100, subtotal);
 }
 
 /**
@@ -298,11 +318,16 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
 
   const estimate = useMemo(() => {
     if (hasFacture) return null;
-    const priceById = new Map((grille || []).map((g) => [g.serviceId, g.price]));
+    // discountPolicy travels with each line: it decides whether the remise may
+    // reduce it, exactly as the backend does.
+    // schooling.api's useGrilleServices returns a flat array (a different
+    // endpoint from the finance one, which returns { services, monthlyTuition }).
+    const byId = new Map((grille || []).map((g) => [g.serviceId, g]));
     const lines = (ins.services || []).map((s) => ({
       label: s.service?.name ?? 'Service',
       obligatoire: s.obligatoire,
-      amount: priceById.get(s.serviceId) ?? 0,
+      amount: byId.get(s.serviceId)?.price ?? 0,
+      discountPolicy: byId.get(s.serviceId)?.discountPolicy ?? 'standard',
     }));
     // Mandatory scolarité lines (mirror of the backend). The 1er mois follows the
     // student's entry date (entryDate), falling back to the academic year start;
@@ -312,17 +337,26 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
         label: `Scolarité — 1er mois${monthTag(ins.entryDate ?? ins.academicYear?.startDate)}`,
         obligatoire: true,
         amount: tuition,
+        discountPolicy: TUITION_DISCOUNT_POLICY,
       });
       if (tuitionMonths >= 2) {
         lines.push({
           label: `Scolarité — dernier mois${monthTag(ins.academicYear?.endDate)}`,
           obligatoire: true,
           amount: tuition,
+          discountPolicy: TUITION_DISCOUNT_POLICY,
         });
       }
     }
     const subtotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
-    const remise = computeRemise(ins, subtotal);
+    // The catalogue remise wins (its value may have changed since it was picked);
+    // otherwise fall back to the snapshot on the dossier. Either way the base is
+    // only the lines that accept this tier.
+    const d = ins.discount ?? null;
+    const value = d ? Number(d.value) : ins.discountValue;
+    const type = d ? d.type : ins.discountType;
+    const tier = d?.tier ?? 'standard';
+    const remise = computeRemise(discountableBase(lines, tier), value, type);
     return { lines, subtotal, remise, total: subtotal - remise };
   }, [hasFacture, grille, ins, tuition, tuitionMonths]);
 
@@ -376,7 +410,12 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
                     ))}
                     {estimate.remise > 0 && (
                       <TableRow>
-                        <TableCell>Remise{ins.discountReason ? ` — ${ins.discountReason}` : ''}</TableCell>
+                        <TableCell>
+                          Remise
+                          {ins.discount?.reason?.name || ins.discount?.name || ins.discountReason
+                            ? ` — ${ins.discount?.reason?.name ?? ins.discount?.name ?? ins.discountReason}`
+                            : ''}
+                        </TableCell>
                         <TableCell><Badge variant="warning">Remise</Badge></TableCell>
                         <TableCell className="text-right text-green-700">{money(-estimate.remise)}</TableCell>
                       </TableRow>

@@ -73,8 +73,10 @@ export const createInscriptionSchema = z.object({
   // Type du tuteur principal (père/mère/tuteur). Sur sign(), l'élève créé reçoit
   // un StudentGuardian primaire avec ce type (défaut 'tuteur' si absent).
   guardianRelationship: z.enum(GUARDIAN_RELATIONSHIPS).optional().nullable(),
-  // Negotiated remise (discount) captured during inscription — for traçabilité.
-  // Applied as a negative FactureLine on validation.
+  // Remise captured during inscription — for traçabilité. Applied as a negative
+  // FactureLine on validation. Either a catalogue remise (discountId, whose
+  // value/type/motif are resolved server-side) or a one-off négociée amount.
+  discountId: z.string().min(1).optional().nullable(),
   discountValue: z.number().nonnegative().max(1000000).optional().nullable(),
   discountType: z.enum(['percent', 'fixed']).optional().nullable(),
   discountReason: z.string().max(160).optional().nullable(),

@@ -14,6 +14,7 @@ import { levelsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import { Select } from '@/components/ui/select';
+import { DISCOUNT_POLICIES, policyLabel } from '@/lib/remise';
 import { servicesResource, useServiceDetail, useGrille } from './finance.api';
 
 const FREQUENCIES = [
@@ -22,6 +23,8 @@ const FREQUENCIES = [
   { value: 'annuel', label: 'Annuel' },
 ];
 const freqLabel = (f) => FREQUENCIES.find((x) => x.value === f)?.label ?? f;
+// Badge tone per remise policy: refused = neutral, admin-only = highlighted.
+const policyVariant = (p) => (p === 'none' ? 'muted' : p === 'admin' ? 'warning' : 'secondary');
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
 /**
@@ -75,6 +78,7 @@ export default function ServicesTab() {
                 <TableRow>
                   <TableHead>Service</TableHead>
                   <TableHead>Fréquence</TableHead>
+                  <TableHead>Remise acceptée</TableHead>
                   <TableHead>Niveaux tarifés</TableHead>
                   <TableHead>Actif</TableHead>
                   {canWrite && <TableHead className="text-right">Actions</TableHead>}
@@ -86,6 +90,11 @@ export default function ServicesTab() {
                     <TableCell className="font-medium">{s.name}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">{freqLabel(s.frequency)}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={policyVariant(s.discountPolicy)}>
+                        {policyLabel(s.discountPolicy)}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       <Badge variant="muted">{s._count?.tarifs ?? '—'}</Badge>
@@ -294,6 +303,8 @@ function ServiceDialog({ serviceId, onClose }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [frequency, setFrequency] = useState('mensuel');
+  // Which remise may reduce this service: aucune / remise / remise admin.
+  const [discountPolicy, setDiscountPolicy] = useState('standard');
   // per-levelId: { checked, price, obligatoire }
   const [lines, setLines] = useState({});
 
@@ -315,6 +326,7 @@ function ServiceDialog({ serviceId, onClose }) {
       setName(detail.name ?? '');
       setDescription(detail.description ?? '');
       setFrequency(detail.frequency ?? 'mensuel');
+      setDiscountPolicy(detail.discountPolicy ?? 'standard');
     }
   }, [levels, detail]);
 
@@ -330,7 +342,13 @@ function ServiceDialog({ serviceId, onClose }) {
         price: Number(lines[l.id].price) || 0,
         obligatoire: Boolean(lines[l.id].obligatoire),
       }));
-    const payload = { name: name.trim(), description: description || null, frequency, tarifs };
+    const payload = {
+      name: name.trim(),
+      description: description || null,
+      frequency,
+      discountPolicy,
+      tarifs,
+    };
     const opts = {
       onSuccess: () => {
         toast.success(isEdit ? 'Service mis à jour' : 'Service créé');
@@ -369,6 +387,22 @@ function ServiceDialog({ serviceId, onClose }) {
             <Label>Description</Label>
             <Input value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label>Remise acceptée</Label>
+          <Select value={discountPolicy} onChange={(e) => setDiscountPolicy(e.target.value)}>
+            {DISCOUNT_POLICIES.map((p) => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {discountPolicy === 'none'
+              ? 'Ce service est toujours facturé au prix plein : aucune remise ne le réduit.'
+              : discountPolicy === 'admin'
+                ? "Seule une remise réservée à l'administrateur peut réduire ce service."
+                : 'Une remise normale réduit ce service (une remise admin aussi).'}
+          </p>
         </div>
 
         <div>

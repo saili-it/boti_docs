@@ -72,6 +72,15 @@ export default async function prospectRoutes(fastify) {
     };
   });
 
+  // Attach the niveau's test to a student that has none — the catch-up for when
+  // the test template was created AFTER the prospect.
+  fastify.post('/:id/students/:studentId/test', canWrite, async (request, reply) => {
+    const prospect = await prospectService.assignTest(
+      activeSchoolId(request), request.params.id, request.params.studentId
+    );
+    return reply.code(201).send({ prospect });
+  });
+
   // "Valider tous" — convert the family file to finance (one inscription/student).
   fastify.put('/:id/validate', canWrite, async (request) => ({
     prospect: await prospectService.validateAll(activeSchoolId(request), request.params.id),

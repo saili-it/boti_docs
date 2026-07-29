@@ -9,22 +9,22 @@ const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const signingService = {
   /**
-   * SIGN — the terminal step of the inscription workflow. Only allowed once the
-   * facture is fully paid. In one transaction it: marks the facture signed,
-   * issues a Receipt (Reçu), creates the Student from the inscription's "infos
-   * personnel" + a niveau-level Enrollment, links them to the inscription, and
-   * marks the inscription completed. This is where the élève is created
-   * automatically in the DB.
+   * SIGN — the terminal step of the inscription workflow. In one transaction it:
+   * marks the facture signed, issues a Receipt (Reçu), creates the Student from
+   * the inscription's "infos personnel" + a niveau-level Enrollment, links them
+   * to the inscription, and marks the inscription completed. This is where the
+   * élève is created automatically in the DB.
+   *
+   * Signing does NOT require the facture to be fully paid: a parent may pay any
+   * amount and the élève is still created and enrolled. The remaining balance
+   * stays visible on the facture, and the monthly scolarité runs on its own
+   * échéancier. The reçu is issued for the amount ACTUALLY received, not for the
+   * facture total — a reçu must never claim money the école did not take.
    */
   async sign(scope, factureId) {
     const facture = await billingService.getFacture(scope, factureId);
     if (facture.status === FACTURE_STATUS.SIGNED) {
       throw new ConflictError('La facture est déjà signée');
-    }
-    if (round2(facture.paidAmount) < round2(facture.totalAmount)) {
-      throw new ConflictError(
-        `La facture n'est pas entièrement payée (${facture.paidAmount}/${facture.totalAmount})`
-      );
     }
 
     const ins = await prisma.inscription.findUnique({ where: { id: facture.inscriptionId } });
@@ -38,10 +38,11 @@ export const signingService = {
         data: { status: FACTURE_STATUS.SIGNED, signedAt: new Date() },
       });
 
-      // 2. Issue the Reçu.
+      // 2. Issue the Reçu — for what was actually received, which may be less
+      // than the facture total when the parent is still paying it off.
       const number = await nextSequence(tx, scope, 'RECEIPT');
       await tx.receipt.create({
-        data: { schoolId: scope, factureId, number, amount: facture.totalAmount },
+        data: { schoolId: scope, factureId, number, amount: round2(facture.paidAmount) },
       });
 
       // 3. Create the élève (unless a réinscription, where the student exists).

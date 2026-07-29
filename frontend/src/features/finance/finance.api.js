@@ -45,13 +45,71 @@ export function useSaveTuition() {
   });
 }
 
-/** Available services for a niveau (grille) — the finance service picker. */
+/**
+ * Available services for a niveau (grille) — the finance service picker.
+ * Returns `{ services, monthlyTuition }`: the scolarité is added server-side but
+ * a remise applies to it too, so the screen needs it to preview the real total.
+ */
 export function useGrilleServices(levelId) {
   return useQuery({
     queryKey: ['/billing/grille-services', levelId ?? 'none'],
     enabled: Boolean(levelId),
-    queryFn: async () =>
-      (await api.get(`/billing/grille-services?levelId=${encodeURIComponent(levelId)}`)).services,
+    queryFn: () => api.get(`/billing/grille-services?levelId=${encodeURIComponent(levelId)}`),
+  });
+}
+
+/* ------------------------------- Échéancier & encaissements (scolarité) --- */
+
+const ECHEANCIER_KEY = (id) => ['/billing/echeancier', id];
+const ENCAISSEMENTS_KEY = ['/billing/encaissements'];
+
+/**
+ * The dossier's monthly scolarité plan. The server generates it on first read,
+ * so a dossier that predates the échéancier gets one just by being opened.
+ */
+export function useEcheancier(inscriptionId) {
+  return useQuery({
+    queryKey: ECHEANCIER_KEY(inscriptionId),
+    enabled: Boolean(inscriptionId),
+    queryFn: () => api.get(`/billing/inscription/${inscriptionId}/echeancier`),
+  });
+}
+
+/** The encaissements journal (all dossiers), optionally filtered. */
+export function useEncaissements(params) {
+  const qs = new URLSearchParams(
+    Object.entries(params || {}).filter(([, v]) => v != null && v !== '')
+  ).toString();
+  return useQuery({
+    queryKey: [...ENCAISSEMENTS_KEY, params || {}],
+    queryFn: () => api.get(`/billing/encaissements${qs ? `?${qs}` : ''}`),
+  });
+}
+
+/**
+ * Record an encaissement. Only the amount is sent — the server spreads it over
+ * the unpaid months oldest-first, so "3 mois" is just a pre-computed amount.
+ */
+export function useCreateEncaissement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.post('/billing/encaissements', body),
+    onSuccess: (_d, { inscriptionId }) => {
+      qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(inscriptionId) });
+      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
+    },
+  });
+}
+
+/** Delete an encaissement (correction) — its months go back to due. */
+export function useRemoveEncaissement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/billing/encaissements/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/billing/echeancier'] });
+      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
+    },
   });
 }
 

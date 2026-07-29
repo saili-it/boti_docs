@@ -125,7 +125,8 @@ export default function PaymentsJournalPage() {
                   <TableHead>Date</TableHead>
                   <TableHead>Élève</TableHead>
                   <TableHead>Parent</TableHead>
-                  <TableHead>Facture</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Pièce / mois réglés</TableHead>
                   <TableHead>Méthode</TableHead>
                   <TableHead>Référence</TableHead>
                   <TableHead className="text-right">Montant</TableHead>
@@ -134,7 +135,7 @@ export default function PaymentsJournalPage() {
               <TableBody>
                 {rows.map((p) => (
                   <TableRow
-                    key={p.id}
+                    key={`${p.kind}-${p.id}`}
                     className={p.inscriptionId ? 'cursor-pointer hover:bg-muted/40' : ''}
                     onClick={() => p.inscriptionId && navigate(`/finance/encaissements?dossier=${p.inscriptionId}`)}
                   >
@@ -144,14 +145,22 @@ export default function PaymentsJournalPage() {
                       {p.parentName ?? '—'}
                       {p.parentPhone && <span className="block text-xs text-muted-foreground">{p.parentPhone}</span>}
                     </TableCell>
-                    <TableCell>{p.factureNumber ?? '—'}</TableCell>
+                    <TableCell>
+                      {p.kind === 'scolarite'
+                        ? <Badge variant="info">Scolarité</Badge>
+                        : <Badge variant="secondary">Inscription</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <span className="block">{p.label ?? p.factureNumber ?? '—'}</span>
+                      {p.detail && <span className="block text-xs text-muted-foreground">{p.detail}</span>}
+                    </TableCell>
                     <TableCell><Badge variant="secondary">{METHOD_LABEL[p.method] ?? p.method}</Badge></TableCell>
                     <TableCell>{p.reference || '—'}</TableCell>
                     <TableCell className="text-right font-medium">{money(p.amount)}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/40">
-                  <TableCell colSpan={6} className="font-semibold">Total</TableCell>
+                  <TableCell colSpan={7} className="font-semibold">Total</TableCell>
                   <TableCell className="text-right font-semibold">{money(data?.total)}</TableCell>
                 </TableRow>
               </TableBody>

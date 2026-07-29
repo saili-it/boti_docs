@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Wallet, ArrowLeft, FileText } from 'lucide-react';
+import { Wallet, ArrowLeft, FileText, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,10 @@ import { inscriptionsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
 import DossierManager from '@/features/schooling/DossierManager';
 import FactureBuilder from './FactureBuilder';
+import EncaissementDialog from './EncaissementDialog';
+import { useEncaissements, useRemoveEncaissement } from './finance.api';
+import { formatDate as fmt } from '@/lib/utils';
+import { toast } from '@/stores/toast.store';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
@@ -19,6 +23,9 @@ const STATUS_TABS = [
   { value: 'validated', label: 'À encaisser' },
   { value: 'completed', label: 'Réglées' },
   { value: 'all', label: 'Toutes' },
+  // The scolarité cash journal, not a dossier status — kept in the same strip
+  // because it is the same question: "what money came in?".
+  { value: 'journal', label: 'Journal scolarité' },
 ];
 const STATUS_LABEL = { pending_validation: 'à facturer', validated: 'à payer', completed: 'réglée' };
 const statusVariant = (s) =>
@@ -35,11 +42,15 @@ export default function EncaissementsPage() {
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('pending_validation');
   const openId = params.get('dossier');
+  // The dossier whose scolarité we're encaissant, if the dialog is open.
+  const [encaissing, setEncaissing] = useState(null);
+
+  const isJournal = status === 'journal';
 
   // Finance only cares about dossiers that have a facture: validated + completed.
   const { data: inscriptions, isLoading } = inscriptionsResource.useList({
     type: 'new',
-    ...(status === 'all' ? {} : { status }),
+    ...(status === 'all' || isJournal ? {} : { status }),
   });
 
   // When deep-linked to a dossier, make sure it's found regardless of the tab.
@@ -117,7 +128,9 @@ export default function EncaissementsPage() {
         ))}
       </div>
 
-      {isLoading ? (
+      {isJournal ? (
+        <EncaissementsJournal canWrite={canWrite} />
+      ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : !inscriptions?.length ? (
         <Card>
@@ -160,9 +173,19 @@ export default function EncaissementsPage() {
                         <Badge variant={statusVariant(ins.status)}>{STATUS_LABEL[ins.status] ?? ins.status}</Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setDossier(ins.id); }}>
-                          <Wallet className="mr-1 h-3.5 w-3.5" /> Ouvrir
-                        </Button>
+                        <div className="flex justify-end gap-1.5">
+                          {/* Scolarité is collected on its own échéancier, so it
+                              is available as soon as the dossier is billed. */}
+                          {canWrite && f && (
+                            <Button size="sm" variant="outline"
+                              onClick={(e) => { e.stopPropagation(); setEncaissing(ins); }}>
+                              <Plus className="mr-1 h-3.5 w-3.5" /> Encaisser
+                            </Button>
+                          )}
+                          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); setDossier(ins.id); }}>
+                            <Wallet className="mr-1 h-3.5 w-3.5" /> Ouvrir
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -172,6 +195,90 @@ export default function EncaissementsPage() {
           </CardContent>
         </Card>
       )}
+
+      {encaissing && (
+        <EncaissementDialog inscription={encaissing} onClose={() => setEncaissing(null)} />
+      )}
     </div>
+  );
+}
+
+/**
+ * The scolarité cash journal — every encaissement across the école, most recent
+ * first, with the months each one settled. Separate from the facture payments
+ * journal (Journal des paiements), which covers the inscription commande.
+ */
+function EncaissementsJournal({ canWrite }) {
+  const { data, isLoading } = useEncaissements();
+  const remove = useRemoveEncaissement();
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
+  if (!data?.encaissements?.length) {
+    return (
+      <Card>
+        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+          Aucun encaissement de scolarité enregistré.
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const del = (row) =>
+    remove.mutate(row.id, {
+      onSuccess: () => toast.success('Encaissement supprimé — les mois redeviennent dus'),
+      onError: (e) => toast.error(e.message || 'Échec'),
+    });
+
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="mb-3 flex flex-wrap items-baseline gap-3 text-sm">
+          <span className="text-muted-foreground">{data.count} encaissement(s)</span>
+          <span className="font-semibold">Total : {money(data.total)}</span>
+          {Object.entries(data.byMethod || {}).map(([m, v]) => (
+            <Badge key={m} variant="muted">{m} : {money(v)}</Badge>
+          ))}
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>N°</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead>Élève</TableHead>
+              <TableHead>Mois réglés</TableHead>
+              <TableHead>Méthode</TableHead>
+              <TableHead className="text-right">Montant</TableHead>
+              {canWrite && <TableHead />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.encaissements.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell className="font-medium">{e.number}</TableCell>
+                <TableCell>{fmt(e.paidAt)}</TableCell>
+                <TableCell>
+                  {e.inscription?.lastName} {e.inscription?.firstName}
+                  <span className="ml-1 text-xs text-muted-foreground">
+                    {e.inscription?.level?.labelFr ?? ''}
+                  </span>
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {(e.allocations || []).map((a) => a.echeance?.label).filter(Boolean).join(' · ') || '—'}
+                </TableCell>
+                <TableCell>{e.method}</TableCell>
+                <TableCell className="text-right font-medium">{money(e.amount)}</TableCell>
+                {canWrite && (
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="icon" title="Supprimer" onClick={() => del(e)}>
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }

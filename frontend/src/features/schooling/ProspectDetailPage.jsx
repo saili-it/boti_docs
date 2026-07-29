@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
-import { ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users, Link2 } from 'lucide-react';
+import {
+  ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users, Link2, ClipboardPlus,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +10,13 @@ import { cn } from '@/lib/utils';
 import { formatDate as fmt } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
-import { useProspect, useSetProspectNote, useSetAdmission, useValidateProspect } from './prospects.api';
+import {
+  useProspect,
+  useSetProspectNote,
+  useSetAdmission,
+  useValidateProspect,
+  useAssignProspectTest,
+} from './prospects.api';
 
 const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', preinscription: 'Préinscription', other: 'Autre' };
 
@@ -21,6 +29,7 @@ export default function ProspectDetailPage() {
   const setNote = useSetProspectNote(id);
   const setAdmission = useSetAdmission(id);
   const validate = useValidateProspect(id);
+  const assignTest = useAssignProspectTest(id);
 
   const [note, setNoteText] = useState('');
   useEffect(() => { if (p) setNoteText(p.note ?? ''); }, [p]);
@@ -116,7 +125,15 @@ export default function ProspectDetailPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {p.students.map((s) => (
-            <StudentRow key={s.id} student={s} canWrite={canWrite && !converted} onDecide={decide} deciding={setAdmission.isPending} />
+            <StudentRow
+              key={s.id}
+              student={s}
+              canWrite={canWrite && !converted}
+              onDecide={decide}
+              deciding={setAdmission.isPending}
+              onAssignTest={assignTest}
+              assigning={assignTest.isPending}
+            />
           ))}
         </CardContent>
       </Card>
@@ -124,8 +141,15 @@ export default function ProspectDetailPage() {
   );
 }
 
-function StudentRow({ student: s, canWrite, onDecide, deciding }) {
+function StudentRow({ student: s, canWrite, onDecide, deciding, onAssignTest, assigning }) {
   const test = s.testAttempts?.[0];
+
+  const assign = () =>
+    onAssignTest.mutate(s.id, {
+      onSuccess: () => toast.success("Test d'admission assigné"),
+      onError: (e) => toast.error(e.message || 'Échec'),
+    });
+
   return (
     <div className="rounded-lg border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -160,6 +184,20 @@ function StudentRow({ student: s, canWrite, onDecide, deciding }) {
                 </Button>
               </>
             )
+          ) : s.testAvailable ? (
+            // A template exists for this niveau but this student has no attempt —
+            // the test was created after the prospect. One click fixes it.
+            <>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <Clock className="h-4 w-4" /> Test disponible, non assigné
+              </span>
+              {canWrite && (
+                <Button size="sm" variant="outline" disabled={assigning} onClick={assign}>
+                  <ClipboardPlus className="mr-1 h-3.5 w-3.5" />
+                  {assigning ? 'Assignation…' : 'Assigner le test'}
+                </Button>
+              )}
+            </>
           ) : (
             <span className="text-muted-foreground">Aucun test d'admission pour ce niveau</span>
           )}

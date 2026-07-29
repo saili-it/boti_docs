@@ -35,6 +35,20 @@ export function useSetAdmission(id) {
   });
 }
 
+/**
+ * Attach the niveau's admission test to a student that has none. Needed when the
+ * test template was created after the prospect — the auto-attach at creation
+ * found no template, and nothing revisits the student on its own.
+ */
+export function useAssignProspectTest(id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (prospectStudentId) =>
+      api.post(`/prospects/${id}/students/${prospectStudentId}/test`),
+    onSuccess: () => invalidate(qc, id),
+  });
+}
+
 /** "Valider tous" — convert the family file to finance. */
 export function useValidateProspect(id) {
   const qc = useQueryClient();
