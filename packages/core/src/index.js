@@ -41,11 +41,16 @@ export { assertYearWritable, isYearLocked } from './scope/year-lock.js';
 export {
   round2,
   computeRemise,
+  computeRemises,
+  remiseBase,
   remiseLabel,
+  remiseLine,
   discountableBase,
   isLineDiscountable,
+  appliesToMonthly,
   DISCOUNT_TIERS,
   DISCOUNT_POLICIES,
+  DISCOUNT_RECURRENCES,
   TUITION_DISCOUNT_POLICY,
 } from './money/index.js';
 

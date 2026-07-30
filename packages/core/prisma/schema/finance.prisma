@@ -26,6 +26,10 @@ model Service {
   inscriptionServices InscriptionService[]
   factureLines        FactureLine[]
   echeanceLines       EcheanceLine[]
+  // Remises targeting this service specifically (rather than the whole base).
+  targetedDiscounts   InscriptionDiscount[]
+  // Catalogue remises that target this service by default.
+  targetedByDiscounts Discount[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -105,6 +109,19 @@ model Discount {
   //   "admin"    — requires finance:discountAdmin (the admin role holds "*")
   // An admin remise also unlocks services marked "admin" in discountPolicy.
   tier      String   @default("standard")
+  // WHEN it applies, proposed when the remise is granted to a dossier:
+  //   "facture" — the inscription commande only (what every remise did before)
+  //   "monthly" — every month of the échéancier
+  //   "both"    — the facture AND every month
+  // A fratrie is inherently "monthly": the school states that once here instead
+  // of the clerk re-deciding it on every dossier. Overridable per dossier.
+  defaultRecurrence String @default("facture")
+  // WHAT it reduces, proposed when the remise is granted to a dossier:
+  //   null — the whole eligible base (every service the tier is allowed to touch
+  //          plus the scolarité). What every remise did before targeting existed.
+  //   set  — that service only, so a "remise transport" cannot eat the scolarité.
+  // Overridable per dossier, like defaultRecurrence.
+  defaultServiceId  String?
   reasonId  String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -112,9 +129,15 @@ model Discount {
 
   school School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   reason DiscountReason? @relation(fields: [reasonId], references: [id], onDelete: SetNull)
-  // Dossiers that were billed with this remise (used for the usage count).
-  inscriptions Inscription[]
+  // The service it targets by default. Restrict, not SetNull: reverting a
+  // "remise transport" to the whole eligible base would silently make it reduce
+  // the scolarité too. Deleting the service is refused until the remise is
+  // retargeted or removed — an explicit error beats a silent mispricing.
+  defaultService Service? @relation(fields: [defaultServiceId], references: [id], onDelete: Restrict)
+  // Dossiers that were granted this remise (used for the usage count).
+  granted InscriptionDiscount[]
 
   @@index([schoolId])
+  @@index([defaultServiceId])
   @@map("discounts")
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { remiseEntrySchema } from '@boti/finance';
 import { GUARDIAN_RELATIONSHIPS } from './guardian.schema.js';
 
 // Single source of truth for inscription statuses: named values + derived list.
@@ -73,14 +74,10 @@ export const createInscriptionSchema = z.object({
   // Type du tuteur principal (père/mère/tuteur). Sur sign(), l'élève créé reçoit
   // un StudentGuardian primaire avec ce type (défaut 'tuteur' si absent).
   guardianRelationship: z.enum(GUARDIAN_RELATIONSHIPS).optional().nullable(),
-  // Remise captured during inscription — for traçabilité. Applied as a negative
-  // FactureLine on validation. Either a catalogue remise (discountId, whose
-  // value/type/motif are resolved server-side) or a one-off négociée amount.
-  discountId: z.string().min(1).optional().nullable(),
-  discountValue: z.number().nonnegative().max(1000000).optional().nullable(),
-  discountType: z.enum(['percent', 'fixed']).optional().nullable(),
-  discountReason: z.string().max(160).optional().nullable(),
-  discountNote: z.string().max(500).optional().nullable(),
+  // Remises captured during inscription — for traçabilité. Each becomes a
+  // negative FactureLine on validation, and a "monthly" one comes back on every
+  // échéance. Sent as a set: providing it replaces the dossier's remises.
+  discounts: z.array(remiseEntrySchema).max(20).optional(),
 });
 
 // Edit while pending (correct/complete data). Same fields, all optional.

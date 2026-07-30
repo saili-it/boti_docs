@@ -54,22 +54,10 @@ model Inscription {
   directionDecision String?
   rejectionReason   String?
 
-  // Remise (discount) applied to this dossier, for traçabilité. On validation it
-  // becomes a negative FactureLine reducing the total.
-  //
-  // Two ways to set it, both landing in the same snapshot fields below:
-  //   - catalogue: pick a Discount (discountId) — value/type/motif are then
-  //     resolved server-side from the catalogue row, never trusted from the client;
-  //   - négociée:  a one-off amount typed by finance, with discountId left null.
-  //
-  // discountValue/Type/Reason are always a SNAPSHOT of what was actually billed,
-  // so editing or deleting the catalogue row later never rewrites history.
-  //   discountType: "percent" | "fixed"
-  discountId     String?
-  discountValue  Float?
-  discountType   String?
-  discountReason String? // motif de la remise (snapshot du nom du motif)
-  discountNote   String?
+  // Remises: see the InscriptionDiscount rows below. A dossier may carry several
+  // (fratrie + personnel…), so they live in their own table rather than in
+  // columns here — that is what replaced the old single discountId/Value/Type/
+  // Reason/Note snapshot.
 
   // Optional origin: a préinscription this came from.
   preinscriptionId String? @unique
@@ -96,10 +84,8 @@ model Inscription {
   prospect      Prospect?      @relation(fields: [prospectId], references: [id], onDelete: SetNull)
   student       Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
   enrollment    Enrollment?    @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
-  // The catalogue remise chosen (Tarification → Remises). SetNull: deleting a
-  // remise from the catalogue must not delete dossiers — the billed amount
-  // survives in the discountValue/Type/Reason snapshot.
-  discount      Discount?      @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  // The remises granted to this dossier (Tarification → Remises, or négociées).
+  discounts     InscriptionDiscount[]
 
   // Services chosen for this inscription (obligatoires auto + chosen optionnels).
   services      InscriptionService[]
@@ -126,9 +112,59 @@ model Inscription {
   @@index([schoolId, status])
   @@index([academicYearId, levelId])
   @@index([prospectId])
+  @@map("inscriptions")
+}
+
+// A remise granted to a dossier. Several may coexist (fratrie + personnel…):
+// each becomes its own negative line, computed on the ORIGINAL base so the order
+// they were granted in never changes the total.
+//
+// Two ways to create one, both landing in the same snapshot fields:
+//   - catalogue: pick a Discount (discountId) — value/type/motif are resolved
+//     server-side from the catalogue row, never trusted from the client;
+//   - négociée:  a one-off amount typed by finance, with discountId left null.
+// The snapshot is what was actually granted, so editing or deleting the
+// catalogue row later never rewrites this dossier's history.
+model InscriptionDiscount {
+  id            String  @id @default(cuid())
+  inscriptionId String
+  discountId    String? // catalogue row; null for a remise négociée
+  // Which line it reduces. null = the whole eligible base, which is what every
+  // remise did before targeting existed. Set = that service only, so a "remise
+  // transport" cannot eat into the scolarité.
+  serviceId     String?
+
+  label String  // motif name, falling back to the remise's own name
+  type  String  @default("percent") // "percent" | "fixed"
+  value Decimal @default(0) @db.Decimal(10, 2) // % when percent, DH when fixed
+  tier  String  @default("standard") // "standard" | "admin" — see Discount.tier
+  note  String?
+
+  // WHEN it applies — see Discount.defaultRecurrence, which seeds this.
+  //   "facture" | "monthly" | "both"
+  recurrence String @default("facture")
+  // For a recurring remise: the first month it reduces, and the last (null =
+  // to the end of the année). startPeriod is set to the first month carrying no
+  // money yet, which is what keeps a remise granted in January from rewriting
+  // months the parent has already paid.
+  startPeriod DateTime?
+  endPeriod   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  inscription Inscription @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  // SetNull: retiring a remise from the catalogue must not delete the dossiers
+  // that were granted it — the snapshot above survives.
+  discount    Discount?   @relation(fields: [discountId], references: [id], onDelete: SetNull)
+  service     Service?    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  // The same catalogue remise is never granted twice to one dossier.
+  @@unique([inscriptionId, discountId])
+  @@index([inscriptionId])
   // "Combien de fois la remise fratrie a-t-elle été accordée ?" — counts by remise.
   @@index([discountId])
-  @@map("inscriptions")
+  @@map("inscription_discounts")
 }
 
 // A service selected for an inscription (the basket the facture is built from).

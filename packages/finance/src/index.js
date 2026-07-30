@@ -8,6 +8,9 @@ export {
   tuitionService,
 } from './services/tarification.service.js';
 
+// Remises GRANTED to a dossier (several per dossier, optionally recurring).
+export { remiseService } from './services/remise.service.js';
+
 // Dépenses (rubriques + transactions) & their fixed catégories
 export { default as expenseRoutes } from './routes/expense.routes.js';
 export { expenseService, expenseRubriqueService } from './services/expense.service.js';
@@ -36,6 +39,8 @@ export {
   createPaymentSchema,
   paymentsJournalQuery,
   generateFactureSchema,
+  remiseEntrySchema,
+  setRemisesSchema,
   createEncaissementSchema,
   encaissementsQuery,
 } from './schemas/billing.schema.js';

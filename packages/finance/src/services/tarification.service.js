@@ -1,4 +1,11 @@
-import { prisma, NotFoundError, ForbiddenError, ConflictError, BadRequestError } from '@boti/core';
+import {
+  prisma,
+  NotFoundError,
+  ForbiddenError,
+  ConflictError,
+  BadRequestError,
+  isLineDiscountable,
+} from '@boti/core';
 
 /* ------------------------------------------------------------------ helpers */
 function makeCrud(model, label) {
@@ -132,40 +139,50 @@ async function syncTarifs(scope, serviceId, tarifs) {
 export const discountReasonService = makeCrud('discountReason', 'Motif');
 
 /* ------------------------------------------------------ Tab 3: Discounts --- */
+const DISCOUNT_INCLUDE = {
+  reason: { select: { id: true, name: true } },
+  // The targeted service, so the list can show "Transport" rather than an id.
+  defaultService: { select: { id: true, name: true } },
+};
+
 export const discountService = {
   async list(scope) {
     return prisma.discount.findMany({
       where: { schoolId: scope },
       orderBy: { name: 'asc' },
-      include: { reason: { select: { id: true, name: true } } },
+      include: DISCOUNT_INCLUDE,
     });
   },
   async getById(scope, id) {
-    const d = await prisma.discount.findUnique({ where: { id }, include: { reason: true } });
+    const d = await prisma.discount.findUnique({ where: { id }, include: DISCOUNT_INCLUDE });
     if (!d) throw new NotFoundError('Remise introuvable');
     if (d.schoolId !== scope) throw new ForbiddenError("La remise appartient à un autre établissement");
     return d;
   },
   async create(scope, data) {
     if (data.reasonId) await assertReason(scope, data.reasonId);
+    if (data.defaultServiceId) await assertService(scope, data.defaultServiceId);
     assertPercentInRange(data.type, data.value);
-    return prisma.discount.create({ data: { ...data, schoolId: scope }, include: { reason: true } });
+    await assertTargetDiscountable(data, null);
+    return prisma.discount.create({ data: { ...data, schoolId: scope }, include: DISCOUNT_INCLUDE });
   },
   async update(scope, id, data) {
     const current = await this.getById(scope, id);
     const { schoolId, ...rest } = data;
     if (rest.reasonId) await assertReason(scope, rest.reasonId);
+    if (rest.defaultServiceId) await assertService(scope, rest.defaultServiceId);
     // Validate the MERGED row: patching value alone on a percent remise, or
     // flipping a 500 DH remise to "percent", must both be caught.
     assertPercentInRange(rest.type ?? current.type, rest.value ?? Number(current.value));
-    return prisma.discount.update({ where: { id }, data: rest, include: { reason: true } });
+    await assertTargetDiscountable(rest, current);
+    return prisma.discount.update({ where: { id }, data: rest, include: DISCOUNT_INCLUDE });
   },
   async remove(scope, id) {
     await this.getById(scope, id);
     // A remise already granted to a dossier stays referenced by that dossier.
     // Deleting it would silently SetNull the link and lose the "combien de fois"
     // count, so refuse and point the user at the isActive toggle instead.
-    const used = await prisma.inscription.count({ where: { discountId: id } });
+    const used = await prisma.inscriptionDiscount.count({ where: { discountId: id } });
     if (used > 0) {
       throw new ConflictError(
         `Remise utilisée par ${used} dossier(s) — désactivez-la au lieu de la supprimer`
@@ -192,13 +209,16 @@ export const discountService = {
     }
     return {
       discountId: d.id,
-      // Prisma Decimal → Number: Inscription.discountValue is a Float column.
-      discountValue: Number(d.value),
-      discountType: d.type,
+      // Prisma Decimal → Number: the callers do arithmetic on this.
+      value: Number(d.value),
+      type: d.type,
       // Snapshot the motif's name (falling back to the remise's own name) so the
       // facture line keeps its label even if the motif is renamed or deleted.
-      discountReason: d.reason?.name ?? d.name,
+      label: d.reason?.name ?? d.name,
       tier: d.tier ?? 'standard',
+      // Both proposed by the catalogue; the caller may override either per dossier.
+      recurrence: d.defaultRecurrence ?? 'facture',
+      serviceId: d.defaultServiceId ?? null,
     };
   },
 };
@@ -215,6 +235,48 @@ function assertPercentInRange(type, value) {
 async function assertReason(scope, reasonId) {
   const r = await prisma.discountReason.findUnique({ where: { id: reasonId } });
   if (!r || r.schoolId !== scope) throw new BadRequestError("Le motif référencé n'existe pas");
+}
+
+async function assertService(scope, serviceId) {
+  const s = await prisma.service.findUnique({ where: { id: serviceId } });
+  if (!s || s.schoolId !== scope) throw new BadRequestError("Le service ciblé n'existe pas");
+}
+
+/**
+ * A remise aimed at a service it can never reduce would compute to 0 for ever,
+ * looking configured while doing nothing. Both ways that happens are refused at
+ * write time, where the message can still name the cause:
+ *   - the service refuses this tier ("aucune remise", or "admin" for a standard
+ *     remise);
+ *   - the remise recurs monthly but the service is not billed monthly, so it
+ *     never appears on an échéance.
+ * Validates the MERGED row so patching either field alone is still caught.
+ */
+async function assertTargetDiscountable(patch, current) {
+  const serviceId =
+    patch.defaultServiceId !== undefined ? patch.defaultServiceId : current?.defaultServiceId;
+  if (!serviceId) return;
+
+  const tier = patch.tier ?? current?.tier ?? 'standard';
+  const recurrence = patch.defaultRecurrence ?? current?.defaultRecurrence ?? 'facture';
+  const s = await prisma.service.findUnique({
+    where: { id: serviceId },
+    select: { name: true, discountPolicy: true, frequency: true },
+  });
+  if (!s) throw new BadRequestError("Le service ciblé n'existe pas");
+
+  if (!isLineDiscountable(s.discountPolicy, tier)) {
+    throw new BadRequestError(
+      s.discountPolicy === 'none'
+        ? `« ${s.name} » n'accepte aucune remise — la remise ne réduirait jamais rien`
+        : `« ${s.name} » n'accepte qu'une remise admin — passez la remise en « Administrateur uniquement »`
+    );
+  }
+  if (recurrence === 'monthly' && s.frequency !== 'mensuel') {
+    throw new BadRequestError(
+      `« ${s.name} » n'est pas facturé mensuellement — une remise « chaque mois » ne l'atteindrait jamais`
+    );
+  }
 }
 
 /* -------------------------------------------- Tab 2: Grille tarifaire ------ */

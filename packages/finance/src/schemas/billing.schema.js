@@ -49,14 +49,45 @@ export const paymentsJournalQuery = z.object({
   q: z.string().max(120).optional(),
 });
 
+/**
+ * One remise granted to a dossier. Either a catalogue one (`discountId`, whose
+ * value/type/motif are resolved server-side — the client never supplies the
+ * amount, so a tampered payload can't invent a 90 % remise) or a remise
+ * négociée typed by finance (`value` + `type`).
+ *
+ *   serviceId  — restrict it to one service; omitted, it works on the whole
+ *                eligible base, which is what every remise did before.
+ *   recurrence — "facture" (default) | "monthly" | "both". Omitted for a
+ *                catalogue remise, the catalogue's defaultRecurrence applies.
+ */
+export const remiseEntrySchema = z
+  .object({
+    discountId: z.string().min(1).optional().nullable(),
+    serviceId: z.string().min(1).optional().nullable(),
+    recurrence: z.enum(['facture', 'monthly', 'both']).optional(),
+    value: z.number().positive().max(1000000).optional(),
+    type: z.enum(['percent', 'fixed']).optional(),
+    label: z.string().max(160).optional(),
+    note: z.string().max(500).optional().nullable(),
+  })
+  // A remise négociée has no catalogue row to take its amount from.
+  .refine((v) => v.discountId || (v.value != null && v.type), {
+    message: 'Une remise négociée doit préciser un montant et un type',
+    path: ['value'],
+  });
+
+// Replace the remises granted to a dossier (the picker is a set, so saving it
+// is a set operation).
+export const setRemisesSchema = z.object({
+  discounts: z.array(remiseEntrySchema).max(20),
+});
+
 // Generate a facture for a pending inscription: the chosen optionnel services
-// (obligatoires are auto-added) + mandatory scolarité + an optional remise.
+// (obligatoires are auto-added) + mandatory scolarité + the remises.
 export const generateFactureSchema = z.object({
   serviceIds: z.array(z.string().min(1)).max(50).optional(),
   tuitionMonths: z.coerce.number().int().min(1).max(12).optional(),
-  // The remise chosen from the catalogue (Tarification → Remises). Its value,
-  // type and motif are resolved server-side from this id — the client never
-  // supplies the amount, so a tampered payload can't invent a 90 % remise.
-  // Omitted → the remise négociée stored on the dossier applies instead.
-  discountId: z.string().min(1).optional().nullable(),
+  // Omitted entirely → whatever reception already granted on the dossier
+  // applies. Sent (even empty) → it replaces that set.
+  discounts: z.array(remiseEntrySchema).max(20).optional(),
 });

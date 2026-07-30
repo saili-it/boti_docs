@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
-import { tierLabel } from '@/lib/remise';
-import { discountsResource, reasonsResource } from './finance.api';
+import { tierLabel, DISCOUNT_RECURRENCES, isLineDiscountable } from '@/lib/remise';
+import { discountsResource, reasonsResource, servicesResource } from './finance.api';
 
 const schema = z
   .object({
@@ -10,6 +10,8 @@ const schema = z
     type: z.enum(['percent', 'fixed']),
     value: z.number({ invalid_type_error: 'Valeur requise' }).min(0),
     tier: z.enum(['standard', 'admin']),
+    defaultRecurrence: z.enum(['facture', 'monthly', 'both']),
+    defaultServiceId: z.string().optional(),
     reasonId: z.string().optional(),
     isActive: z.boolean().optional(),
   })
@@ -36,6 +38,28 @@ const columns = [
         <Badge variant="secondary">Finance</Badge>
       ),
   },
+  {
+    key: 'defaultRecurrence',
+    label: 'Application',
+    render: (r) =>
+      (r.defaultRecurrence ?? 'facture') === 'facture' ? (
+        <Badge variant="secondary">Facture</Badge>
+      ) : (
+        <Badge variant="success">
+          {r.defaultRecurrence === 'both' ? 'Facture + chaque mois' : 'Chaque mois'}
+        </Badge>
+      ),
+  },
+  {
+    key: 'defaultService',
+    label: 'Service concerné',
+    render: (r) =>
+      r.defaultService?.name ? (
+        <Badge variant="secondary">{r.defaultService.name}</Badge>
+      ) : (
+        <span className="text-muted-foreground">Toute la facture</span>
+      ),
+  },
   { key: 'reason', label: 'Motif', render: (r) => r.reason?.name || '—' },
   {
     key: 'isActive',
@@ -47,6 +71,7 @@ const columns = [
 /** Tab 3 — Remises (discounts). */
 export default function DiscountsTab() {
   const { data: reasons } = reasonsResource.useList();
+  const { data: services } = servicesResource.useList();
 
   const fields = [
     { name: 'name', label: 'Nom de la remise', type: 'text', required: true, placeholder: 'Remise fratrie…' },
@@ -74,6 +99,40 @@ export default function DiscountsTab() {
       ],
     },
     {
+      // When it applies. A fratrie is inherently monthly: saying so once here
+      // spares the clerk re-deciding it on every dossier. Overridable per
+      // dossier when the remise is granted.
+      name: 'defaultRecurrence',
+      label: 'Application',
+      type: 'select',
+      required: true,
+      options: DISCOUNT_RECURRENCES,
+      hint: "Une remise « chaque mois » revient sur chaque échéance de scolarité.",
+    },
+    {
+      // WHAT it reduces. Left empty the remise works on the whole facture (every
+      // service its tier is allowed to touch, plus the scolarité) — what every
+      // remise did before targeting existed. Pick a service and it reduces that
+      // line only, so a "remise transport" cannot eat into the scolarité.
+      //
+      // Services that could never be reduced are left out rather than offered
+      // and then refused by the server: "aucune remise" ones always, and the
+      // admin-only ones unless this remise is itself an admin remise.
+      name: 'defaultServiceId',
+      label: 'Service concerné',
+      type: 'select',
+      emptyLabel: 'Toute la facture (services + scolarité)',
+      options: (values) =>
+        (services || [])
+          .filter((s) => s.isActive !== false)
+          .filter((s) => isLineDiscountable(s.discountPolicy, values?.tier ?? 'standard'))
+          // A "chaque mois" remise only ever lands on a month, so a service that
+          // is not billed monthly could never be reduced by one.
+          .filter((s) => values?.defaultRecurrence !== 'monthly' || s.frequency === 'mensuel')
+          .map((s) => ({ value: s.id, label: s.name })),
+      hint: 'Vide = toute la facture. Sinon la remise ne réduit que ce service.',
+    },
+    {
       name: 'reasonId',
       label: 'Motif',
       type: 'select',
@@ -90,9 +149,14 @@ export default function DiscountsTab() {
       schema={schema}
       columns={columns}
       fields={fields}
-      searchable={(r) => `${r.name} ${r.reason?.name ?? ''} ${tierLabel(r.tier)}`}
+      searchable={(r) =>
+        `${r.name} ${r.reason?.name ?? ''} ${r.defaultService?.name ?? ''} ${tierLabel(r.tier)}`
+      }
       writePerm="finance:write"
-      emptyValues={{ name: '', type: 'percent', value: 0, tier: 'standard', reasonId: '', isActive: true }}
+      emptyValues={{
+        name: '', type: 'percent', value: 0, tier: 'standard',
+        defaultRecurrence: 'facture', defaultServiceId: '', reasonId: '', isActive: true,
+      }}
       toFormValues={(r) => ({
         id: r.id,
         name: r.name,
@@ -100,6 +164,8 @@ export default function DiscountsTab() {
         // Prisma serialises Decimal as a string; the number field needs a number.
         value: Number(r.value),
         tier: r.tier ?? 'standard',
+        defaultRecurrence: r.defaultRecurrence ?? 'facture',
+        defaultServiceId: r.defaultService?.id ?? r.defaultServiceId ?? '',
         reasonId: r.reason?.id ?? r.reasonId ?? '',
         isActive: r.isActive !== false,
       })}
@@ -108,6 +174,9 @@ export default function DiscountsTab() {
         type: v.type,
         value: Number(v.value) || 0,
         tier: v.tier || 'standard',
+        defaultRecurrence: v.defaultRecurrence || 'facture',
+        // '' → null: the empty choice means "toute la facture", not a bad id.
+        defaultServiceId: v.defaultServiceId || null,
         reasonId: v.reasonId || null,
         isActive: Boolean(v.isActive),
       })}

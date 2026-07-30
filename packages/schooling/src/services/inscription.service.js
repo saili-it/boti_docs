@@ -6,8 +6,8 @@ import {
   ForbiddenError,
   assertYearWritable,
   round2,
-  computeRemise,
-  discountableBase,
+  computeRemises,
+  remiseLine,
   TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
 import {
@@ -17,14 +17,20 @@ import {
   DIRECTION_DECISION,
 } from '../schemas/inscription.schema.js';
 import { PREINSCRIPTION_STATUS } from '../schemas/preinscription.schema.js';
-import { FACTURE_STATUS } from '@boti/finance';
+import { FACTURE_STATUS, remiseService, echeancierService } from '@boti/finance';
 import { nextSequence } from './sequence.service.js';
 import { testAttemptService } from './test-attempt.service.js';
 
 const INCLUDE = {
-  // The catalogue remise chosen for this dossier (name/value/type/tier + motif),
-  // so the UI can label and price it without a second round-trip.
-  discount: { include: { reason: { select: { id: true, name: true } } } },
+  // The remises granted to this dossier (label/value/type/tier + recurrence), so
+  // the UI can list and price them without a second round-trip.
+  discounts: {
+    orderBy: { createdAt: 'asc' },
+    include: {
+      discount: { select: { id: true, name: true, isActive: true } },
+      service: { select: { id: true, name: true } },
+    },
+  },
   level: { select: { id: true, labelFr: true, cycle: true } },
   academicYear: { select: { id: true, label: true, startDate: true, endDate: true } },
   student: { select: { id: true, firstName: true, lastName: true } },
@@ -97,11 +103,10 @@ export const inscriptionService = {
   },
 
   async create(scope, data) {
-    const { levelId, academicYearId, preinscriptionId, prospectId, serviceIds, ...rest } = data;
+    const { levelId, academicYearId, preinscriptionId, prospectId, serviceIds, discounts, ...rest } = data;
     await assertLevelAndYear(scope, levelId, academicYearId);
     await assertYearWritable(academicYearId, scope);
     if (preinscriptionId) await assertPreinscriptionInScope(scope, preinscriptionId);
-    if (rest.discountId) await assertDiscountInScope(scope, rest.discountId);
 
     // When linked to a prospect (parent from step 1), snapshot its coordinates
     // into the contact* fields so existing displays keep working even if the
@@ -133,6 +138,13 @@ export const inscriptionService = {
       include: INCLUDE,
     });
 
+    // Remises agreed at reception. Resolved from the catalogue server-side; a
+    // remise réservée à l'admin is refused here, since reception does not hold
+    // finance:discountAdmin (the finance screen re-checks at facture time too).
+    if (discounts?.length) {
+      await remiseService.set(scope, created.id, discounts, { canDiscountAdmin: false });
+    }
+
     // If this inscription came from a préinscription lead, that lead is now
     // converted (it went all the way through the real inscription workflow).
     if (preinscriptionId) {
@@ -157,8 +169,7 @@ export const inscriptionService = {
     if (ins.status !== INSCRIPTION_STATUS.PENDING) {
       throw new ConflictError('Seule une inscription en attente peut être modifiée');
     }
-    const { serviceIds, ...rest } = data;
-    if (rest.discountId) await assertDiscountInScope(scope, rest.discountId);
+    const { serviceIds, discounts, ...rest } = data;
     if (rest.levelId || rest.academicYearId) {
       await assertLevelAndYear(
         scope,
@@ -167,7 +178,14 @@ export const inscriptionService = {
       );
     }
 
-    return prisma.$transaction(async (tx) => {
+    // The remise set, before the transaction: it re-reads the catalogue and may
+    // legitimately refuse (inactive, admin-only), which should fail the request
+    // rather than roll back a half-applied dossier edit.
+    if (discounts) {
+      await remiseService.set(scope, id, discounts, { canDiscountAdmin: false });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
       // Replace the service selection if provided (re-resolving obligatoires for
       // the possibly-changed niveau).
       if (serviceIds) {
@@ -180,6 +198,11 @@ export const inscriptionService = {
       }
       return tx.inscription.update({ where: { id }, data: rest, include: INCLUDE });
     });
+
+    // Re-price the échéancier: changing the remises (or the monthly services
+    // they apply to) moves every month carrying no money yet.
+    if (discounts || serviceIds) await echeancierService.applyDiscounts(scope, id);
+    return updated;
   },
 
   /**
@@ -216,7 +239,7 @@ export const inscriptionService = {
         label: t?.service?.name ?? s.service?.name ?? 'Service',
         amount: t?.price ?? 0,
         obligatoire: s.obligatoire,
-        // Whether a remise may reduce this line (see discountableBase below).
+        // Which remises may reduce this line (see computeRemises below).
         discountPolicy: t?.service?.discountPolicy ?? 'standard',
       };
     });
@@ -224,52 +247,30 @@ export const inscriptionService = {
     // Mandatory scolarité: 1er (+ dernier) month at the niveau's monthly tuition.
     // The 1er mois follows the student's entry date (entryDate). Not a Service,
     // so it carries no policy of its own — it behaves as standard.
+    // monthlyScope marks them as échéancier months collected up front, which is
+    // what a "monthly" remise is allowed to reduce (see touches() in @boti/core).
     lines.push(
       ...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)).map(
-        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY })
+        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY, monthlyScope: true })
       )
     );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
-    // Apply the remise as a NEGATIVE line, for traçabilité.
+    // Each remise granted to the dossier becomes its own NEGATIVE line, for
+    // traçabilité. They were snapshotted when granted, so a remise since
+    // deactivated or deleted from the catalogue still bills the amount agreed
+    // with the parent instead of silently vanishing at validation.
     //
-    // A catalogue remise is re-read from the database so the amount billed always
-    // matches the remise as configured today, not whatever was snapshotted when
-    // reception first picked it. If the remise was meanwhile deactivated or
-    // deleted, fall back to the stored snapshot rather than failing the validation.
-    // A hand-typed remise négociée is always standard tier.
-    let value = ins.discountValue;
-    let type = ins.discountType;
-    let motifName = ins.discountReason;
-    let tier = 'standard';
-    if (ins.discountId) {
-      const d = await prisma.discount.findFirst({
-        where: { id: ins.discountId, schoolId: scope, isActive: true },
-        include: { reason: { select: { name: true } } },
-      });
-      if (d) {
-        value = Number(d.value);
-        type = d.type;
-        motifName = d.reason?.name ?? d.name;
-        tier = d.tier ?? 'standard';
-      }
-    }
-
-    // Only the lines whose service accepts this tier form the base — a percentage
-    // is taken on them and a fixed amount is clamped to them, so services marked
-    // "aucune remise" are never reduced.
-    const remise = computeRemise(discountableBase(lines, tier), value, type);
-    if (remise > 0) {
-      const motif = motifName ? ` — ${motifName}` : '';
-      lines.push({
-        serviceId: null,
-        label: `Remise${motif}`,
-        amount: -remise,
-        obligatoire: false,
-      });
-    }
-    const totalAmount = round2(servicesTotal - remise);
+    // Every one is computed on the ORIGINAL base and only reaches the lines its
+    // tier is allowed to touch, so a service marked "aucune remise" is never
+    // reduced. A remise granted "monthly" reaches only the 1er/dernier mois —
+    // months of the échéancier billed up front — and comes back on every other
+    // month from the échéancier itself.
+    const granted = remiseService.toComputation(await remiseService.list(id));
+    const { remises } = computeRemises(lines, granted);
+    for (const r of remises) lines.push({ ...remiseLine(r), obligatoire: false });
+    const totalAmount = round2(servicesTotal - remises.reduce((s, r) => s + r.amount, 0));
 
     return prisma.$transaction(async (tx) => {
       const number = await nextSequence(tx, scope, 'FACTURE');
@@ -283,7 +284,7 @@ export const inscriptionService = {
           status: FACTURE_STATUS.UNPAID,
           // discountPolicy is a routing hint for the calculation above, not a
           // FactureLine column — drop it before persisting.
-          lines: { create: lines.map(({ discountPolicy, ...l }) => l) },
+          lines: { create: lines.map(({ discountPolicy, monthlyScope, ...l }) => l) },
         },
       });
 
@@ -293,15 +294,9 @@ export const inscriptionService = {
 
       const updated = await tx.inscription.update({
         where: { id },
-        data: {
-          status: INSCRIPTION_STATUS.VALIDATED,
-          matricule,
-          // Snapshot the remise as actually billed (resolved from the catalogue
-          // just above), so editing the catalogue later never rewrites history.
-          discountValue: value ?? null,
-          discountType: type ?? null,
-          discountReason: motifName ?? null,
-        },
+        // What was billed is snapshotted on the InscriptionDiscount rows, so
+        // editing the catalogue later never rewrites this dossier's history.
+        data: { status: INSCRIPTION_STATUS.VALIDATED, matricule },
         include: INCLUDE,
       });
 
@@ -490,20 +485,6 @@ async function assertPreinscriptionInScope(scope, preinscriptionId) {
   if (pre.schoolId !== scope) {
     throw new ForbiddenError('Préinscription appartient à un autre établissement');
   }
-}
-
-/**
- * The catalogue remise must belong to this école and still be active — an
- * inactive remise is retired policy and must not be granted to new dossiers.
- */
-async function assertDiscountInScope(scope, discountId) {
-  const d = await prisma.discount.findUnique({ where: { id: discountId } });
-  if (!d) throw new BadRequestError("La remise référencée n'existe pas");
-  if (d.schoolId !== scope) {
-    throw new ForbiddenError('Remise appartient à un autre établissement');
-  }
-  if (d.isActive === false) throw new BadRequestError(`La remise « ${d.name} » est inactive`);
-  return d;
 }
 
 async function assertProspectInScope(scope, prospectId) {

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { activeSchoolId, DISCOUNT_TIERS, DISCOUNT_POLICIES } from '@boti/core';
+import {
+  activeSchoolId,
+  DISCOUNT_TIERS,
+  DISCOUNT_POLICIES,
+  DISCOUNT_RECURRENCES,
+} from '@boti/core';
 import {
   serviceService,
   discountReasonService,
@@ -32,6 +37,13 @@ const discountBody = z.object({
   value: z.number().min(0).max(1000000),
   // Who may grant it: "admin" needs finance:discountAdmin at application time.
   tier: z.enum(DISCOUNT_TIERS).optional(),
+  // When it applies, proposed when the remise is granted to a dossier:
+  // "facture" only, "monthly" on every échéance, or "both".
+  defaultRecurrence: z.enum(DISCOUNT_RECURRENCES).optional(),
+  // WHICH service it reduces, also proposed at grant time. null = the whole
+  // eligible base. discountService refuses a target the remise could never
+  // reduce (see assertTargetDiscountable).
+  defaultServiceId: z.string().min(1).optional().nullable(),
   reasonId: z.string().min(1).optional().nullable(),
   isActive: z.boolean().optional(),
 });

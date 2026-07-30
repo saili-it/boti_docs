@@ -37,6 +37,23 @@ const TIER_RANK = { standard: 1, admin: 2 };
  */
 export const TUITION_DISCOUNT_POLICY = 'standard';
 
+/**
+ * WHEN a remise applies (Discount.defaultRecurrence / InscriptionDiscount.recurrence).
+ *   facture — the inscription commande only. The default: it is what every
+ *             remise did before recurrence existed.
+ *   monthly — every month of scolarité. That means each échéance AND the
+ *             1er/dernier mois lines of the facture, which are échéancier months
+ *             collected up front. It never touches the frais d'inscription or a
+ *             one-off service.
+ *   both    — the whole facture AND every month.
+ * A remise fratrie is "monthly"; a remise exceptionnelle d'inscription is
+ * "facture".
+ */
+export const DISCOUNT_RECURRENCES = Object.freeze(['facture', 'monthly', 'both']);
+
+/** Does it come back on every month of the échéancier? */
+export const appliesToMonthly = (r) => (r ?? 'facture') !== 'facture';
+
 /** May a remise of `tier` reduce a line whose service has `policy`? */
 export function isLineDiscountable(policy, tier) {
   const p = POLICY_RANK[policy ?? 'standard'] ?? POLICY_RANK.standard;
@@ -86,8 +103,101 @@ export function computeRemise(base, value, type) {
   return Math.min(round2(raw), b);
 }
 
+/* ------------------------------------------------------ several remises --- */
+
+/**
+ * May this remise reduce this line? Three independent gates:
+ *   - targeting: a remise carrying a `serviceId` only ever touches that service
+ *     (a remise "transport"); without one it works on the whole eligible base,
+ *     which is what every remise did before targeting existed.
+ *   - scope: a "monthly" remise reduces MONTHS, wherever they happen to be
+ *     billed — see `monthlyScope` below.
+ *   - eligibility: the service's own discountPolicy vs the remise's tier.
+ */
+function touches(line, remise) {
+  if (remise.serviceId && line.serviceId !== remise.serviceId) return false;
+  // A "monthly" remise follows the month, not the document. Every line of an
+  // échéance is a month (monthlyScope), and so are the "Scolarité — 1er/dernier
+  // mois" lines of the facture: those months are collected up front but they are
+  // still months of the échéancier. Skipping them billed the 1er/dernier mois at
+  // full price while the échéancier priced them net — the parent paid the
+  // difference twice over.
+  if ((remise.recurrence ?? 'facture') === 'monthly' && !line.monthlyScope) return false;
+  return isLineDiscountable(line.discountPolicy, remise.tier);
+}
+
+/** The base of ONE remise: the lines it is allowed to reduce. */
+export function remiseBase(lines, remise) {
+  return (lines || []).reduce(
+    (sum, l) => (touches(l, remise) ? sum + (Number(l.amount) || 0) : sum),
+    0
+  );
+}
+
+/**
+ * Apply SEVERAL remises to the same set of lines.
+ *
+ * Every remise is computed on the ORIGINAL base, never on what an earlier one
+ * left behind. Two consequences, both deliberate:
+ *   - the order the clerk enters them in cannot change the total (it can, as
+ *     soon as a percentage and a fixed amount are chained);
+ *   - each negative facture line states a self-contained number, so "Remise
+ *     fratrie −300" reads as 300 whatever else is on the page.
+ *
+ * The ceiling is the union of the lines reached by at least one remise — the
+ * most that can possibly come off. Past it the remises are scaled down
+ * proportionally rather than dropped, so a dossier granted 60 % + 60 % pays 0
+ * instead of going negative, and both remises still show on the facture.
+ *
+ * Callers pass EVERY remise granted to the dossier — the gates in `touches`
+ * decide what each one reaches, so there is no filtering to do beforehand. Mark
+ * a line `monthlyScope: true` when it represents a month of scolarité; that is
+ * what a "monthly" remise is allowed to reduce.
+ *
+ * @param {Array<{serviceId?:string|null, amount:number, discountPolicy?:string,
+ *   monthlyScope?:boolean}>} lines positive lines only
+ * @param {Array<{value:number, type:'percent'|'fixed', tier?:string,
+ *   serviceId?:string|null, recurrence?:string}>} remises
+ * @returns {{remises:Array, total:number, clamped:boolean}} `remises` carries a
+ *   computed `amount` per entry; entries reducing nothing are dropped.
+ */
+export function computeRemises(lines, remises) {
+  const rows = (remises || [])
+    .map((r) => {
+      const base = remiseBase(lines, r);
+      return { ...r, base, amount: computeRemise(base, r.value, r.type) };
+    })
+    .filter((r) => r.amount > 0);
+
+  const raw = round2(rows.reduce((s, r) => s + r.amount, 0));
+  // The union base: a line counts once even when several remises reach it.
+  const ceiling = round2(
+    (lines || []).reduce(
+      (sum, l) => (rows.some((r) => touches(l, r)) ? sum + (Number(l.amount) || 0) : sum),
+      0
+    )
+  );
+  if (raw <= ceiling) return { remises: rows, total: raw, clamped: false };
+
+  // Over the ceiling — scale proportionally. The last row takes the rounding
+  // remainder so the parts always add up to exactly `ceiling`.
+  let left = ceiling;
+  const scaled = rows.map((r, i) => {
+    const amount = i === rows.length - 1 ? round2(left) : round2((r.amount * ceiling) / raw);
+    left = round2(left - amount);
+    return { ...r, amount };
+  });
+  return { remises: scaled, total: ceiling, clamped: true };
+}
+
 /** Human label for a remise, e.g. "20 %" or "500 DH". */
 export function remiseLabel(value, type) {
   const v = Number(value) || 0;
   return type === 'percent' ? `${v} %` : `${v} DH`;
+}
+
+/** The negative facture/échéance line a computed remise becomes. */
+export function remiseLine(remise) {
+  const motif = remise.label ? ` — ${remise.label}` : '';
+  return { serviceId: null, label: `Remise${motif}`, amount: -remise.amount };
 }

@@ -23,6 +23,7 @@
     "seed": "node prisma/scripts/seed.js",
     "bootstrap": "node prisma/scripts/bootstrap.js",
     "backfill:memberships": "node prisma/scripts/backfill-memberships.js",
+    "reprice:monthly-remises": "node prisma/scripts/reprice-monthly-remise-factures.js",
     "postinstall": "prisma generate"
   },
   "dependencies": {

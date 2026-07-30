@@ -3,11 +3,13 @@ import {
   createPaymentSchema,
   paymentsJournalQuery,
   generateFactureSchema,
+  setRemisesSchema,
   createEncaissementSchema,
   encaissementsQuery,
 } from '../schemas/billing.schema.js';
 import { billingService } from '../services/billing.service.js';
 import { echeancierService } from '../services/echeancier.service.js';
+import { remiseService } from '../services/remise.service.js';
 
 /**
  * Billing for the inscription dossier — the facture ("commande"), its payments
@@ -56,6 +58,23 @@ export default async function billingRoutes(fastify) {
   fastify.get('/factures/:id', canRead, async (r) => ({
     facture: await billingService.getFacture(scope(r), r.params.id),
   }));
+
+  // The remises granted to a dossier — several may coexist, and a "monthly" one
+  // comes back on every échéance.
+  fastify.get('/inscription/:inscriptionId/remises', canRead, async (r) => ({
+    remises: await remiseService.list(r.params.inscriptionId),
+  }));
+
+  // Replace them. The échéancier is re-priced afterwards, which only rewrites
+  // the months carrying no money — a remise never touches what is already paid.
+  fastify.put('/inscription/:inscriptionId/remises', canWrite, async (r) => {
+    const { discounts } = setRemisesSchema.parse(r.body);
+    const remises = await remiseService.set(scope(r), r.params.inscriptionId, discounts, {
+      canDiscountAdmin: canDiscountAdmin(r),
+    });
+    await echeancierService.applyDiscounts(scope(r), r.params.inscriptionId);
+    return { remises };
+  });
 
   // Record an installment.
   fastify.post('/factures/:id/payments', canWrite, async (r, reply) => {

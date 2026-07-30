@@ -1,16 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Receipt, Check, Lock } from 'lucide-react';
+import { Receipt, Check, Lock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import {
-  computeRemise,
-  discountableBase,
+  computeRemises,
   isLineDiscountable,
   remiseLabel,
+  appliesToMonthly,
   TUITION_DISCOUNT_POLICY,
 } from '@/lib/remise';
 import { useGrilleServices, useGenerateFacture, discountsResource } from './finance.api';
@@ -57,15 +56,23 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
   );
 
   const [chosen, setChosen] = useState(() => new Set()); // optionnel serviceIds
-  const [discountId, setDiscountId] = useState('');
-  const discount = discounts.find((d) => d.id === discountId) || null;
+  // Several remises may apply at once (fratrie + personnel…). Each is computed
+  // on the original base, so ticking them in any order gives the same total.
+  const [picked, setPicked] = useState(() => new Set());
 
-  const toggle = (id) =>
-    setChosen((s) => {
+  const toggleIn = (setter) => (id) =>
+    setter((s) => {
       const next = new Set(s);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
+  const toggle = toggleIn(setChosen);
+  const togglePicked = toggleIn(setPicked);
+
+  const selected = useMemo(
+    () => discounts.filter((d) => picked.has(d.id)),
+    [discounts, picked]
+  );
 
   /**
    * The billed lines, mirroring what the server builds: the retained services
@@ -78,6 +85,8 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
       .filter((s) => s.obligatoire || chosen.has(s.serviceId))
       .map((s) => ({
         key: s.serviceId,
+        // serviceId lets a remise target this line specifically.
+        serviceId: s.serviceId,
         label: s.name,
         amount: Number(s.price) || 0,
         obligatoire: s.obligatoire,
@@ -87,10 +96,14 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
       for (const label of ['Scolarité — 1er mois', 'Scolarité — dernier mois']) {
         out.push({
           key: label,
+          serviceId: null,
           label,
           amount: Number(monthlyTuition) || 0,
           obligatoire: true,
           discountPolicy: TUITION_DISCOUNT_POLICY,
+          // These two ARE échéancier months, collected up front — so a remise
+          // granted "chaque mois" reduces them here too.
+          monthlyScope: true,
         });
       }
     }
@@ -104,20 +117,54 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
     [services, chosen]
   );
 
-  // The part this remise is allowed to reduce, and the resulting amount.
-  const base = useMemo(
-    () => (discount ? discountableBase(lines, discount.tier) : 0),
-    [lines, discount]
+  /**
+   * The remises billed on THIS facture, priced exactly as the server will: each
+   * on the original base, the sum clamped so the total can never go negative.
+   * All of them are passed in — computeRemises decides what each one reaches, and
+   * a "chaque mois" remise reaches only the 1er/dernier mois lines.
+   */
+  const { remises: applied, total: remise, clamped } = useMemo(
+    () =>
+      computeRemises(
+        lines,
+        selected.map((d) => ({
+          id: d.id,
+          label: d.reason?.name ?? d.name,
+          value: Number(d.value),
+          type: d.type,
+          tier: d.tier,
+          recurrence: d.defaultRecurrence,
+          serviceId: d.defaultServiceId ?? null,
+        }))
+      ),
+    [lines, selected]
   );
-  const remise = useMemo(
-    () => (discount ? computeRemise(base, Number(discount.value), discount.type) : 0),
-    [base, discount]
+
+  // Ticked and recurring: on this facture they only reduce the 1er/dernier mois,
+  // then come back on every remaining month of the échéancier.
+  const monthlyOnly = useMemo(
+    () => selected.filter((d) => d.defaultRecurrence === 'monthly'),
+    [selected]
   );
-  const protectedAmount = subtotal - base;
+  // Lines no ticked remise may reduce — they stay at full price.
+  const protectedAmount = useMemo(
+    () =>
+      lines.reduce(
+        (sum, l) =>
+          applied.some((r) => isLineDiscountable(l.discountPolicy, r.tier)) ? sum : sum + l.amount,
+        0
+      ),
+    [lines, applied]
+  );
 
   const submit = () => {
     generate.mutate(
-      { inscriptionId: inscription.id, serviceIds: [...chosen], discountId: discountId || null },
+      {
+        inscriptionId: inscription.id,
+        serviceIds: [...chosen],
+        // Ids only: the server re-reads each value/type/motif from the catalogue.
+        discounts: [...picked].map((id) => ({ discountId: id })),
+      },
       {
         onSuccess: () => { toast.success('Facture générée'); onGenerated?.(); },
         onError: (e) => toast.error(e.message || 'Échec de la génération'),
@@ -148,9 +195,12 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
           <div className="overflow-hidden rounded-md border">
             {services.map((s) => {
               const checked = s.obligatoire || chosen.has(s.serviceId);
-              // Flag the lines this remise cannot touch, so the total adds up on screen.
+              // Flag the lines no ticked remise can touch, so the total adds up
+              // on screen instead of looking like a rounding error.
               const excluded =
-                discount && checked && !isLineDiscountable(s.discountPolicy, discount.tier);
+                checked &&
+                applied.length > 0 &&
+                !applied.some((r) => isLineDiscountable(s.discountPolicy, r.tier));
               return (
                 <label key={s.serviceId}
                   className={cn('flex items-center justify-between border-b px-3 py-2 last:border-0',
@@ -178,33 +228,67 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
         )}
       </div>
 
-      {/* Remise — picked from the catalogue (Tarification → Remises) */}
+      {/* Remises — several may apply at once (Tarification → Remises) */}
       <div className="space-y-2 rounded-md border p-3">
-        <Label className="text-xs">Remise</Label>
-        <Select value={discountId} disabled={!canWrite}
-          onChange={(e) => setDiscountId(e.target.value)}>
-          <option value="">Aucune remise</option>
-          {discounts.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} — {remiseLabel(d.value, d.type)}
-              {d.reason?.name ? ` (${d.reason.name})` : ''}
-              {d.tier === 'admin' ? ' · admin' : ''}
-            </option>
-          ))}
-        </Select>
+        <Label className="text-xs">Remises</Label>
+        <p className="text-xs text-muted-foreground">
+          Cochez toutes les remises accordées. Chacune est calculée sur le montant
+          d'origine, donc l'ordre ne change rien au total.
+        </p>
         {!discounts.length ? (
           <p className="text-xs text-muted-foreground">
             Aucune remise disponible. Créez-en une dans Tarification → Remises.
           </p>
-        ) : hiddenAdminCount > 0 ? (
+        ) : (
+          <div className="overflow-hidden rounded-md border">
+            {discounts.map((d) => (
+              <label key={d.id}
+                className="flex cursor-pointer items-center justify-between border-b px-3 py-2 last:border-0 hover:bg-muted/20">
+                <span className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={picked.has(d.id)} disabled={!canWrite}
+                    onChange={() => togglePicked(d.id)} />
+                  {d.name}
+                  {d.reason?.name ? (
+                    <span className="text-xs text-muted-foreground">({d.reason.name})</span>
+                  ) : null}
+                  {d.tier === 'admin' && <Badge variant="warning">admin</Badge>}
+                  {appliesToMonthly(d.defaultRecurrence) && (
+                    <Badge variant="success">
+                      <RefreshCw className="mr-1 h-3 w-3" />
+                      chaque mois
+                    </Badge>
+                  )}
+                </span>
+                <span className="text-sm font-medium">{remiseLabel(d.value, d.type)}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {hiddenAdminCount > 0 && (
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <Lock className="h-3 w-3" />
             {hiddenAdminCount} remise(s) réservée(s) à l'administrateur ne sont pas listées.
           </p>
-        ) : null}
-        {discount && protectedAmount > 0 && (
+        )}
+        {applied.length > 0 && protectedAmount > 0 && (
           <p className="text-xs text-muted-foreground">
-            {money(protectedAmount)} de services n'acceptent pas cette remise et restent au prix plein.
+            {money(protectedAmount)} de services n'acceptent aucune des remises cochées
+            et restent au prix plein.
+          </p>
+        )}
+        {clamped && (
+          <p className="text-xs text-amber-700">
+            Les remises cumulées dépassent le montant remisable : elles ont été
+            ramenées au total facturable.
+          </p>
+        )}
+        {monthlyOnly.length > 0 && (
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            <RefreshCw className="h-3 w-3" />
+            {monthlyOnly.map((d) => d.name).join(', ')} — appliquée(s) sur la
+            scolarité de chaque mois : ici les 1er/dernier mois, puis chaque
+            échéance. Les frais d'inscription et les services ponctuels ne sont
+            pas réduits.
           </p>
         )}
       </div>
@@ -215,12 +299,13 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
           <span className="text-muted-foreground">Sous-total (services + scolarité)</span>
           <span>{money(subtotal)}</span>
         </div>
-        {remise > 0 && (
-          <div className="flex justify-between text-green-700">
-            <span>Remise — {discount?.reason?.name ?? discount?.name}</span>
-            <span>−{money(remise)}</span>
+        {/* One line per remise: each states its own real amount. */}
+        {applied.map((r) => (
+          <div key={r.id} className="flex justify-between text-green-700">
+            <span>Remise — {r.label}</span>
+            <span>−{money(r.amount)}</span>
           </div>
-        )}
+        ))}
         <div className="mt-1 flex justify-between border-t pt-1 font-semibold">
           <span>Total à payer</span>
           <span>{money(subtotal - remise)}</span>

@@ -64,5 +64,8 @@ erDiagram
 
     Service ||--o{ GrilleTarif : "priced as"
     DiscountReason ||--o{ Discount : "reason for"
+    Inscription ||--o{ InscriptionDiscount : "granted"
+    Discount ||--o{ InscriptionDiscount : "granted as"
+    Service ||--o{ InscriptionDiscount : "targeted by"
 
     ChatThread ||--o{ Message : "contains"

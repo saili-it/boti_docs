@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Select } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDate as fmt, cn } from '@/lib/utils';
 import {
@@ -28,9 +27,9 @@ import { DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
 import { inscriptionsResource } from '@/lib/resources';
 import { discountsResource } from '@/features/finance/finance.api';
 import {
-  computeRemise,
-  discountableBase,
+  computeRemises,
   remiseLabel,
+  appliesToMonthly,
   TUITION_DISCOUNT_POLICY,
 } from '@/lib/remise';
 import { useAuthStore } from '@/stores/auth.store';
@@ -229,14 +228,27 @@ function RemisePanel({ inscription, canWrite }) {
     [allDiscounts, canDiscountAdmin]
   );
 
-  const [discountId, setDiscountId] = useState(inscription.discountId ?? '');
+  // The remises granted to this dossier. Several may apply at once, so the
+  // picker is a set of checkboxes rather than a dropdown.
+  const granted = inscription.discounts ?? [];
+  const [picked, setPicked] = useState(
+    () => new Set(granted.map((g) => g.discountId).filter(Boolean))
+  );
+
+  const togglePicked = (id) =>
+    setPicked((s) => {
+      const next = new Set(s);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
 
   const save = () => {
     update.mutate(
-      { id: inscription.id, discountId: discountId || null },
+      // Ids only — the server re-reads each value/type/motif from the catalogue.
+      { id: inscription.id, discounts: [...picked].map((id) => ({ discountId: id })) },
       {
         onSuccess: () => {
-          toast.success('Remise enregistrée');
+          toast.success(picked.size ? 'Remises enregistrées' : 'Remises retirées');
           qc.invalidateQueries({ queryKey: ['/inscriptions', inscription.id] });
         },
         onError: (e) => toast.error(e.message || 'Échec'),
@@ -244,56 +256,75 @@ function RemisePanel({ inscription, canWrite }) {
     );
   };
 
-  // What is currently applied: the catalogue remise if any, else the snapshot of
-  // a remise typed by hand before this screen used the catalogue.
-  const applied = inscription.discount ?? null;
-
   return (
     <Card>
       <CardContent className="space-y-3 pt-5">
         <div className="flex items-center gap-2">
           <Badge variant="warning">%</Badge>
-          <h3 className="font-semibold">Remise</h3>
+          <h3 className="font-semibold">Remises</h3>
         </div>
 
         {!editable ? (
-          inscription.discountValue ? (
-            <p className="text-sm">
-              {applied?.name ? `${applied.name} — ` : ''}
-              {remiseLabel(inscription.discountValue, inscription.discountType)}
-              {inscription.discountReason ? ` · ${inscription.discountReason}` : ''}
-              <span className="ml-2 text-xs text-muted-foreground">(appliquée à la facture)</span>
-            </p>
+          granted.length ? (
+            <ul className="space-y-1 text-sm">
+              {granted.map((g) => (
+                <li key={g.id} className="flex items-center gap-2">
+                  <span>
+                    {g.label} — {remiseLabel(g.value, g.type)}
+                    {g.service?.name ? ` · sur ${g.service.name}` : ''}
+                  </span>
+                  {appliesToMonthly(g.recurrence) ? (
+                    <Badge variant="success">
+                      <RefreshCw className="mr-1 h-3 w-3" />
+                      chaque mois
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">(sur la facture)</span>
+                  )}
+                </li>
+              ))}
+            </ul>
           ) : (
             <p className="text-sm text-muted-foreground">Aucune remise.</p>
           )
         ) : (
           <>
             <p className="text-xs text-muted-foreground">
-              Choisie dans le catalogue (Tarification → Remises). Appliquée comme ligne négative
-              à la validation (traçabilité).
+              Choisies dans le catalogue (Tarification → Remises). Chacune devient une
+              ligne négative à la validation (traçabilité). Une remise « chaque mois »
+              revient aussi sur chaque échéance de scolarité.
             </p>
-            <div className="flex items-end gap-2">
-              <div className="flex-1 space-y-1">
-                <Label className="text-xs">Remise</Label>
-                <Select value={discountId} onChange={(e) => setDiscountId(e.target.value)}>
-                  <option value="">Aucune remise</option>
-                  {discounts.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} — {remiseLabel(d.value, d.type)}
-                      {d.reason?.name ? ` (${d.reason.name})` : ''}
-                      {d.tier === 'admin' ? ' · admin' : ''}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button size="sm" disabled={update.isPending} onClick={save}>Enregistrer</Button>
-            </div>
-            {!discounts.length && (
+            {!discounts.length ? (
               <p className="text-xs text-muted-foreground">
                 Aucune remise disponible. Créez-en une dans Tarification → Remises.
               </p>
+            ) : (
+              <div className="overflow-hidden rounded-md border">
+                {discounts.map((d) => (
+                  <label key={d.id}
+                    className="flex cursor-pointer items-center justify-between border-b px-3 py-2 last:border-0 hover:bg-muted/20">
+                    <span className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={picked.has(d.id)}
+                        onChange={() => togglePicked(d.id)} />
+                      {d.name}
+                      {d.reason?.name ? (
+                        <span className="text-xs text-muted-foreground">({d.reason.name})</span>
+                      ) : null}
+                      {appliesToMonthly(d.defaultRecurrence) && (
+                        <Badge variant="success">
+                          <RefreshCw className="mr-1 h-3 w-3" />
+                          chaque mois
+                        </Badge>
+                      )}
+                    </span>
+                    <span className="text-sm font-medium">{remiseLabel(d.value, d.type)}</span>
+                  </label>
+                ))}
+              </div>
             )}
+            <div className="flex justify-end">
+              <Button size="sm" disabled={update.isPending} onClick={save}>Enregistrer</Button>
+            </div>
           </>
         )}
       </CardContent>
@@ -333,11 +364,14 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
     // student's entry date (entryDate), falling back to the academic year start;
     // the dernier mois is the academic year end.
     if (tuition > 0) {
+      // monthlyScope: these two are échéancier months collected up front, so a
+      // "chaque mois" remise reduces them here as well.
       lines.push({
         label: `Scolarité — 1er mois${monthTag(ins.entryDate ?? ins.academicYear?.startDate)}`,
         obligatoire: true,
         amount: tuition,
         discountPolicy: TUITION_DISCOUNT_POLICY,
+        monthlyScope: true,
       });
       if (tuitionMonths >= 2) {
         lines.push({
@@ -345,19 +379,19 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
           obligatoire: true,
           amount: tuition,
           discountPolicy: TUITION_DISCOUNT_POLICY,
+          monthlyScope: true,
         });
       }
     }
     const subtotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
-    // The catalogue remise wins (its value may have changed since it was picked);
-    // otherwise fall back to the snapshot on the dossier. Either way the base is
-    // only the lines that accept this tier.
-    const d = ins.discount ?? null;
-    const value = d ? Number(d.value) : ins.discountValue;
-    const type = d ? d.type : ins.discountType;
-    const tier = d?.tier ?? 'standard';
-    const remise = computeRemise(discountableBase(lines, tier), value, type);
-    return { lines, subtotal, remise, total: subtotal - remise };
+    // Every remise granted to the dossier, each on the original base and only on
+    // the lines its tier accepts. A "chaque mois" one reaches the 1er/dernier mois
+    // only, then recurs on every other month from the échéancier.
+    const { remises, total: remise } = computeRemises(
+      lines,
+      (ins.discounts ?? []).map((g) => ({ ...g, value: Number(g.value) }))
+    );
+    return { lines, subtotal, remises, remise, total: subtotal - remise };
   }, [hasFacture, grille, ins, tuition, tuitionMonths]);
 
   return (
@@ -408,18 +442,14 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
                         <TableCell className="text-right">{money(l.amount)}</TableCell>
                       </TableRow>
                     ))}
-                    {estimate.remise > 0 && (
-                      <TableRow>
-                        <TableCell>
-                          Remise
-                          {ins.discount?.reason?.name || ins.discount?.name || ins.discountReason
-                            ? ` — ${ins.discount?.reason?.name ?? ins.discount?.name ?? ins.discountReason}`
-                            : ''}
-                        </TableCell>
+                    {/* One row per remise: each states its own real amount. */}
+                    {estimate.remises.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell>Remise — {r.label}</TableCell>
                         <TableCell><Badge variant="warning">Remise</Badge></TableCell>
-                        <TableCell className="text-right text-green-700">{money(-estimate.remise)}</TableCell>
+                        <TableCell className="text-right text-green-700">{money(-r.amount)}</TableCell>
                       </TableRow>
-                    )}
+                    ))}
                     <TableRow>
                       <TableCell colSpan={2} className="font-semibold">Total à payer</TableCell>
                       <TableCell className="text-right font-semibold">{money(estimate.total)}</TableCell>

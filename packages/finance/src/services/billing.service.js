@@ -6,12 +6,12 @@ import {
   ForbiddenError,
   assertYearWritable,
   round2,
-  computeRemise,
-  discountableBase,
+  computeRemises,
+  remiseLine,
   TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
-import { discountService } from './tarification.service.js';
+import { remiseService } from './remise.service.js';
 
 export const FACTURE_INCLUDE = {
   lines: true,
@@ -207,15 +207,19 @@ export const billingService = {
   /**
    * Generate the facture for a PENDING inscription (the finance step). Builds the
    * lines from the chosen optionnel services (obligatoires auto-added from the
-   * grille) + the mandatory scolarité (1er [+ dernier] mois) + an optional remise
-   * (negative line), then moves the inscription to "validated" and assigns a
+   * grille) + the mandatory scolarité (1er [+ dernier] mois) + the remises (one
+   * negative line each), then moves the inscription to "validated" and assigns a
    * matricule. This is the reception→finance handoff: services are chosen HERE.
-   * The remise is either a catalogue one picked here (`discountId`, re-read from
-   * the DB) or, failing that, the remise négociée already stored on the dossier
-   * by reception. Idempotent guard: refuses if a facture exists.
+   *
+   * Remises come from the picker on this screen (`discounts`, re-read from the
+   * catalogue) or, when it sends nothing, from what reception already granted on
+   * the dossier. Only those whose recurrence reaches the facture are billed
+   * here — a "monthly" one is left entirely to the échéancier.
+   *
+   * Idempotent guard: refuses if a facture exists.
    */
   async generateFacture(scope, inscriptionId, opts = {}) {
-    const { serviceIds = [], tuitionMonths = 2, discountId, canDiscountAdmin = false } = opts;
+    const { serviceIds = [], tuitionMonths = 2, discounts, canDiscountAdmin = false } = opts;
 
     const ins = await prisma.inscription.findUnique({ where: { id: inscriptionId } });
     if (!ins) throw new NotFoundError('Inscription introuvable');
@@ -229,8 +233,8 @@ export const billingService = {
     await assertYearWritable(ins.academicYearId, scope);
 
     // Services: obligatoires (auto) + chosen optionnels, priced from the grille.
-    // discountPolicy travels with each line — it decides whether the remise is
-    // allowed to reduce it (see discountableBase).
+    // discountPolicy travels with each line — it decides which remises are
+    // allowed to reduce it (see computeRemises).
     const tarifs = await prisma.grilleTarif.findMany({
       where: { schoolId: scope, levelId: ins.levelId },
       include: { service: { select: { id: true, name: true, discountPolicy: true } } },
@@ -251,42 +255,34 @@ export const billingService = {
 
     // Mandatory scolarité (1er [+ dernier] mois) at the niveau's monthly tuition.
     // Not a Service, so it carries no policy of its own — it behaves as standard.
+    // monthlyScope marks them as months of the échéancier collected up front, so
+    // a "monthly" remise reduces them here exactly as it will reduce every other
+    // month (see touches() in @boti/core).
     lines.push(
       ...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)).map(
-        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY })
+        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY, monthlyScope: true })
       )
     );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
 
-    // Which remise applies? A catalogue remise picked on this screen wins and is
-    // re-read from the database (never trust a client-supplied percentage).
-    // Otherwise fall back to the remise négociée already stored on the dossier by
-    // reception — before, that value was ignored here AND then overwritten, so a
-    // remise agreed with the parent silently vanished at facture time.
-    const { tier = 'standard', ...snapshot } = discountId
-      ? await discountService.resolveForApply(scope, discountId, { canDiscountAdmin })
-      : {
-          discountId: null,
-          discountValue: ins.discountValue ?? null,
-          discountType: ins.discountType ?? null,
-          discountReason: ins.discountReason ?? null,
-          // A remise négociée typed by hand is a standard one; granting it at the
-          // admin tier would let finance:write bypass the admin-only services.
-          tier: 'standard',
-        };
+    // The remises picked on this screen replace whatever the dossier carried;
+    // sending nothing keeps what reception already granted, so a remise agreed
+    // with the parent cannot silently vanish at facture time. Either way the
+    // values are re-read from the catalogue — never trusted from the client.
+    const granted = discounts
+      ? await remiseService.set(scope, inscriptionId, discounts, { canDiscountAdmin })
+      : await remiseService.list(inscriptionId);
 
-    // Remise → a NEGATIVE line (traçabilité). It only reduces the lines whose
-    // service accepts this tier — services marked "aucune remise" (and, for a
-    // standard remise, those marked "remise admin") are excluded from the base
-    // AND protected from a fixed remise, which is clamped to that same base.
-    const base = discountableBase(lines, tier);
-    const remise = computeRemise(base, snapshot.discountValue, snapshot.discountType);
-    if (remise > 0) {
-      const motif = snapshot.discountReason ? ` — ${snapshot.discountReason}` : '';
-      lines.push({ serviceId: null, label: `Remise${motif}`, amount: -remise, obligatoire: false });
-    }
-    const totalAmount = round2(servicesTotal - remise);
+    // Each remise → its own NEGATIVE line (traçabilité), computed on the
+    // original base so the order they were granted in never changes the total.
+    // Every granted remise is passed in: a remise only reaches the lines its tier
+    // is allowed to touch, and — when it targets a service or recurs monthly —
+    // only the lines matching that. A "monthly" one lands on the 1er/dernier mois
+    // and nothing else.
+    const { remises } = computeRemises(lines, remiseService.toComputation(granted));
+    for (const r of remises) lines.push({ ...remiseLine(r), obligatoire: false });
+    const totalAmount = round2(servicesTotal - remises.reduce((s, r) => s + r.amount, 0));
 
     return prisma.$transaction(async (tx) => {
       const number = await nextFactureNumber(tx, scope);
@@ -300,7 +296,7 @@ export const billingService = {
           status: FACTURE_STATUS.UNPAID,
           // discountPolicy is a routing hint for the calculation above, not a
           // FactureLine column — drop it before persisting.
-          lines: { create: lines.map(({ discountPolicy, ...l }) => l) },
+          lines: { create: lines.map(({ discountPolicy, monthlyScope, ...l }) => l) },
         },
         include: FACTURE_INCLUDE,
       });
@@ -309,14 +305,10 @@ export const billingService = {
       const matricule = ins.matricule || (await nextMatricule(tx, scope));
       await tx.inscription.update({
         where: { id: inscriptionId },
-        data: {
-          // Snapshot what was actually billed, so editing the catalogue later
-          // never rewrites this dossier's history.
-          ...snapshot,
-          // 'validated' — carries the dossier to the payable stage.
-          status: 'validated',
-          matricule,
-        },
+        // 'validated' — carries the dossier to the payable stage. What was
+        // actually billed is snapshotted on the InscriptionDiscount rows, so
+        // editing the catalogue later never rewrites this dossier's history.
+        data: { status: 'validated', matricule },
       });
       return facture;
     });
