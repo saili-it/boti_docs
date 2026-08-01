@@ -101,6 +101,46 @@ export function useCreateEncaissement() {
   });
 }
 
+/**
+ * One payment for several children of the same family. Only the total is sent;
+ * the server spreads it oldest-month-first across the dossiers listed and writes
+ * one encaissement per child under a shared reference.
+ */
+export function useCreateFamilyEncaissement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.post('/billing/encaissements/famille', body),
+    onSuccess: (_d, { inscriptionIds }) => {
+      for (const id of inscriptionIds || []) {
+        qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(id) });
+      }
+      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
+    },
+  });
+}
+
+/**
+ * One collection covering the facture d'inscription (services) AND the months,
+ * for one élève or a whole family. The server allocates the amount and writes a
+ * Payment per facture + an Encaissement per child in a single transaction.
+ */
+export function useCollect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.post('/billing/collect', body),
+    onSuccess: (_d, { inscriptionIds }) => {
+      for (const id of inscriptionIds || []) {
+        qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(id) });
+        // The facture lives on the dossier and on the élève fiche.
+        qc.invalidateQueries({ queryKey: ['/billing', 'inscription', id] });
+      }
+      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
+      qc.invalidateQueries({ queryKey: ['/inscriptions'] });
+      qc.invalidateQueries({ queryKey: ['/students'] });
+    },
+  });
+}
+
 /** Delete an encaissement (correction) — its months go back to due. */
 export function useRemoveEncaissement() {
   const qc = useQueryClient();

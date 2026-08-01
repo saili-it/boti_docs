@@ -19,12 +19,53 @@ export const createPaymentSchema = z.object({
   note: z.string().max(500).optional().nullable(),
 });
 
-// Record an encaissement of scolarité against a dossier's échéancier. Only an
-// AMOUNT is sent — the server spreads it over the unpaid months oldest-first, so
-// "3 mois" and "4500 DH" are the same request. Overpaying the balance is refused.
+// Record an encaissement of scolarité against a dossier's échéancier.
+//
+// `echeanceIds` names the months the parent is settling; the amount then goes to
+// exactly those, oldest of them first. Omit it and the amount simply fills every
+// unpaid month oldest-first, which is what "le parent verse 4500 DH" means.
+// Either way, overpaying what the targeted months owe is refused.
 export const createEncaissementSchema = z.object({
   inscriptionId: z.string().min(1),
   amount: z.number().positive().max(10000000),
+  echeanceIds: z.array(z.string().min(1)).max(36).optional(),
+  method: z.enum(PAYMENT_METHODS).default('cash'),
+  reference: z.string().max(120).optional().nullable(),
+  paidAt: z.coerce.date().optional().nullable(),
+  note: z.string().max(500).optional().nullable(),
+});
+
+/**
+ * One payment settling several children of the same family. Only the TOTAL is
+ * sent — the server allocates it oldest-month-first across every dossier listed,
+ * exactly as a single-élève encaissement is allocated across months — and writes
+ * one row per child, tied by a shared familyRef.
+ */
+export const createFamilyEncaissementSchema = z.object({
+  inscriptionIds: z.array(z.string().min(1)).min(2).max(10),
+  amount: z.number().positive().max(10000000),
+  // The months ticked, across the children. Omitted, every unpaid month of the
+  // family is filled oldest-first.
+  echeanceIds: z.array(z.string().min(1)).max(120).optional(),
+  method: z.enum(PAYMENT_METHODS).default('cash'),
+  reference: z.string().max(120).optional().nullable(),
+  paidAt: z.coerce.date().optional().nullable(),
+  note: z.string().max(500).optional().nullable(),
+});
+
+/**
+ * One collection covering everything a family owes: the inscription facture(s)
+ * — where the SERVICES are billed — and the months of the échéancier.
+ *
+ * Only the total is sent. The server allocates it oldest-debt-first (facture
+ * before the year it opens, then months) over whatever was ticked, and writes a
+ * Payment per facture and an Encaissement per child in one transaction.
+ */
+export const collectSchema = z.object({
+  inscriptionIds: z.array(z.string().min(1)).min(1).max(10),
+  amount: z.number().positive().max(10000000),
+  factureIds: z.array(z.string().min(1)).max(10).optional(),
+  echeanceIds: z.array(z.string().min(1)).max(120).optional(),
   method: z.enum(PAYMENT_METHODS).default('cash'),
   reference: z.string().max(120).optional().nullable(),
   paidAt: z.coerce.date().optional().nullable(),
@@ -86,7 +127,14 @@ export const setRemisesSchema = z.object({
 // (obligatoires are auto-added) + mandatory scolarité + the remises.
 export const generateFactureSchema = z.object({
   serviceIds: z.array(z.string().min(1)).max(50).optional(),
+  // Legacy shape: "the 1er mois" (1) or "the 1er + dernier mois" (2). Still the
+  // default when no explicit months are sent.
   tuitionMonths: z.coerce.number().int().min(1).max(12).optional(),
+  // The scolarité months to collect up front, as month starts. Finance picks
+  // them on screen — one, a trimestre, the whole année. Months outside the
+  // dossier's année are dropped server-side, so this cannot bill a month the
+  // échéancier does not have.
+  tuitionPeriods: z.array(z.coerce.date()).max(24).optional(),
   // Omitted entirely → whatever reception already granted on the dossier
   // applies. Sent (even empty) → it replaces that set.
   discounts: z.array(remiseEntrySchema).max(20).optional(),

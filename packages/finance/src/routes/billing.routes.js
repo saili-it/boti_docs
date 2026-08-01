@@ -5,6 +5,8 @@ import {
   generateFactureSchema,
   setRemisesSchema,
   createEncaissementSchema,
+  createFamilyEncaissementSchema,
+  collectSchema,
   encaissementsQuery,
 } from '../schemas/billing.schema.js';
 import { billingService } from '../services/billing.service.js';
@@ -106,6 +108,24 @@ export default async function billingRoutes(fastify) {
       scope(r), inscriptionId, body
     );
     return reply.code(201).send({ encaissement });
+  });
+
+  // One payment for a whole family — spread oldest-month-first across the
+  // children, written as one encaissement per child under a shared reference.
+  fastify.post('/encaissements/famille', canWrite, async (r, reply) => {
+    const { inscriptionIds, ...body } = createFamilyEncaissementSchema.parse(r.body);
+    const result = await echeancierService.createFamilyEncaissement(
+      scope(r), inscriptionIds, body
+    );
+    return reply.code(201).send(result);
+  });
+
+  // One collection covering the facture (services) AND the months, for one élève
+  // or a whole family. Writes a Payment per facture and an Encaissement per
+  // child, all in a single transaction.
+  fastify.post('/collect', canWrite, async (r, reply) => {
+    const body = collectSchema.parse(r.body);
+    return reply.code(201).send(await echeancierService.collect(scope(r), body));
   });
 
   // Delete an encaissement (correction) — the months it settled go back to due.

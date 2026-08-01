@@ -219,7 +219,13 @@ export const billingService = {
    * Idempotent guard: refuses if a facture exists.
    */
   async generateFacture(scope, inscriptionId, opts = {}) {
-    const { serviceIds = [], tuitionMonths = 2, discounts, canDiscountAdmin = false } = opts;
+    const {
+      serviceIds = [],
+      tuitionMonths = 2,
+      tuitionPeriods,
+      discounts,
+      canDiscountAdmin = false,
+    } = opts;
 
     const ins = await prisma.inscription.findUnique({ where: { id: inscriptionId } });
     if (!ins) throw new NotFoundError('Inscription introuvable');
@@ -241,8 +247,12 @@ export const billingService = {
     });
     const chosen = new Set(serviceIds);
     const lines = [];
+    // The services this dossier ends up with. Persisted below: the échéancier
+    // reads them to bill the "mensuel" ones (transport, cantine…) every month.
+    const retained = [];
     for (const t of tarifs) {
       if (t.obligatoire || chosen.has(t.serviceId)) {
+        retained.push({ serviceId: t.serviceId, obligatoire: t.obligatoire });
         lines.push({
           serviceId: t.serviceId,
           label: t.service?.name ?? 'Service',
@@ -259,9 +269,15 @@ export const billingService = {
     // a "monthly" remise reduces them here exactly as it will reduce every other
     // month (see touches() in @boti/core).
     lines.push(
-      ...(await buildTuitionLines(scope, ins.levelId, ins.academicYearId, tuitionMonths, ins.entryDate)).map(
-        (l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY, monthlyScope: true })
-      )
+      ...(
+        await buildTuitionLines(
+          scope,
+          ins.levelId,
+          ins.academicYearId,
+          { periods: tuitionPeriods, tuitionMonths },
+          ins.entryDate
+        )
+      ).map((l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY, monthlyScope: true }))
     );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
@@ -279,7 +295,9 @@ export const billingService = {
     // Every granted remise is passed in: a remise only reaches the lines its tier
     // is allowed to touch, and — when it targets a service or recurs monthly —
     // only the lines matching that. A "monthly" one lands on the 1er/dernier mois
-    // and nothing else.
+    // and nothing else. The finance screen grants them SERVICE BY SERVICE, so the
+    // ordinary case is one targeted remise per line rather than one on the total;
+    // the negative line names its service (see remiseLine).
     const { remises } = computeRemises(lines, remiseService.toComputation(granted));
     for (const r of remises) lines.push({ ...remiseLine(r), obligatoire: false });
     const totalAmount = round2(servicesTotal - remises.reduce((s, r) => s + r.amount, 0));
@@ -300,6 +318,24 @@ export const billingService = {
         },
         include: FACTURE_INCLUDE,
       });
+
+      // Attach the billed services to the dossier.
+      //
+      // Services are chosen HERE, on the finance screen, but the échéancier
+      // reads them off the dossier to know what a month is made of — a
+      // "mensuel" service (transport, cantine) is billed once on this facture as
+      // the first month's instalment and then every month afterwards. Without
+      // this write the dossier looked serviceless: the échéancier billed bare
+      // scolarité, and the encaissement screen never showed the services the
+      // parent is actually paying for.
+      //
+      // A set operation, not a merge: what is billed is what the dossier has.
+      await tx.inscriptionService.deleteMany({ where: { inscriptionId } });
+      if (retained.length) {
+        await tx.inscriptionService.createMany({
+          data: retained.map((r) => ({ inscriptionId, ...r })),
+        });
+      }
 
       // Assign a matricule now that the dossier is confirmed (idempotent).
       const matricule = ins.matricule || (await nextMatricule(tx, scope));
@@ -406,8 +442,20 @@ export const billingService = {
 
 };
 
-/** Mandatory scolarité lines: 1er (+ dernier) month at the niveau's tuition. */
-async function buildTuitionLines(scope, levelId, academicYearId, tuitionMonths, entryDate) {
+/**
+ * The scolarité months collected up front on the facture, one line each.
+ *
+ * Which months is finance's call: the 1er + dernier by default (what every
+ * facture did before), but a parent settling a trimestre or the whole année is
+ * an ordinary request. `tuitionPeriods` carries that choice — any month of the
+ * dossier's année, from the élève's entry month to the année's end. Anything
+ * outside that window is dropped rather than trusted, and duplicates collapse.
+ *
+ * Each line names its month ("Scolarité — septembre 2025") and carries it in
+ * `period`, which is what tells the échéancier the month is already settled.
+ */
+async function buildTuitionLines(scope, levelId, academicYearId, opts, entryDate) {
+  const { periods, tuitionMonths = 2 } = opts ?? {};
   const [levelTuition, year] = await Promise.all([
     prisma.levelTuition.findUnique({
       where: { schoolId_levelId: { schoolId: scope, levelId } },
@@ -418,21 +466,68 @@ async function buildTuitionLines(scope, levelId, academicYearId, tuitionMonths, 
   const tuition = levelTuition?.amount ?? 0;
   if (tuition <= 0) return [];
 
-  const firstDate = entryDate ?? year?.startDate ?? null;
-  const firstLabel = firstDate ? `Scolarité — 1er mois (${monthLabel(firstDate)})` : 'Scolarité — 1er mois';
-  const lines = [{ serviceId: null, label: firstLabel, amount: tuition, obligatoire: true }];
+  const line = (period) => ({
+    serviceId: null,
+    label: `Scolarité — ${monthLabel(period)}`,
+    amount: tuition,
+    obligatoire: true,
+    period,
+  });
 
-  if (tuitionMonths >= 2) {
-    const lastLabel = year?.endDate
-      ? `Scolarité — dernier mois (${monthLabel(year.endDate)})`
-      : 'Scolarité — dernier mois';
-    lines.push({ serviceId: null, label: lastLabel, amount: tuition, obligatoire: true });
+  // The months this dossier could possibly be billed for.
+  const billable = monthRange(year, entryDate);
+
+  // An explicit selection is honoured as given, empty included: "aucun mois
+  // réglé d'avance" is a real choice — the whole scolarité then rides on the
+  // échéancier. Only an ABSENT selection falls back to the default below, which
+  // is what keeps callers that never knew about months billing as they always did.
+  if (periods) {
+    const wanted = new Set(periods.map((p) => monthStart(p).getTime()));
+    return billable.filter((m) => wanted.has(m.getTime())).map(line);
+  }
+
+  // Default: the 1er mois, and the dernier mois of the année.
+  if (!billable.length) return [];
+  const lines = [line(billable[0])];
+  if (tuitionMonths >= 2 && billable.length > 1) {
+    lines.push(line(billable[billable.length - 1]));
   }
   return lines;
 }
 
+/** The 1st of a date's month, in UTC — the canonical `period` key. */
+function monthStart(d) {
+  const x = new Date(d);
+  return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1));
+}
+
+/**
+ * Every month a dossier can be billed for: its entry month (or the année's
+ * start, whichever is later) through the année's end. Same range the échéancier
+ * generates, so the two always agree on which months exist.
+ */
+function monthRange(year, entryDate) {
+  if (!year?.startDate || !year?.endDate) return [];
+  const start = monthStart(year.startDate);
+  const end = monthStart(year.endDate);
+  const entry = entryDate ? monthStart(entryDate) : start;
+  let m = entry > start ? entry : start;
+  const out = [];
+  while (m <= end) {
+    out.push(m);
+    m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1));
+  }
+  return out;
+}
+
 function monthLabel(date) {
-  return new Date(date).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  // UTC-pinned: `period` is a month start at 00:00 UTC, and reading it in a
+  // behind-UTC timezone would name the previous month.
+  return new Date(date).toLocaleDateString('fr-FR', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 // Human-facing document numbers, derived by counting existing rows in the same

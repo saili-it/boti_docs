@@ -4,12 +4,14 @@ import {
   ForbiddenError,
   BadRequestError,
   ConflictError,
+  assertYearWritable,
   round2,
   computeRemises,
   remiseLine,
   appliesToMonthly,
   TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
+import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 import { remiseService } from './remise.service.js';
 
 /**
@@ -134,32 +136,28 @@ export const echeancierService = {
     // What the inscription facture already covered, month by month. Those months
     // are still LISTED (the clerk needs the whole year) but not charged twice.
     //
-    // buildTuitionLines emits the 1er mois (entry month) and, when 2 months were
-    // billed, the dernier mois (année end) — identified by the "Scolarité — …"
-    // label. What each one covers differs:
-    //   1er mois    → the facture also billed each chosen service ONCE, which is
-    //                 that month's service instalment ⇒ the whole month is covered.
-    //   dernier mois → only the scolarité was billed ⇒ that month's monthly
-    //                 services are still due.
+    // Finance chooses which months to collect up front, and each scolarité line
+    // of the facture names its month in `period`. What a prepaid month covers
+    // depends on which one it is:
+    //   the FIRST month → the facture also billed each chosen service ONCE, which
+    //                     is that month's service instalment ⇒ the whole month.
+    //   any other month → only the scolarité was billed ⇒ that month's monthly
+    //                     services are still due.
     //
     // Both are priced by monthLines, the same function that prices the months
     // themselves, so the coverage credited here is exactly what the facture
-    // billed. Reading it off the gross month instead used to leave the 1er/dernier
-    // mois charged at full price on the facture while the échéancier valued them
-    // net of the monthly remises — the parent paid the difference for nothing.
-    const prepaidLines = (plan.facture?.lines ?? []).filter(
-      (l) => l.serviceId === null && l.label.startsWith('Scolarité')
-    );
-    // The scolarité alone, for the dernier mois: the facture billed no service
-    // instalment for it.
+    // billed. Reading it off the gross month instead used to leave the prepaid
+    // months charged at full price on the facture while the échéancier valued
+    // them net of the monthly remises — the parent paid the difference twice.
+    const prepaidMonths = prepaidPeriods(plan.facture?.lines, first, yearEnd);
+    // The scolarité alone: for a month other than the first, the facture billed
+    // no service instalment.
     const tuitionOnly = template.filter((l) => l.serviceId === null);
-    const prepaidByMonth = [];
-    if (prepaidLines.length >= 1) {
-      prepaidByMonth.push({ month: first, covered: monthLines(template, remises, first).total });
-    }
-    if (prepaidLines.length >= 2) {
-      prepaidByMonth.push({ month: yearEnd, covered: monthLines(tuitionOnly, remises, yearEnd).total });
-    }
+    const prepaidByMonth = prepaidMonths.map((month) =>
+      sameMonth(month, first)
+        ? { month, covered: monthLines(template, remises, month).total }
+        : { month, covered: monthLines(tuitionOnly, remises, month).total }
+    );
 
     // Only create months that don't exist yet — never touch a month that may
     // already carry an allocation.
@@ -232,11 +230,16 @@ export const echeancierService = {
   /* ------------------------------------------------------- encaissements --- */
 
   /**
-   * Record an encaissement and spread it over the unpaid months, oldest first.
+   * Record an encaissement against a dossier's months.
    *
-   * The caller sends an AMOUNT, never a month list: "3 mois" is just
-   * 3 × the monthly scolarité computed by the UI. Overpaying beyond the total
-   * balance is refused rather than left dangling as unallocated cash.
+   * Two ways to say what is being settled, and they end in the same allocation:
+   *   - `echeanceIds`: the months the clerk ticked. The money goes to exactly
+   *     those, oldest of them first — a parent asking to settle janvier while
+   *     décembre is still open gets janvier, not décembre.
+   *   - nothing: the parent just handed over an amount, so it fills every unpaid
+   *     month oldest-first. "3 mois" is that, with the amount pre-computed.
+   * Overpaying what the targeted months owe is refused rather than left dangling
+   * as unallocated cash.
    */
   async createEncaissement(scope, inscriptionId, data) {
     const ins = await assertInscription(scope, inscriptionId);
@@ -246,20 +249,23 @@ export const echeancierService = {
     if (!(amount > 0)) throw new BadRequestError('Montant invalide');
 
     // Months prepaid on the facture are excluded — they are not collectable here.
-    const echeances = await prisma.echeance.findMany({
+    const settleable = await prisma.echeance.findMany({
       where: { inscriptionId, status: { in: [...SETTLEABLE] } },
       orderBy: ECHEANCE_ORDER,
     });
-    if (!echeances.length) {
+    if (!settleable.length) {
       throw new ConflictError('Aucune échéance à régler pour ce dossier');
     }
+    const echeances = pickEcheances(settleable, data.echeanceIds);
 
     const balance = round2(
       echeances.reduce((s, e) => s + (Number(e.amount) - Number(e.paidAmount)), 0)
     );
     if (amount > balance) {
       throw new BadRequestError(
-        `Montant supérieur au reste dû (${balance} DH)`
+        data.echeanceIds?.length
+          ? `Montant supérieur au reste dû des mois sélectionnés (${balance} DH)`
+          : `Montant supérieur au reste dû (${balance} DH)`
       );
     }
 
@@ -278,7 +284,7 @@ export const echeancierService = {
         },
       });
 
-      // FIFO: fill the oldest unpaid month, spill into the next.
+      // Fill the oldest targeted month, spill into the next.
       let left = amount;
       for (const e of echeances) {
         if (left <= 0) break;
@@ -301,6 +307,300 @@ export const echeancierService = {
         where: { id: encaissement.id },
         include: ENCAISSEMENT_INCLUDE,
       });
+    });
+  },
+
+  /**
+   * Record ONE payment covering several children of the same family.
+   *
+   * The parent pays once at the desk; the money still has to land on individual
+   * months, because an Echeance belongs to one dossier. So the amount is
+   * allocated oldest-month-first ACROSS the family — September for both children
+   * before October for either — and what each child received becomes its own
+   * Encaissement. The rows share a `familyRef`, so the journal can show the one
+   * operation the parent actually made.
+   *
+   * Ordering ties (the same month for two children) are broken by the order the
+   * dossiers were sent, which is the order the clerk saw on screen — so the
+   * split previewed in the dialog is the split that gets written.
+   */
+  async createFamilyEncaissement(scope, inscriptionIds, data) {
+    const ids = [...new Set(inscriptionIds ?? [])];
+    if (ids.length < 2) {
+      throw new BadRequestError('Un encaissement famille couvre au moins deux dossiers');
+    }
+
+    for (const id of ids) {
+      const ins = await assertInscription(scope, id);
+      await this.ensure(scope, ins);
+    }
+
+    const amount = round2(data.amount);
+    if (!(amount > 0)) throw new BadRequestError('Montant invalide');
+
+    const settleable = await prisma.echeance.findMany({
+      where: { inscriptionId: { in: ids }, status: { in: [...SETTLEABLE] } },
+      orderBy: ECHEANCE_ORDER,
+    });
+    if (!settleable.length) {
+      throw new ConflictError('Aucune échéance à régler pour cette famille');
+    }
+
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    settleable.sort(
+      (a, b) =>
+        new Date(a.period) - new Date(b.period) ||
+        rank.get(a.inscriptionId) - rank.get(b.inscriptionId)
+    );
+    // Sorted BEFORE narrowing, so the ticked months keep the family order the
+    // clerk saw — that ordering is what the split preview was computed from.
+    const echeances = pickEcheances(settleable, data.echeanceIds);
+
+    const balance = round2(
+      echeances.reduce((s, e) => s + (Number(e.amount) - Number(e.paidAmount)), 0)
+    );
+    if (amount > balance) {
+      throw new BadRequestError(
+        data.echeanceIds?.length
+          ? `Montant supérieur au reste dû des mois sélectionnés (${balance} DH)`
+          : `Montant supérieur au reste dû de la famille (${balance} DH)`
+      );
+    }
+
+    // Oldest targeted month first across the family, collected per child so each
+    // one becomes a row.
+    const perChild = new Map();
+    let left = amount;
+    for (const e of echeances) {
+      if (left <= 0) break;
+      const due = round2(Number(e.amount) - Number(e.paidAmount));
+      if (due <= 0) continue;
+      const put = round2(Math.min(due, left));
+      left = round2(left - put);
+      if (!perChild.has(e.inscriptionId)) perChild.set(e.inscriptionId, []);
+      perChild.get(e.inscriptionId).push({ echeance: e, amount: put });
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const familyRef = await nextFamilyRef(tx, scope);
+      const created = [];
+
+      for (const [inscriptionId, parts] of perChild) {
+        const share = round2(parts.reduce((s, p) => s + p.amount, 0));
+        // Numbers are counted inside the transaction, so each create is visible
+        // to the next count and the siblings never share a number.
+        const number = await nextEncaissementNumber(tx, scope);
+        const enc = await tx.encaissement.create({
+          data: {
+            schoolId: scope,
+            inscriptionId,
+            number,
+            familyRef,
+            amount: share,
+            method: data.method ?? 'cash',
+            reference: data.reference ?? null,
+            paidAt: data.paidAt ?? new Date(),
+            note: data.note ?? null,
+          },
+        });
+
+        for (const p of parts) {
+          await tx.echeanceAllocation.create({
+            data: { encaissementId: enc.id, echeanceId: p.echeance.id, amount: p.amount },
+          });
+          const newPaid = round2(Number(p.echeance.paidAmount) + p.amount);
+          await tx.echeance.update({
+            where: { id: p.echeance.id },
+            data: { paidAmount: newPaid, status: statusFor(newPaid, Number(p.echeance.amount)) },
+          });
+        }
+
+        created.push(
+          await tx.encaissement.findUnique({
+            where: { id: enc.id },
+            include: ENCAISSEMENT_INCLUDE,
+          })
+        );
+      }
+
+      return { familyRef, amount, encaissements: created };
+    });
+  },
+
+  /**
+   * Collect ONE payment against everything a family owes — the inscription
+   * facture AND the months of the échéancier.
+   *
+   * The two are different documents on purpose: the facture carries the SERVICES
+   * (frais d'inscription, transport, the months paid up front) and is settled by
+   * Payments; the échéancier carries the year and is settled by Encaissements.
+   * The parent at the desk does not make that distinction, so this takes one
+   * amount and writes whichever documents it reaches — a Payment per facture, an
+   * Encaissement per child — inside a single transaction, so a collection can
+   * never land half on the facture and vanish for the months.
+   *
+   * Order: the inscription facture comes before the year it opens, then months
+   * oldest first, ties broken by the order the dossiers were given. `factureIds`
+   * and `echeanceIds` narrow that to what the clerk ticked; omitted, everything
+   * outstanding is fair game and the amount simply flows oldest-debt-first.
+   */
+  async collect(scope, opts) {
+    const {
+      inscriptionIds, factureIds, echeanceIds,
+      amount, method, reference, paidAt, note,
+    } = opts;
+
+    const ids = [...new Set(inscriptionIds ?? [])];
+    if (!ids.length) throw new BadRequestError('Aucun dossier à encaisser');
+
+    for (const id of ids) {
+      const ins = await assertInscription(scope, id);
+      await assertYearWritable(ins.academicYearId, scope);
+      await this.ensure(scope, ins);
+    }
+
+    const value = round2(amount);
+    if (!(value > 0)) throw new BadRequestError('Montant invalide');
+
+    // The order the dossiers were listed on screen — the tie-break that keeps
+    // the split previewed there identical to the one written here.
+    const rank = new Map(ids.map((id, i) => [id, i]));
+
+    // --- the factures still owing something (services + prepaid months) ------
+    const factures = await prisma.facture.findMany({
+      where: { schoolId: scope, inscriptionId: { in: ids } },
+    });
+    let factureTargets = factures
+      .map((f) => ({
+        kind: 'facture',
+        id: f.id,
+        inscriptionId: f.inscriptionId,
+        rest: round2(Number(f.totalAmount) - Number(f.paidAmount)),
+        row: f,
+      }))
+      .filter((t) => t.rest > 0.001)
+      .sort((a, b) => rank.get(a.inscriptionId) - rank.get(b.inscriptionId));
+    if (factureIds) {
+      const wanted = new Set(factureIds);
+      factureTargets = factureTargets.filter((t) => wanted.has(t.id));
+    }
+
+    // --- the months still collectable ---------------------------------------
+    const settleable = await prisma.echeance.findMany({
+      where: { inscriptionId: { in: ids }, status: { in: [...SETTLEABLE] } },
+      orderBy: ECHEANCE_ORDER,
+    });
+    settleable.sort(
+      (a, b) =>
+        new Date(a.period) - new Date(b.period) ||
+        rank.get(a.inscriptionId) - rank.get(b.inscriptionId)
+    );
+    let monthTargets = settleable
+      .map((e) => ({
+        kind: 'mois',
+        id: e.id,
+        inscriptionId: e.inscriptionId,
+        rest: round2(Number(e.amount) - Number(e.paidAmount)),
+        row: e,
+      }))
+      .filter((t) => t.rest > 0.001);
+    if (echeanceIds) {
+      const wanted = new Set(echeanceIds);
+      monthTargets = monthTargets.filter((t) => wanted.has(t.id));
+    }
+
+    const targets = [...factureTargets, ...monthTargets];
+    if (!targets.length) {
+      throw new ConflictError("Rien à régler pour cette sélection");
+    }
+
+    const balance = round2(targets.reduce((s, t) => s + t.rest, 0));
+    if (value > balance + 0.001) {
+      throw new BadRequestError(`Montant supérieur au reste dû (${balance} DH)`);
+    }
+
+    let left = value;
+    const allocated = [];
+    for (const t of targets) {
+      if (left <= 0.001) break;
+      const put = round2(Math.min(t.rest, left));
+      left = round2(left - put);
+      allocated.push({ ...t, put });
+    }
+
+    const factureShare = allocated.filter((a) => a.kind === 'facture');
+    const perChild = new Map();
+    for (const m of allocated.filter((a) => a.kind === 'mois')) {
+      if (!perChild.has(m.inscriptionId)) perChild.set(m.inscriptionId, []);
+      perChild.get(m.inscriptionId).push(m);
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const payments = [];
+      for (const f of factureShare) {
+        await tx.payment.create({
+          data: {
+            factureId: f.id,
+            amount: f.put,
+            method: method ?? 'cash',
+            reference: reference ?? null,
+            paidAt: paidAt ?? new Date(),
+            note: note ?? null,
+          },
+        });
+        const paidAmount = round2(Number(f.row.paidAmount) + f.put);
+        // 'signed' is terminal — a late payment must not demote a facture whose
+        // élève already exists (see billing.addPayment).
+        const status =
+          f.row.status === FACTURE_STATUS.SIGNED
+            ? FACTURE_STATUS.SIGNED
+            : paidAmount >= round2(Number(f.row.totalAmount))
+              ? FACTURE_STATUS.PAID
+              : paidAmount > 0
+                ? FACTURE_STATUS.PARTIAL
+                : FACTURE_STATUS.UNPAID;
+        await tx.facture.update({ where: { id: f.id }, data: { paidAmount, status } });
+        payments.push({ factureId: f.id, number: f.row.number, amount: f.put });
+      }
+
+      // Several children settled at once stay tied by one reference.
+      const familyRef = perChild.size > 1 ? await nextFamilyRef(tx, scope) : null;
+      const encaissements = [];
+      for (const [inscriptionId, parts] of perChild) {
+        const share = round2(parts.reduce((s, p) => s + p.put, 0));
+        const number = await nextEncaissementNumber(tx, scope);
+        const enc = await tx.encaissement.create({
+          data: {
+            schoolId: scope,
+            inscriptionId,
+            number,
+            familyRef,
+            amount: share,
+            method: method ?? 'cash',
+            reference: reference ?? null,
+            paidAt: paidAt ?? new Date(),
+            note: note ?? null,
+          },
+        });
+        for (const p of parts) {
+          await tx.echeanceAllocation.create({
+            data: { encaissementId: enc.id, echeanceId: p.id, amount: p.put },
+          });
+          const newPaid = round2(Number(p.row.paidAmount) + p.put);
+          await tx.echeance.update({
+            where: { id: p.id },
+            data: { paidAmount: newPaid, status: statusFor(newPaid, Number(p.row.amount)) },
+          });
+        }
+        encaissements.push(
+          await tx.encaissement.findUnique({
+            where: { id: enc.id },
+            include: ENCAISSEMENT_INCLUDE,
+          })
+        );
+      }
+
+      return { amount: value, familyRef, payments, encaissements };
     });
   },
 
@@ -402,7 +702,8 @@ async function buildPlan(scope, ins) {
     }),
     prisma.facture.findUnique({
       where: { inscriptionId: ins.id },
-      select: { lines: { select: { label: true, serviceId: true } } },
+      // `period` names the month each scolarité line prepaid — see prepaidPeriods.
+      select: { lines: { select: { label: true, serviceId: true, period: true } } },
     }),
     // The services this dossier actually chose, with their frequency + price.
     // discountPolicy travels with each line: it decides which remises may
@@ -419,7 +720,12 @@ async function buildPlan(scope, ins) {
       select: { period: true, paidAmount: true },
       orderBy: ECHEANCE_ORDER,
     }),
-    prisma.inscriptionDiscount.findMany({ where: { inscriptionId: ins.id } }),
+    // `service` travels along so a targeted remise names its service on the
+    // negative line of every month (see remiseService.toComputation).
+    prisma.inscriptionDiscount.findMany({
+      where: { inscriptionId: ins.id },
+      include: { service: { select: { id: true, name: true } } },
+    }),
   ]);
 
   if (!year?.startDate || !year?.endDate) return null;
@@ -503,6 +809,44 @@ async function anchorRemises(inscriptionId, remises, existing, first) {
   return remises.map((r) => ({ ...r, startPeriod: r.startPeriod ?? anchor }));
 }
 
+/**
+ * Which months of the échéancier the inscription facture already settled.
+ *
+ * Read straight off the scolarité lines' `period`, so any set of months finance
+ * chose to collect up front is honoured — one month, a trimestre, the whole
+ * année. Months outside the dossier's range are ignored (the année's dates can
+ * be edited after a facture is raised) and duplicates collapse.
+ *
+ * Factures raised before `period` existed carry none, so they fall back to the
+ * convention they were built with: one scolarité line meant the entry month, two
+ * meant the entry month and the année's end. That keeps every existing dossier
+ * valuing its months exactly as it did.
+ */
+function prepaidPeriods(lines, first, yearEnd) {
+  const scolarite = (lines ?? []).filter(
+    (l) => l.serviceId === null && l.label.startsWith('Scolarité')
+  );
+
+  const dated = scolarite.filter((l) => l.period);
+  if (dated.length) {
+    const seen = new Set();
+    const out = [];
+    for (const l of dated) {
+      const m = monthStart(new Date(l.period));
+      const t = m.getTime();
+      if (t < first.getTime() || t > yearEnd.getTime() || seen.has(t)) continue;
+      seen.add(t);
+      out.push(m);
+    }
+    return out;
+  }
+
+  const legacy = [];
+  if (scolarite.length >= 1) legacy.push(first);
+  if (scolarite.length >= 2) legacy.push(yearEnd);
+  return legacy;
+}
+
 /** Is `period` inside a remise's [startPeriod, endPeriod] window? */
 function inWindow(remise, period) {
   const t = period.getTime();
@@ -540,9 +884,43 @@ async function assertInscription(scope, inscriptionId) {
   return ins;
 }
 
+/**
+ * The months a payment may land on: the ones the clerk ticked, or every
+ * collectable month when none were.
+ *
+ * `all` is already ordered and already restricted to this dossier (or family)
+ * and to settleable statuses, so narrowing it here cannot reach a month the
+ * caller has no business paying — an unknown or already-settled id is simply
+ * not in the list. Order is preserved, which is what keeps the allocation
+ * matching the split previewed on screen.
+ */
+function pickEcheances(all, ids) {
+  if (!ids?.length) return all;
+  const wanted = new Set(ids);
+  const kept = all.filter((e) => wanted.has(e.id));
+  if (!kept.length) {
+    throw new BadRequestError('Les mois sélectionnés ne sont plus à régler');
+  }
+  return kept;
+}
+
 /** "ENC-2026-0001", sequenced per école (see the facture/reçu numbering). */
 async function nextEncaissementNumber(tx, schoolId) {
   const year = new Date().getFullYear();
   const count = await tx.encaissement.count({ where: { schoolId } });
   return `ENC-${year}-${String(count + 1).padStart(4, '0')}`;
+}
+
+/**
+ * "FAM-2026-0001" — the reference shared by the sibling rows of one family
+ * payment. Counted over DISTINCT references, since each one spans several rows.
+ */
+async function nextFamilyRef(tx, schoolId) {
+  const year = new Date().getFullYear();
+  const refs = await tx.encaissement.findMany({
+    where: { schoolId, familyRef: { not: null } },
+    select: { familyRef: true },
+    distinct: ['familyRef'],
+  });
+  return `FAM-${year}-${String(refs.length + 1).padStart(4, '0')}`;
 }

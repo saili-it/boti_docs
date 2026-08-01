@@ -170,7 +170,12 @@ export const studentService = {
   /**
    * Full student detail for the profile page: identity + complete scolarité
    * (enrollment history, all statuses) + the originating inscription's facture
-   * (the dossier/paiements link).
+   * (the dossier/paiements link) and the remises granted on it.
+   *
+   * The remises are on the fiche because they are a property of the ÉLÈVE, not a
+   * one-off of the facture: a remise fratrie or personnel follows the child all
+   * year (and each month of the échéancier). Whoever opens the fiche has to see
+   * what was granted, on which service, without walking back to the dossier.
    */
   async getDetail(scope, id) {
     const student = await prisma.student.findUnique({
@@ -190,7 +195,53 @@ export const studentService = {
           select: {
             id: true,
             status: true,
-            facture: { select: { id: true, number: true, status: true, totalAmount: true, paidAmount: true } },
+            // Shown on the fiche header — the number the école identifies the
+            // élève by, and what a parent quotes on the phone.
+            matricule: true,
+            facture: {
+              select: {
+                id: true,
+                number: true,
+                status: true,
+                totalAmount: true,
+                paidAmount: true,
+                // What was actually billed at inscription: the services (frais,
+                // transport…), the scolarité months collected up front, and the
+                // remises. The fiche shows it so "2 780 DH" is explainable
+                // without opening the dossier in Encaissements.
+                lines: {
+                  orderBy: { amount: 'desc' },
+                  select: { id: true, label: true, amount: true, serviceId: true, period: true },
+                },
+              },
+            },
+            // The services the élève is signed up for. `frequency` is what
+            // separates a one-off (frais d'inscription) from one that comes back
+            // every month on the échéancier (transport, cantine), so the fiche
+            // can say which is which rather than listing bare names.
+            services: {
+              select: {
+                id: true,
+                obligatoire: true,
+                service: { select: { id: true, name: true, frequency: true } },
+              },
+            },
+            // The remises granted to the dossier, with the service each one
+            // targets — the fiche shows "Fratrie −20 % sur Transport", not just
+            // "Fratrie". Oldest first, their display order everywhere else.
+            discounts: {
+              orderBy: { createdAt: 'asc' },
+              select: {
+                id: true,
+                label: true,
+                type: true,
+                value: true,
+                tier: true,
+                recurrence: true,
+                note: true,
+                service: { select: { id: true, name: true } },
+              },
+            },
           },
         },
       },
@@ -205,7 +256,14 @@ export const studentService = {
       ...rest,
       enrollments: student.enrollments,
       inscription: inscription
-        ? { id: inscription.id, status: inscription.status, facture: inscription.facture }
+        ? {
+            id: inscription.id,
+            status: inscription.status,
+            matricule: inscription.matricule,
+            facture: inscription.facture,
+            discounts: inscription.discounts,
+            services: inscription.services,
+          }
         : null,
     };
   },

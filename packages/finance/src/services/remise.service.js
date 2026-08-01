@@ -43,14 +43,20 @@ export const remiseService = {
   async set(scope, inscriptionId, entries, { canDiscountAdmin = false } = {}) {
     const rows = await this.resolve(scope, entries, { canDiscountAdmin });
 
-    // Keep the period a recurring remise had already been anchored to.
+    // Keep the period a recurring remise had already been anchored to. Matched on
+    // the TARGET as well as the motif: the same remise may now be granted on
+    // several services, and each of those rows carries its own anchor.
     const previous = await prisma.inscriptionDiscount.findMany({
       where: { inscriptionId },
-      select: { discountId: true, label: true, startPeriod: true },
+      select: { discountId: true, serviceId: true, label: true, startPeriod: true },
     });
     const anchorOf = (r) =>
-      previous.find((p) =>
-        r.discountId ? p.discountId === r.discountId : p.discountId === null && p.label === r.label
+      previous.find(
+        (p) =>
+          (p.serviceId ?? null) === (r.serviceId ?? null) &&
+          (r.discountId
+            ? p.discountId === r.discountId
+            : p.discountId === null && p.label === r.label)
       )?.startPeriod ?? null;
 
     await prisma.$transaction(async (tx) => {
@@ -71,7 +77,10 @@ export const remiseService = {
    */
   async resolve(scope, entries, { canDiscountAdmin = false } = {}) {
     const out = [];
-    // Granting the same catalogue remise twice would double the reduction.
+    // Granting the same catalogue remise twice ON THE SAME TARGET would double the
+    // reduction. Keyed on (remise, service) rather than on the remise alone: the
+    // picker is service by service, so "remise A sur le transport" and "remise A
+    // sur le restaurant" are two legitimate grants of one motif.
     const seenCatalogue = new Set();
 
     for (const e of entries || []) {
@@ -81,8 +90,9 @@ export const remiseService = {
       if (e.serviceId) await assertServiceInScope(scope, e.serviceId);
 
       if (e.discountId) {
-        if (seenCatalogue.has(e.discountId)) continue;
-        seenCatalogue.add(e.discountId);
+        const key = `${e.discountId}::${e.serviceId ?? ''}`;
+        if (seenCatalogue.has(key)) continue;
+        seenCatalogue.add(key);
         out.push(await fromCatalogue(scope, e, canDiscountAdmin));
       } else {
         const row = negotiated(e);
@@ -95,11 +105,16 @@ export const remiseService = {
   /**
    * Persisted rows → the shape computeRemises expects. Prisma hands Decimal
    * back as an object, and the arithmetic needs numbers.
+   *
+   * `serviceLabel` names the targeted service on the negative line it becomes —
+   * include the `service` relation (list() does) and the facture reads "Remise —
+   * Fratrie (Transport)" instead of two indistinguishable "Remise — Fratrie".
    */
   toComputation(rows) {
     return (rows || []).map((r) => ({
       discountId: r.discountId ?? null,
       serviceId: r.serviceId ?? null,
+      serviceLabel: r.service?.name ?? null,
       label: r.label,
       type: r.type,
       value: Number(r.value),

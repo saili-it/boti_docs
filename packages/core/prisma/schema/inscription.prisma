@@ -159,8 +159,12 @@ model InscriptionDiscount {
   discount    Discount?   @relation(fields: [discountId], references: [id], onDelete: SetNull)
   service     Service?    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
-  // The same catalogue remise is never granted twice to one dossier.
-  @@unique([inscriptionId, discountId])
+  // The same catalogue remise is never granted twice ON THE SAME TARGET. It may
+  // be granted once per service, though — finance assigns a remise service by
+  // service ("frais d'inscription → A, transport → A"), so one motif legitimately
+  // produces several rows on a dossier. NULLs are distinct in Postgres, so the
+  // untargeted case is guarded by the dedupe in remiseService.resolve instead.
+  @@unique([inscriptionId, discountId, serviceId])
   @@index([inscriptionId])
   // "Combien de fois la remise fratrie a-t-elle été accordée ?" — counts by remise.
   @@index([discountId])

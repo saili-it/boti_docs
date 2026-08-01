@@ -196,8 +196,15 @@ export function remiseLabel(value, type) {
   return type === 'percent' ? `${v} %` : `${v} DH`;
 }
 
-/** The negative facture/échéance line a computed remise becomes. */
+/**
+ * The negative facture/échéance line a computed remise becomes.
+ *
+ * A targeted remise names the service it reduced ("Remise — Fratrie
+ * (Transport)"): the same motif can now be granted on several services of one
+ * dossier, so the motif alone no longer identifies which line went down.
+ */
 export function remiseLine(remise) {
   const motif = remise.label ? ` — ${remise.label}` : '';
-  return { serviceId: null, label: `Remise${motif}`, amount: -remise.amount };
+  const target = remise.serviceLabel ? ` (${remise.serviceLabel})` : '';
+  return { serviceId: null, label: `Remise${motif}${target}`, amount: -remise.amount };
 }
