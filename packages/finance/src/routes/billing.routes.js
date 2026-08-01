@@ -42,7 +42,7 @@ export default async function billingRoutes(fastify) {
   // Available services (grille) for a niveau + the niveau's monthly tuition —
   // the finance service picker and its remise preview.
   fastify.get('/grille-services', canRead, async (r) =>
-    billingService.grilleServices(scope(r), r.query?.levelId));
+    billingService.grilleServices(scope(r), r.query?.levelId, r.query?.academicYearId));
 
   // Generate the facture for a pending inscription (services + remise chosen here).
   fastify.post('/inscription/:inscriptionId/facture', canWrite, async (r, reply) => {

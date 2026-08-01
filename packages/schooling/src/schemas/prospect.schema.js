@@ -82,7 +82,9 @@ export const updateProspectSchema = z
 
 export const listProspectQuery = z.object({
   source: z.enum(PROSPECT_SOURCES).optional(),
-  status: z.enum(['nouveau', 'converti']).optional(),
+  // Derived from the students, not stored — "partiel" is a family whose
+  // children have only partly been sent to finance.
+  status: z.enum(['nouveau', 'partiel', 'converti']).optional(),
   q: z.string().max(120).optional(),
 });
 

@@ -50,11 +50,17 @@ export function useSaveTuition() {
  * Returns `{ services, monthlyTuition }`: the scolarité is added server-side but
  * a remise applies to it too, so the screen needs it to preview the real total.
  */
-export function useGrilleServices(levelId) {
+export function useGrilleServices(levelId, academicYearId) {
   return useQuery({
-    queryKey: ['/billing/grille-services', levelId ?? 'none'],
+    queryKey: ['/billing/grille-services', levelId ?? 'none', academicYearId ?? 'none'],
     enabled: Boolean(levelId),
-    queryFn: () => api.get(`/billing/grille-services?levelId=${encodeURIComponent(levelId)}`),
+    queryFn: () =>
+      api.get(
+        `/billing/grille-services?levelId=${encodeURIComponent(levelId)}` +
+          // Carries back the teaching calendar (périodes) for this cycle, which
+          // is what the scolarité months are offered from.
+          (academicYearId ? `&academicYearId=${encodeURIComponent(academicYearId)}` : '')
+      ),
   });
 }
 

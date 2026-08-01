@@ -161,6 +161,59 @@ test('the ceiling is the union of reached lines — a protected line stays whole
   assert.equal(clamped, false);
 });
 
+/* ------------------------------------- a fixed "chaque mois" remise recurs */
+
+test('a fixed monthly remise is an amount PER MONTH, not once for all of them', () => {
+  // The facture bills two months up front (juillet + juin), 1200 each.
+  const lines = [
+    { ...month(1200), period: '2026-07-01T00:00:00.000Z' },
+    { ...month(1200), period: '2027-06-01T00:00:00.000Z' },
+  ];
+  const famille = {
+    id: 'fam',
+    value: 200,
+    type: 'fixed',
+    tier: 'standard',
+    recurrence: 'monthly',
+  };
+  const { total } = computeRemises(lines, [famille]);
+  // 200 off juillet AND 200 off juin — not 200 for the pair.
+  assert.equal(total, 400);
+});
+
+test('the same remise on one month of the échéancier stays a single 200', () => {
+  // A month's breakdown: scolarité + a monthly service. Both are the SAME month,
+  // so the remise applies once — not once per line.
+  const lines = [month(1200), { ...month(500), serviceId: 'transport' }];
+  const famille = { id: 'fam', value: 200, type: 'fixed', tier: 'standard', recurrence: 'monthly' };
+  assert.equal(computeRemises(lines, [famille]).total, 200);
+});
+
+test('a fixed remise on the facture only is still a single deduction', () => {
+  const lines = [service('frais', 1000), service('transport', 500)];
+  const r = { id: 'r', value: 200, type: 'fixed', tier: 'standard', recurrence: 'facture' };
+  assert.equal(computeRemises(lines, [r]).total, 200);
+});
+
+test('a percentage is unaffected — the same either way', () => {
+  const lines = [
+    { ...month(1200), period: '2026-07-01T00:00:00.000Z' },
+    { ...month(1200), period: '2027-06-01T00:00:00.000Z' },
+  ];
+  const r = { id: 'p', value: 10, type: 'percent', tier: 'standard', recurrence: 'monthly' };
+  assert.equal(computeRemises(lines, [r]).total, 240); // 120 + 120
+});
+
+test('a fixed monthly remise is clamped to each month, not to the year', () => {
+  const lines = [
+    { ...month(150), period: '2026-07-01T00:00:00.000Z' },
+    { ...month(1200), period: '2027-06-01T00:00:00.000Z' },
+  ];
+  const r = { id: 'r', value: 200, type: 'fixed', tier: 'standard', recurrence: 'monthly' };
+  // 150 (all the first month is worth) + 200.
+  assert.equal(computeRemises(lines, [r]).total, 350);
+});
+
 /* ------------------------------------------------------------------ lines */
 
 test('remiseLine names the motif and the service it reduced', () => {

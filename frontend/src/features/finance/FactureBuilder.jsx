@@ -30,16 +30,21 @@ const TUITION_TARGET = '__scolarite__';
  * monthRange in billing.service — the server filters what it is sent against
  * exactly this range, so the two must agree on which months exist.
  */
-function dossierMonths(inscription) {
-  const year = inscription?.academicYear;
-  if (!year?.startDate || !year?.endDate) return [];
+function dossierMonths(inscription, teaching) {
+  // The teaching calendar (périodes of the niveau's cycle) is the real school
+  // year: an année may open in juillet so dossiers can be taken over the summer
+  // while classes only start in septembre. Falls back to the année's own dates
+  // when no période is configured for the cycle.
+  const from = teaching?.start ?? inscription?.academicYear?.startDate;
+  const to = teaching?.end ?? inscription?.academicYear?.endDate;
+  if (!from || !to) return [];
 
   const monthStart = (d) => {
     const x = new Date(d);
     return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1));
   };
-  const start = monthStart(year.startDate);
-  const end = monthStart(year.endDate);
+  const start = monthStart(from);
+  const end = monthStart(to);
   const entry = inscription.entryDate ? monthStart(inscription.entryDate) : start;
 
   const out = [];
@@ -86,7 +91,8 @@ function scopeLabel(remise, lines) {
  */
 export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
   const levelId = inscription.level?.id ?? inscription.levelId;
-  const { data: grille } = useGrilleServices(levelId);
+  const academicYearId = inscription.academicYear?.id ?? inscription.academicYearId;
+  const { data: grille } = useGrilleServices(levelId, academicYearId);
   const services = grille?.services;
   const monthlyTuition = grille?.monthlyTuition ?? 0;
   const generate = useGenerateFacture();
@@ -119,7 +125,10 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
   // Default: the 1er + dernier mois, which is what every facture billed before
   // the months became selectable. A parent settling a trimestre — or the whole
   // année — just ticks more.
-  const months = useMemo(() => dossierMonths(inscription), [inscription]);
+  const months = useMemo(
+    () => dossierMonths(inscription, grille?.teaching),
+    [inscription, grille?.teaching]
+  );
   const [billedIso, setBilledIso] = useState(() => new Set());
   const [monthsTouched, setMonthsTouched] = useState(false);
   const defaultIso = useMemo(() => {
@@ -247,6 +256,8 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
    * service's discountPolicy so the remise base matches the backend exactly.
    */
   const lines = useMemo(() => {
+    // Services are billed once each — they are their own thing, never folded
+    // into the months collected up front (see billing.service).
     const out = (services || [])
       .filter((s) => s.obligatoire || chosen.has(s.serviceId))
       .map((s) => ({
@@ -270,6 +281,9 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
           // These ARE échéancier months, collected up front — so a remise
           // dropped on the scolarité row reduces them here too.
           monthlyScope: true,
+          // Which month this line is. A fixed "chaque mois" remise is an amount
+          // PER MONTH, so the calculation needs to tell the months apart.
+          period: m.iso,
         });
       }
     }
@@ -278,10 +292,14 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
 
   const subtotal = useMemo(() => lines.reduce((sum, l) => sum + l.amount, 0), [lines]);
   const servicesSubtotal = useMemo(
-    () => (services || []).filter((s) => s.obligatoire || chosen.has(s.serviceId))
-      .reduce((sum, s) => sum + (Number(s.price) || 0), 0),
+    () =>
+      (services || [])
+        .filter((s) => s.obligatoire || chosen.has(s.serviceId))
+        .reduce((sum, s) => sum + (Number(s.price) || 0), 0),
     [services, chosen]
   );
+  /** The scolarité collected up front — kept apart from the services total. */
+  const scolariteSubtotal = billedMonths.length * (Number(monthlyTuition) || 0);
 
   /**
    * The grants, in the exact shape the server persists them: a catalogue id plus
@@ -432,9 +450,19 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
                   disabled={s.obligatoire || !canWrite}
                   onToggle={() => toggle(s.serviceId)}
                   badge={
-                    s.obligatoire
-                      ? <Badge variant="secondary">Obligatoire</Badge>
-                      : <Badge variant="warning">Optionnel</Badge>
+                    <>
+                      {s.obligatoire
+                        ? <Badge variant="secondary">Obligatoire</Badge>
+                        : <Badge variant="warning">Optionnel</Badge>}
+                      {/* A "mensuel" service is billed once here and then on
+                          every échéance — worth saying, so the single line is
+                          not mistaken for the whole year. */}
+                      {s.frequency === 'mensuel' && (
+                        <Badge variant="muted">
+                          <RefreshCw className="mr-1 h-3 w-3" /> puis chaque mois
+                        </Badge>
+                      )}
+                    </>
                   }
                   policy={s.discountPolicy ?? 'standard'}
                   discounts={discounts}
@@ -548,8 +576,22 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
 
       {/* Total */}
       <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+        {/* Services and scolarité are two different things the parent is paying
+            for — the facture states each on its own rather than one blended
+            subtotal, so it is always clear which part is which. */}
         <div className="flex justify-between">
-          <span className="text-muted-foreground">Sous-total (services + scolarité)</span>
+          <span className="text-muted-foreground">Services (frais, transport…)</span>
+          <span>{money(servicesSubtotal)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">
+            Scolarité réglée d'avance
+            {billedMonths.length > 0 && ` — ${billedMonths.length} mois`}
+          </span>
+          <span>{money(scolariteSubtotal)}</span>
+        </div>
+        <div className="mt-1 flex justify-between border-t pt-1">
+          <span className="text-muted-foreground">Sous-total</span>
           <span>{money(subtotal)}</span>
         </div>
         {/* One line per remise, naming exactly what it reduced. */}

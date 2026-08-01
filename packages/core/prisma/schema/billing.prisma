@@ -102,6 +102,16 @@ model Echeance {
   schoolId      String
   inscriptionId String
   period        DateTime // 1st of the covered month — the ordering key
+  // WHAT this échéance collects for that month:
+  //   "scolarite" — the schooling itself
+  //   "services"  — the services billed monthly (transport, cantine…)
+  //
+  // They are collected apart on purpose. A month used to be ONE row worth
+  // scolarité + services, so a parent who had settled the schooling and still
+  // owed transport showed as a single ambiguous "partiel", and the facture's
+  // "1er + dernier mois" (a scolarité arrangement) left the month looking partly
+  // unpaid. Split, each side carries its own amount, status and history.
+  kind          String   @default("scolarite")
   label         String   // "septembre 2026"
   amount        Decimal  @default(0) @db.Decimal(10, 2) // sum of its lines
   paidAmount    Decimal  @default(0) @db.Decimal(10, 2) // sum of its allocations
@@ -117,8 +127,8 @@ model Echeance {
   lines       EcheanceLine[]
   allocations EcheanceAllocation[]
 
-  // One échéance per (dossier, mois) — makes generation idempotent.
-  @@unique([inscriptionId, period])
+  // One échéance per (dossier, mois, nature) — makes generation idempotent.
+  @@unique([inscriptionId, period, kind])
   @@index([schoolId, status])
   @@map("echeances")
 }

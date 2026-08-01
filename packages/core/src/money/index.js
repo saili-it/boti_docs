@@ -135,6 +135,57 @@ export function remiseBase(lines, remise) {
 }
 
 /**
+ * What ONE remise actually takes off.
+ *
+ * A percentage is the same however the lines are grouped, so it is simply taken
+ * on the base. A FIXED amount is not: "200 DH chaque mois" means 200 DH PER
+ * MONTH, and taking it once on the combined base of several months valued the
+ * remise differently depending on where it was computed — the facture bills the
+ * 1er + dernier mois together and deducted 200 once, while the échéancier prices
+ * one month at a time and deducted 200 from each. The same remise was worth 200
+ * on one screen and 400 across the year.
+ *
+ * So a fixed recurring remise is applied per month: the touched lines are
+ * grouped by their `period`, and each group gets its own deduction, clamped to
+ * what that month is worth. Lines without a period (a single month's breakdown
+ * on the échéancier, or the one-off services of a "both" remise) form a single
+ * group, which is exactly one application.
+ */
+/**
+ * A stable grouping key for a line's month.
+ *
+ * Accepts a Date (what the server builds) or an ISO string (what the previews
+ * build), and falls back to the raw value for anything that is not a date —
+ * without that fallback two unparseable markers would both become NaN, which
+ * Map treats as ONE key, silently merging two months into one.
+ */
+function periodKey(period) {
+  if (!period) return 'single';
+  const t = new Date(period).getTime();
+  return Number.isFinite(t) ? `t${t}` : `k${String(period)}`;
+}
+
+function remiseAmount(lines, remise, base) {
+  const isFixedRecurring = remise.type === 'fixed' && appliesToMonthly(remise.recurrence);
+  if (!isFixedRecurring) return computeRemise(base, remise.value, remise.type);
+
+  const perPeriod = new Map();
+  for (const l of lines || []) {
+    if (!touches(l, remise)) continue;
+    perPeriod.set(
+      periodKey(l.period),
+      round2((perPeriod.get(periodKey(l.period)) ?? 0) + (Number(l.amount) || 0))
+    );
+  }
+
+  let total = 0;
+  for (const monthTotal of perPeriod.values()) {
+    total = round2(total + computeRemise(monthTotal, remise.value, 'fixed'));
+  }
+  return total;
+}
+
+/**
  * Apply SEVERAL remises to the same set of lines.
  *
  * Every remise is computed on the ORIGINAL base, never on what an earlier one
@@ -165,7 +216,7 @@ export function computeRemises(lines, remises) {
   const rows = (remises || [])
     .map((r) => {
       const base = remiseBase(lines, r);
-      return { ...r, base, amount: computeRemise(base, r.value, r.type) };
+      return { ...r, base, amount: remiseAmount(lines, r, base) };
     })
     .filter((r) => r.amount > 0);
 

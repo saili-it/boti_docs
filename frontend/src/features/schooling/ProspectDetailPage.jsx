@@ -69,8 +69,12 @@ export default function ProspectDetailPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {/* Three states, because a family is not all-or-nothing: adding an
+              élève to a converted file leaves that child waiting. */}
           {converted ? (
             <Badge variant="success"><CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Converti</Badge>
+          ) : p.status === 'partiel' ? (
+            <Badge variant="warning">Partiellement converti</Badge>
           ) : (
             <Badge variant="info">Nouveau</Badge>
           )}

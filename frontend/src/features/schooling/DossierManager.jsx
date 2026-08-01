@@ -20,6 +20,7 @@ import {
   useRemoveEncaissement,
 } from '@/features/finance/finance.api';
 import { toast } from '@/stores/toast.store';
+import { splitEcheance, groupByMonth, echeanceState } from '@/lib/echeance';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
@@ -111,6 +112,10 @@ export default function DossierManager({ inscriptionId, canWrite }) {
       <EcheancierSection
         inscriptionId={inscriptionId}
         inscription={facture.inscription}
+        // The scolarité lines of the facture name the months they prepaid, which
+        // is what lets the échéancier explain a month that is on the facture and
+        // still owes its monthly services.
+        factureLines={facture.lines}
         canWrite={canWrite}
       />
 
@@ -307,9 +312,63 @@ function PaymentsRecord({ inscriptionId, facture, canWrite, signed, onRemovePaym
  * Deliberately separate from the facture above: unpaid months never block the
  * signature, so a parent paying month by month still gets their child enrolled.
  */
-function EcheancierSection({ inscriptionId, inscription, canWrite }) {
+/**
+ * One stream of a month — its amount and where it stands.
+ *
+ * Scolarité and services are separate échéances, so each states its own status
+ * rather than sharing one word for the pair.
+ */
+function StreamCell({ echeance, prepaid, hint }) {
+  if (!echeance) return <span className="text-muted-foreground">—</span>;
+  const state = echeanceState(echeance);
+  const label = {
+    facture: prepaid ? "réglée d'avance" : 'sur facture',
+    paid: 'réglé',
+    partial: `reste ${money(Number(echeance.amount) - Number(echeance.paidAmount))}`,
+    due: 'dû',
+  }[state];
+  const tone =
+    state === 'facture' || state === 'paid' ? 'text-green-700' : 'text-amber-600';
+
+  return (
+    <>
+      {money(echeance.amount)}
+      <span className={`block ${tone}`}>{label}</span>
+      {hint && <span className="block text-muted-foreground">{hint}</span>}
+    </>
+  );
+}
+
+/** The 1st of a month, as a comparable key (facture line ↔ échéance). */
+const monthKey = (d) => {
+  if (!d) return null;
+  const x = new Date(d);
+  return Number.isFinite(x.getTime())
+    ? Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1)
+    : null;
+};
+
+function EcheancierSection({ inscriptionId, inscription, factureLines, canWrite }) {
   const { data: plan, isLoading } = useEcheancier(inscriptionId);
   const [open, setOpen] = useState(false);
+
+  // The months whose scolarité was collected up front on the facture.
+  const prepaidMonths = useMemo(
+    () =>
+      new Set(
+        (factureLines || [])
+          .map((l) => monthKey(l.period))
+          .filter((k) => k !== null)
+      ),
+    [factureLines]
+  );
+  // The two rows of each month, paired back up for display.
+  const months = useMemo(() => groupByMonth(plan?.echeances ?? []), [plan]);
+  // Any prepaid month that still owes something — the case worth explaining.
+  const partiallyPrepaid = useMemo(
+    () => months.some((m) => prepaidMonths.has(monthKey(m.period)) && m.rest > 0.001),
+    [months, prepaidMonths]
+  );
 
   if (isLoading) return null;
   if (!plan?.echeances?.length) {
@@ -343,28 +402,41 @@ function EcheancierSection({ inscriptionId, inscription, canWrite }) {
           <TableHeader>
             <TableRow>
               <TableHead>Mois</TableHead>
-              <TableHead>Détail</TableHead>
+              {/* Scolarité and services shown apart: they are billed and settled
+                  differently, and lumping them into one "détail" is what made a
+                  month read as mysteriously "partiel". */}
+              <TableHead className="text-right">Scolarité</TableHead>
+              <TableHead className="text-right">Services</TableHead>
               <TableHead className="text-right">Montant</TableHead>
+              <TableHead className="text-right">Déjà réglé</TableHead>
               <TableHead className="text-right">Reste</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {plan.echeances.map((e) => {
-              const rest = Number(e.amount) - Number(e.paidAmount);
+            {months.map((m) => {
+              // A month whose scolarité was collected on the inscription facture.
+              const prepaid = prepaidMonths.has(monthKey(m.period));
+              const svc = m.services ? splitEcheance(m.services) : null;
               return (
-                <TableRow key={e.id} className={rest <= 0.001 ? 'opacity-55' : ''}>
-                  <TableCell className="whitespace-nowrap">
-                    {e.label}
-                    {e.status === 'facture' && <Badge variant="secondary" className="ml-2">sur facture</Badge>}
-                    {e.status === 'paid' && <Badge variant="success" className="ml-2">payé</Badge>}
-                    {e.status === 'partial' && <Badge variant="warning" className="ml-2">partiel</Badge>}
+                <TableRow key={m.period} className={m.rest <= 0.001 ? 'opacity-55' : ''}>
+                  <TableCell className="whitespace-nowrap font-medium">{m.label}</TableCell>
+
+                  {/* Each stream carries its OWN amount and state — that is what
+                      makes "scolarité réglée, transport dû" readable instead of
+                      one ambiguous "partiel" on a merged total. */}
+                  <TableCell className="text-right text-xs">
+                    <StreamCell echeance={m.scolarite} prepaid={prepaid} />
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {(e.lines || []).map((l) => `${l.label} ${money(l.amount)}`).join(' · ') || '—'}
+                  <TableCell className="text-right text-xs">
+                    <StreamCell echeance={m.services} hint={svc?.serviceNames} />
                   </TableCell>
-                  <TableCell className="text-right">{money(e.amount)}</TableCell>
-                  <TableCell className={`text-right ${rest > 0.001 ? 'text-amber-600' : 'text-green-700'}`}>
-                    {rest > 0.001 ? money(rest) : '—'}
+
+                  <TableCell className="text-right">{money(m.total)}</TableCell>
+                  <TableCell className="text-right text-xs text-green-700">
+                    {m.paid > 0.001 ? money(m.paid) : <span className="text-muted-foreground">—</span>}
+                  </TableCell>
+                  <TableCell className={`text-right ${m.rest > 0.001 ? 'text-amber-600' : 'text-green-700'}`}>
+                    {m.rest > 0.001 ? money(m.rest) : '—'}
                   </TableCell>
                 </TableRow>
               );
@@ -372,6 +444,15 @@ function EcheancierSection({ inscriptionId, inscription, canWrite }) {
           </TableBody>
         </Table>
       </div>
+
+      {/* Why a month can be on the facture and still owe something. */}
+      {partiallyPrepaid && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          La facture règle d'avance la <strong>scolarité</strong> des mois choisis. Les
+          <strong> services</strong> sont facturés séparément, une fois à l'inscription — celle-ci
+          compte pour le 1<sup>er</sup> mois, donc ils restent dus sur les mois suivants.
+        </p>
+      )}
 
       {open && (
         <EncaissementDialog

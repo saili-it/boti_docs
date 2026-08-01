@@ -6,6 +6,8 @@ import {
   ConflictError,
   assertYearWritable,
   nextDocumentNumber,
+  teachingRange,
+  cycleOfLevel,
   round2,
   computeRemises,
   remiseLine,
@@ -52,6 +54,17 @@ const monthStart = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(),
 const addMonths = (d, n) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
 const sameMonth = (a, b) => a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
 
+/**
+ * What an échéance collects. The two are billed and settled independently: the
+ * facture's "1er + dernier mois" covers SCOLARITÉ, while a monthly service is
+ * billed once at inscription and then month by month.
+ */
+export const ECHEANCE_KIND = { SCOLARITE: 'scolarite', SERVICES: 'services' };
+
+/** Which side of the month a template line belongs to. */
+const partOf = (kind) => (line) =>
+  kind === ECHEANCE_KIND.SCOLARITE ? line.serviceId === null : line.serviceId !== null;
+
 export const ECHEANCE_STATUS = {
   PENDING: 'pending',
   PARTIAL: 'partial',
@@ -77,8 +90,23 @@ function statusFor(paid, total, fromFacture = false) {
   return paid > 0 ? ECHEANCE_STATUS.PARTIAL : ECHEANCE_STATUS.PENDING;
 }
 
-const ECHEANCE_ORDER = { period: 'asc' };
-const ECHEANCE_INCLUDE = { lines: { orderBy: { amount: 'desc' } } };
+// Oldest month first, and within a month the scolarité before the services —
+// 'scolarite' sorts before 'services', so money fills the schooling first.
+const ECHEANCE_ORDER = [{ period: 'asc' }, { kind: 'asc' }];
+const ECHEANCE_INCLUDE = {
+  lines: { orderBy: { amount: 'desc' } },
+  // What actually settled this month, so a reçu can be shown for it: which
+  // encaissement, when, by what means. A month covered by the inscription
+  // facture has no allocation — that is how the two are told apart.
+  allocations: {
+    orderBy: { encaissement: { paidAt: 'asc' } },
+    include: {
+      encaissement: {
+        select: { id: true, number: true, paidAt: true, method: true, reference: true },
+      },
+    },
+  },
+};
 
 export const echeancierService = {
   /**
@@ -135,57 +163,58 @@ export const echeancierService = {
     if (!plan) return;
     const { template, remises, first, yearEnd, existing } = plan;
 
-    // What the inscription facture already covered, month by month. Those months
-    // are still LISTED (the clerk needs the whole year) but not charged twice.
+    // What the inscription facture already covered. It is a SCOLARITÉ
+    // arrangement — the "1er + dernier mois" — so it credits the scolarité of
+    // the months it named, and nothing on the services side except the single
+    // instalment the facture bills, which belongs to the first month.
     //
-    // Finance chooses which months to collect up front, and each scolarité line
-    // of the facture names its month in `period`. What a prepaid month covers
-    // depends on which one it is:
-    //   the FIRST month → the facture also billed each chosen service ONCE, which
-    //                     is that month's service instalment ⇒ the whole month.
-    //   any other month → only the scolarité was billed ⇒ that month's monthly
-    //                     services are still due.
-    //
-    // Both are priced by monthLines, the same function that prices the months
-    // themselves, so the coverage credited here is exactly what the facture
-    // billed. Reading it off the gross month instead used to leave the prepaid
-    // months charged at full price on the facture while the échéancier valued
-    // them net of the monthly remises — the parent paid the difference twice.
+    // Coverage is priced by monthLines, the same function that prices the months
+    // themselves, so what is credited is exactly what was billed — net of the
+    // monthly remises, which is what stops the parent paying the difference
+    // twice.
     const prepaidMonths = prepaidPeriods(plan.facture?.lines, first, yearEnd);
-    // The scolarité alone: for a month other than the first, the facture billed
-    // no service instalment.
-    const tuitionOnly = template.filter((l) => l.serviceId === null);
-    const prepaidByMonth = prepaidMonths.map((month) =>
-      sameMonth(month, first)
-        ? { month, covered: monthLines(template, remises, month).total }
-        : { month, covered: monthLines(tuitionOnly, remises, month).total }
-    );
+    const isPrepaid = (m) => prepaidMonths.some((p) => sameMonth(p, m));
 
-    // Only create months that don't exist yet — never touch a month that may
-    // already carry an allocation.
-    const known = new Set(existing.map((e) => e.period.getTime()));
+    // Only create what doesn't exist yet — never touch a month that may already
+    // carry an allocation. Keyed by (month, nature), the two being independent.
+    const known = new Set(existing.map((e) => `${e.period.getTime()}:${e.kind}`));
 
     for (let m = first; m <= yearEnd; m = addMonths(m, 1)) {
-      if (known.has(m.getTime())) continue;
-      const { lines, total } = monthLines(template, remises, m);
-      const prepaid = prepaidByMonth.find((p) => sameMonth(p.month, m));
-      // Clamped to the month's NET total: the facture may well have collected
-      // more than a discounted month costs, and a month is never over-covered.
-      const covered = round2(Math.min(prepaid?.covered ?? 0, total));
-      await prisma.echeance.create({
-        data: {
-          schoolId: scope,
-          inscriptionId: ins.id,
-          period: m,
-          label: monthLabel(m),
-          amount: total,
-          // The money for these did come in — via the facture — so counting it
-          // as paid keeps the year's totals honest.
-          paidAmount: covered,
-          status: statusFor(covered, total, Boolean(prepaid)),
-          lines: { create: lines },
-        },
-      });
+      for (const kind of [ECHEANCE_KIND.SCOLARITE, ECHEANCE_KIND.SERVICES]) {
+        if (known.has(`${m.getTime()}:${kind}`)) continue;
+
+        const part = template.filter(partOf(kind));
+        if (!part.length) continue;
+        const { lines, total } = monthLines(part, remises, m);
+        if (total <= 0 && !lines.length) continue;
+
+        // The scolarité of a prepaid month is settled; the services of the FIRST
+        // month are settled by the facture's single service instalment.
+        const covered =
+          kind === ECHEANCE_KIND.SCOLARITE
+            ? isPrepaid(m)
+              ? total
+              : 0
+            : sameMonth(m, first) && prepaidMonths.length
+              ? total
+              : 0;
+
+        await prisma.echeance.create({
+          data: {
+            schoolId: scope,
+            inscriptionId: ins.id,
+            period: m,
+            kind,
+            label: monthLabel(m),
+            amount: total,
+            // The money for these did come in — via the facture — so counting it
+            // as paid keeps the year's totals honest.
+            paidAmount: round2(Math.min(covered, total)),
+            status: statusFor(covered, total, covered > 0),
+            lines: { create: lines },
+          },
+        });
+      }
     }
   },
 
@@ -210,11 +239,12 @@ export const echeancierService = {
 
     const untouched = await prisma.echeance.findMany({
       where: { inscriptionId, paidAmount: 0 },
-      select: { id: true, period: true },
+      select: { id: true, period: true, kind: true },
     });
 
     for (const e of untouched) {
-      const { lines, total } = monthLines(template, remises, e.period);
+      // Re-price only the side of the month this row collects.
+      const { lines, total } = monthLines(template.filter(partOf(e.kind)), remises, e.period);
       await prisma.$transaction([
         prisma.echeanceLine.deleteMany({ where: { echeanceId: e.id } }),
         prisma.echeance.update({
@@ -738,10 +768,11 @@ async function buildPlan(scope, ins) {
       where: { schoolId_levelId: { schoolId: scope, levelId: ins.levelId } },
       select: { amount: true },
     }),
-    prisma.academicYear.findUnique({
-      where: { id: ins.academicYearId },
-      select: { startDate: true, endDate: true },
-    }),
+    // The months the élève is TAUGHT in, read from the périodes of their cycle
+    // — not the année's administrative window. An année opening in juillet for
+    // classes that start in septembre would otherwise bill two months of
+    // scolarité before the élève ever attends.
+    cycleOfLevel(ins.levelId).then((cycle) => teachingRange(ins.academicYearId, cycle)),
     prisma.facture.findUnique({
       where: { inscriptionId: ins.id },
       // `period` names the month each scolarité line prepaid — see prepaidPeriods.
@@ -759,7 +790,9 @@ async function buildPlan(scope, ins) {
     }),
     prisma.echeance.findMany({
       where: { inscriptionId: ins.id },
-      select: { period: true, paidAmount: true },
+      // `kind` too: a month exists once per nature, and ensure() fills the
+      // missing ones independently.
+      select: { period: true, kind: true, paidAmount: true },
       orderBy: ECHEANCE_ORDER,
     }),
     // `service` travels along so a targeted remise names its service on the
@@ -770,7 +803,8 @@ async function buildPlan(scope, ins) {
     }),
   ]);
 
-  if (!year?.startDate || !year?.endDate) return null;
+  // No teaching calendar and no année dates — nothing to spread months over.
+  if (!year?.start || !year?.end) return null;
 
   // A month costs the scolarité plus every CHOSEN service billed monthly
   // (transport, cantine…). "unique" and "annuel" services are one-offs and
@@ -808,8 +842,9 @@ async function buildPlan(scope, ins) {
   // Nothing recurring to bill for this dossier.
   if (!template.length) return null;
 
-  const yearStart = monthStart(new Date(year.startDate));
-  const yearEnd = monthStart(new Date(year.endDate));
+  // The teaching calendar (périodes), not the année's administrative window.
+  const yearStart = monthStart(new Date(year.start));
+  const yearEnd = monthStart(new Date(year.end));
   const entry = ins.entryDate ? monthStart(new Date(ins.entryDate)) : yearStart;
   // A student entering mid-year starts their échéancier at their entry month.
   const first = entry > yearStart ? entry : yearStart;
@@ -902,10 +937,11 @@ async function assertStillOwed(tx, allocated) {
  * valuing its months exactly as it did.
  */
 function prepaidPeriods(lines, first, yearEnd) {
+  // Only the SCOLARITÉ lines name a prepaid month: services are billed on their
+  // own and are not part of the "1er + dernier mois" arrangement.
   const scolarite = (lines ?? []).filter(
     (l) => l.serviceId === null && l.label.startsWith('Scolarité')
   );
-
   const dated = scolarite.filter((l) => l.period);
   if (dated.length) {
     const seen = new Set();
@@ -920,6 +956,9 @@ function prepaidPeriods(lines, first, yearEnd) {
     return out;
   }
 
+  // Factures raised before `period` existed carry no month on any line, so they
+  // fall back to the convention they were built with: one scolarité line meant
+  // the entry month, two meant the entry month and the année's end.
   const legacy = [];
   if (scolarite.length >= 1) legacy.push(first);
   if (scolarite.length >= 2) legacy.push(yearEnd);

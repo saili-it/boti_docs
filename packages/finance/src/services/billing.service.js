@@ -6,6 +6,8 @@ import {
   ForbiddenError,
   assertYearWritable,
   nextDocumentNumber,
+  teachingRange,
+  cycleOfLevel,
   round2,
   computeRemises,
   remiseLine,
@@ -179,12 +181,14 @@ export const billingService = {
    * preview the same total the server will compute (the scolarité lines are
    * added server-side, and a percentage remise applies to them too).
    */
-  async grilleServices(scope, levelId) {
-    if (!levelId) return { services: [], monthlyTuition: 0 };
+  async grilleServices(scope, levelId, academicYearId) {
+    if (!levelId) return { services: [], monthlyTuition: 0, teaching: null };
     const [tarifs, tuition] = await Promise.all([
       prisma.grilleTarif.findMany({
         where: { schoolId: scope, levelId },
-        include: { service: { select: { id: true, name: true, discountPolicy: true } } },
+        include: {
+          service: { select: { id: true, name: true, discountPolicy: true, frequency: true } },
+        },
         orderBy: { obligatoire: 'desc' },
       }),
       prisma.levelTuition.findUnique({
@@ -200,8 +204,17 @@ export const billingService = {
         obligatoire: t.obligatoire,
         // Which remise tier may reduce this line — drives the preview's base.
         discountPolicy: t.service?.discountPolicy ?? 'standard',
+        // "mensuel" services are billed once per month collected up front, so
+        // the screen must price them per prepaid month like the server does.
+        frequency: t.service?.frequency ?? 'mensuel',
       })),
       monthlyTuition: tuition?.amount ?? 0,
+      // When the schooling actually runs for this niveau's cycle, so the facture
+      // screen offers the months the élève is taught in rather than the année's
+      // administrative window. Null when the caller sent no année.
+      teaching: academicYearId
+        ? await teachingRange(academicYearId, await cycleOfLevel(levelId))
+        : null,
     };
   },
 
@@ -244,41 +257,72 @@ export const billingService = {
     // allowed to reduce it (see computeRemises).
     const tarifs = await prisma.grilleTarif.findMany({
       where: { schoolId: scope, levelId: ins.levelId },
-      include: { service: { select: { id: true, name: true, discountPolicy: true } } },
+      include: {
+        // `frequency` decides whether a service is a one-off of the inscription
+        // or part of every month — see the two loops below.
+        service: { select: { id: true, name: true, discountPolicy: true, frequency: true } },
+      },
     });
     const chosen = new Set(serviceIds);
+    const retained = tarifs
+      .filter((t) => t.obligatoire || chosen.has(t.serviceId))
+      .map((t) => ({
+        serviceId: t.serviceId,
+        obligatoire: t.obligatoire,
+        name: t.service?.name ?? 'Service',
+        price: t.price ?? 0,
+        frequency: t.service?.frequency ?? 'mensuel',
+        discountPolicy: t.service?.discountPolicy ?? 'standard',
+      }));
+
+    // The months collected up front — the 1er + dernier mois by default, or
+    // whatever finance ticked.
+    const tuitionLines = await buildTuitionLines(
+      scope,
+      ins.levelId,
+      ins.academicYearId,
+      { periods: tuitionPeriods, tuitionMonths },
+      ins.entryDate
+    );
     const lines = [];
-    // The services this dossier ends up with. Persisted below: the échéancier
-    // reads them to bill the "mensuel" ones (transport, cantine…) every month.
-    const retained = [];
-    for (const t of tarifs) {
-      if (t.obligatoire || chosen.has(t.serviceId)) {
-        retained.push({ serviceId: t.serviceId, obligatoire: t.obligatoire });
-        lines.push({
-          serviceId: t.serviceId,
-          label: t.service?.name ?? 'Service',
-          amount: t.price ?? 0,
-          obligatoire: t.obligatoire,
-          discountPolicy: t.service?.discountPolicy ?? 'standard',
-        });
-      }
+
+    // One-off services (frais d'inscription, an "annuel" service): billed once,
+    // they belong to the inscription rather than to a month.
+    for (const r of retained.filter((s) => s.frequency !== 'mensuel')) {
+      lines.push({
+        serviceId: r.serviceId,
+        label: r.name,
+        amount: r.price,
+        obligatoire: r.obligatoire,
+        discountPolicy: r.discountPolicy,
+      });
     }
 
-    // Mandatory scolarité (1er [+ dernier] mois) at the niveau's monthly tuition.
+    // Monthly services (transport, cantine): billed ONCE, as the first month's
+    // instalment.
+    //
+    // They are deliberately NOT folded into the months collected up front: the
+    // facture's "1er + dernier mois" is a scolarité arrangement, and a service
+    // stays its own thing so the clerk can always see what was paid for the
+    // schooling and what was paid for the services.
+    for (const r of retained.filter((s) => s.frequency === 'mensuel')) {
+      lines.push({
+        serviceId: r.serviceId,
+        label: r.name,
+        amount: r.price,
+        obligatoire: r.obligatoire,
+        discountPolicy: r.discountPolicy,
+      });
+    }
+
+    // Mandatory scolarité of each prepaid month, at the niveau's monthly tuition.
     // Not a Service, so it carries no policy of its own — it behaves as standard.
-    // monthlyScope marks them as months of the échéancier collected up front, so
-    // a "monthly" remise reduces them here exactly as it will reduce every other
-    // month (see touches() in @boti/core).
     lines.push(
-      ...(
-        await buildTuitionLines(
-          scope,
-          ins.levelId,
-          ins.academicYearId,
-          { periods: tuitionPeriods, tuitionMonths },
-          ins.entryDate
-        )
-      ).map((l) => ({ ...l, discountPolicy: TUITION_DISCOUNT_POLICY, monthlyScope: true }))
+      ...tuitionLines.map((l) => ({
+        ...l,
+        discountPolicy: TUITION_DISCOUNT_POLICY,
+        monthlyScope: true,
+      }))
     );
 
     const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
@@ -334,7 +378,13 @@ export const billingService = {
       await tx.inscriptionService.deleteMany({ where: { inscriptionId } });
       if (retained.length) {
         await tx.inscriptionService.createMany({
-          data: retained.map((r) => ({ inscriptionId, ...r })),
+          // Only the columns InscriptionService has — `retained` also carries the
+          // price/frequency used to build the lines above.
+          data: retained.map((r) => ({
+            inscriptionId,
+            serviceId: r.serviceId,
+            obligatoire: r.obligatoire,
+          })),
         });
       }
 
@@ -496,15 +546,20 @@ export async function syncReceipt(tx, factureId, paidAmount) {
  */
 async function buildTuitionLines(scope, levelId, academicYearId, opts, entryDate) {
   const { periods, tuitionMonths = 2 } = opts ?? {};
-  const [levelTuition, year] = await Promise.all([
+  const [levelTuition, cycle] = await Promise.all([
     prisma.levelTuition.findUnique({
       where: { schoolId_levelId: { schoolId: scope, levelId } },
       select: { amount: true },
     }),
-    prisma.academicYear.findUnique({ where: { id: academicYearId }, select: { startDate: true, endDate: true } }),
+    cycleOfLevel(levelId),
   ]);
   const tuition = levelTuition?.amount ?? 0;
   if (tuition <= 0) return [];
+
+  // The months the élève is TAUGHT in, from the périodes — not the année's
+  // administrative window, which may open in juillet for a year whose classes
+  // start in septembre.
+  const year = await teachingRange(academicYearId, cycle);
 
   const line = (period) => ({
     serviceId: null,
@@ -542,14 +597,18 @@ function monthStart(d) {
 }
 
 /**
- * Every month a dossier can be billed for: its entry month (or the année's
- * start, whichever is later) through the année's end. Same range the échéancier
- * generates, so the two always agree on which months exist.
+ * Every month a dossier can be billed for: its entry month (or the teaching
+ * calendar's start, whichever is later) through the teaching calendar's end.
+ * Same range the échéancier generates, so the two always agree on which months
+ * exist.
+ *
+ * `range` is a { start, end } from teachingRange — the périodes, falling back to
+ * the année's dates when a cycle has none configured.
  */
-function monthRange(year, entryDate) {
-  if (!year?.startDate || !year?.endDate) return [];
-  const start = monthStart(year.startDate);
-  const end = monthStart(year.endDate);
+function monthRange(range, entryDate) {
+  if (!range?.start || !range?.end) return [];
+  const start = monthStart(range.start);
+  const end = monthStart(range.end);
   const entry = entryDate ? monthStart(entryDate) : start;
   let m = entry > start ? entry : start;
   const out = [];

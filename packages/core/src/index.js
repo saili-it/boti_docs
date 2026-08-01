@@ -61,6 +61,10 @@ export { getUserState, invalidateUserState } from './auth/user-state.js';
 // Document numbering (atomic counters — never derived by counting rows).
 export { nextDocumentNumber, SEQUENCE_PREFIX } from './services/sequence.service.js';
 
+// The teaching calendar (périodes), which is what the scolarité is billed on —
+// not the année's administrative start/end.
+export { teachingRange, cycleOfLevel } from './calendar/index.js';
+
 // Object storage (MinIO)
 export {
   storageClient,

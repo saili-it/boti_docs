@@ -449,6 +449,9 @@ export default function EncaissementDialog({ inscription, dossiers, onClose }) {
               {on && <Check className="mr-0.5 inline h-3 w-3" />}
               {isFacture && <Receipt className="mr-0.5 inline h-3 w-3" />}
               {e.label}
+              {/* Scolarité and services are separate échéances of the same month,
+                  so the chip has to say which one it is. */}
+              {e.kind === 'services' && <span className="opacity-70"> · services</span>}
               {e.child && !isFacture && <span className="opacity-70"> · {e.child.firstName}</span>}
               {e.child && isFacture && family && (
                 <span className="opacity-70"> · {e.child.firstName}</span>

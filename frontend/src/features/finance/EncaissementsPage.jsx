@@ -342,7 +342,14 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
   }
 
   const billed = children.filter((d) => d.facture);
-  const progress = family.total > 0 ? Math.min(100, (family.paid / family.total) * 100) : 0;
+  // Where each child stands — the family's progress is counted in children, not
+  // in a percentage of an amount that does not yet include the unbilled ones.
+  const settledCount = children.filter(
+    (d) => d.facture && Number(d.facture.paidAmount) >= Number(d.facture.totalAmount) - 0.001
+  ).length;
+  const dueCount = children.filter(
+    (d) => d.facture && Number(d.facture.paidAmount) < Number(d.facture.totalAmount) - 0.001
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -406,7 +413,12 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                   label="Reste dû"
                   value={money(family.reste)}
                   icon={Wallet}
-                  tone={family.reste > 0 ? 'warn' : 'good'}
+                  // Only green when the family is genuinely clear: 0 DH owed on
+                  // the billed part while other children await invoicing is not
+                  // "nothing to collect".
+                  tone={
+                    family.reste > 0 ? 'warn' : family.unbilled > 0 ? 'neutral' : 'good'
+                  }
                 />
                 <Figure
                   label="À facturer"
@@ -415,19 +427,64 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                   tone={family.unbilled ? 'warn' : 'muted'}
                 />
               </div>
+              {/* ONE SEGMENT PER CHILD, not a percentage of money.
+
+                  A money bar can only measure what has been billed, so a family
+                  with two children still to invoice showed a full green bar at
+                  "100 % réglé" — and no caption undoes what a solid green bar
+                  says. Counting children is something we actually know: two
+                  green segments out of four cannot be read as "complete". */}
               <div className="mt-4">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-green-600 transition-all"
-                    style={{ width: `${progress}%` }}
-                  />
+                <div className="flex gap-1">
+                  {children.map((d) => {
+                    const f = d.facture;
+                    const settled = f && Number(f.paidAmount) >= Number(f.totalAmount) - 0.001;
+                    return (
+                      <div
+                        key={d.id}
+                        title={`${d.lastName} ${d.firstName} — ${
+                          !f ? 'à facturer' : settled ? 'réglé' : 'reste à payer'
+                        }`}
+                        className={cn(
+                          'h-2 flex-1 rounded-full transition-colors',
+                          !f
+                            ? 'bg-amber-100 ring-1 ring-inset ring-amber-300'
+                            : settled
+                              ? 'bg-green-600'
+                              : 'bg-amber-400'
+                        )}
+                      />
+                    );
+                  })}
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {Math.round(progress)} % de la facturation famille réglée
-                  {family.unbilled > 0 &&
-                    ` — ${family.unbilled} dossier(s) restent à facturer.`}
+                <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                  <span>
+                    <strong className="text-foreground">{settledCount}</strong>/{children.length}{' '}
+                    enfant(s) réglé(s)
+                  </span>
+                  {dueCount > 0 && <span className="text-amber-600">{dueCount} en cours</span>}
+                  {family.unbilled > 0 && (
+                    <span className="text-amber-600">{family.unbilled} à facturer</span>
+                  )}
+                  <span>
+                    · {money(family.paid)} / {money(family.total)} facturés
+                  </span>
                 </p>
               </div>
+
+              {family.unbilled > 0 && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    <strong>
+                      {family.unbilled} dossier(s) sur {children.length} ne sont pas encore
+                      facturés
+                    </strong>{' '}
+                    — le total de la famille n'est pas définitif et le reste dû ci-dessus ne
+                    couvre pas ces enfants.
+                  </span>
+                </div>
+              )}
             </>
           ) : (
             <div className="flex items-center gap-3 text-sm">

@@ -136,8 +136,29 @@ async function syncYear(year, tpl) {
   const yearFor = (month) => (month >= anchorMonth ? startCalYear : startCalYear + 1);
   const dateFor = (day, month) => new Date(Date.UTC(yearFor(month), month - 1, day));
 
+  /**
+   * A slot holds a day+month only; the calendar year is inferred from where the
+   * month falls relative to the année's start month. That inference alone is
+   * wrong for a période that ENDS in the anchor month or earlier: with an année
+   * opening in juillet, "Trimestre 2, 1 fév → 30 juil" derived 1 fév 2027 →
+   * 30 juil 2026, an end BEFORE its own start. Pushing the end forward a year
+   * whenever it lands before the start resolves the ambiguity the day+month
+   * cannot express.
+   */
+  const boundsFor = (slot) => {
+    const startDate = dateFor(slot.startDay, slot.startMonth);
+    let endDate = dateFor(slot.endDay, slot.endMonth);
+    if (endDate < startDate) {
+      endDate = new Date(
+        Date.UTC(endDate.getUTCFullYear() + 1, endDate.getUTCMonth(), endDate.getUTCDate())
+      );
+    }
+    return { startDate, endDate };
+  };
+
   for (const slot of tpl.slots) {
     const label = `${tpl.type} ${slot.order}`;
+    const { startDate, endDate } = boundsFor(slot);
     await prisma.period.upsert({
       where: {
         academicYearId_cycle_order: {
@@ -149,8 +170,8 @@ async function syncYear(year, tpl) {
       update: {
         label,
         type: tpl.type,
-        startDate: dateFor(slot.startDay, slot.startMonth),
-        endDate: dateFor(slot.endDay, slot.endMonth),
+        startDate,
+        endDate,
       },
       create: {
         academicYearId: year.id,
@@ -158,8 +179,8 @@ async function syncYear(year, tpl) {
         order: slot.order,
         label,
         type: tpl.type,
-        startDate: dateFor(slot.startDay, slot.startMonth),
-        endDate: dateFor(slot.endDay, slot.endMonth),
+        startDate,
+        endDate,
       },
     });
   }

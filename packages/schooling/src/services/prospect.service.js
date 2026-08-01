@@ -11,11 +11,45 @@ const LIST_INCLUDE = {
       id: true,
       firstName: true,
       lastName: true,
+      // Set once the student has been sent to finance — what the family's
+      // status is derived from (see familyStatus).
+      inscriptionId: true,
       level: { select: { id: true, labelFr: true } },
     },
   },
   _count: { select: { students: true, inscriptions: true } },
 };
+
+/** The states a family file can be in, derived from its students. */
+export const PROSPECT_STATUS = Object.freeze({
+  NOUVEAU: 'nouveau',
+  PARTIEL: 'partiel',
+  CONVERTI: 'converti',
+});
+
+/**
+ * Where a family stands, computed from its children rather than stored.
+ *
+ * It used to be a column flipped to "converti" by "Valider tous". That was true
+ * only until the next child was added: a family converted last week and given a
+ * new élève today still read "Converti" while that élève had never been sent to
+ * finance. A stored flag cannot survive the file growing.
+ *
+ *   nouveau  — no student converted yet
+ *   partiel  — some converted, at least one still waiting
+ *   converti — every student has an inscription
+ *
+ * A file with no students at all is "nouveau": there is nothing to convert yet.
+ */
+export function familyStatus(students = []) {
+  if (!students.length) return PROSPECT_STATUS.NOUVEAU;
+  const converted = students.filter((s) => s.inscriptionId ?? s.inscription).length;
+  if (converted === 0) return PROSPECT_STATUS.NOUVEAU;
+  return converted === students.length ? PROSPECT_STATUS.CONVERTI : PROSPECT_STATUS.PARTIEL;
+}
+
+/** Attach the derived status to a prospect row (or null). */
+const withStatus = (p) => (p ? { ...p, status: familyStatus(p.students) } : p);
 
 // The fiche: parent + all students with their niveau/année, admission decision
 // and admission test attempt (score/status), plus the finance-visible note.
@@ -49,11 +83,10 @@ const ADMISSION = { PENDING: 'pending', ADMIS: 'admis', NON_ADMIS: 'non_admis' }
  */
 export const prospectService = {
   async list(scope, { source, status, q } = {}) {
-    return prisma.prospect.findMany({
+    const rows = await prisma.prospect.findMany({
       where: {
         schoolId: scope,
         ...(source ? { source } : {}),
-        ...(status ? { status } : {}),
         ...(q
           ? {
               OR: [
@@ -67,6 +100,10 @@ export const prospectService = {
       orderBy: [{ createdAt: 'desc' }],
       include: LIST_INCLUDE,
     });
+    // The status is derived from the students, so it is filtered here rather
+    // than in SQL — there is no column to filter on.
+    const withStatuses = rows.map(withStatus);
+    return status ? withStatuses.filter((p) => p.status === status) : withStatuses;
   },
 
   /** The full fiche (parent + students + tests + note). */
@@ -77,7 +114,7 @@ export const prospectService = {
       throw new ForbiddenError('Prospect appartient à un autre établissement');
     }
     await annotateTestAvailability(scope, prospect.students);
-    return prospect;
+    return withStatus(prospect);
   },
 
   /**
@@ -116,34 +153,50 @@ export const prospectService = {
     if (!students.length) throw new BadRequestError('Au moins un élève est requis');
     for (const s of students) await assertLevelYear(scope, s.levelId, s.academicYearId);
 
-    // Reusing an existing parent: pull the parent coordinates from the selected
-    // prospect and link both files to a single shared Parent client.
+    /**
+     * Reusing an existing parent adds the children to THAT family file — it does
+     * not open a second one.
+     *
+     * This used to copy the parent's coordinates onto a brand-new Prospect and
+     * merely point both rows at a shared Parent. The picker then listed the same
+     * family twice ("assouli mohamed · 1 élève" and "assouli mohamed · 2 élèves"),
+     * their children split across two files, and every later pick made another.
+     * Choosing an existing parent means "these are also their children".
+     */
+    let existing = null;
     let sharedParentId = null;
-    let parentData = normalize(parent);
     if (parentProspectId) {
-      const src = await prisma.prospect.findUnique({ where: { id: parentProspectId } });
-      if (!src) throw new BadRequestError('Parent existant introuvable');
-      if (src.schoolId !== scope) {
+      existing = await prisma.prospect.findUnique({ where: { id: parentProspectId } });
+      if (!existing) throw new BadRequestError('Parent existant introuvable');
+      if (existing.schoolId !== scope) {
         throw new ForbiddenError('Parent appartient à un autre établissement');
       }
-      sharedParentId = await ensureParentForProspect(scope, src);
-      // Copy the parent coordinates (source of truth is the selected prospect).
-      parentData = {
-        firstName: src.firstName,
-        lastName: src.lastName,
-        phone: src.phone,
-        email: src.email,
-        address: src.address,
-        source: src.source,
-        sourceDetail: src.sourceDetail,
-        note: parent.note?.trim() || null,
-      };
+      sharedParentId = await ensureParentForProspect(scope, existing);
     }
 
     const prospect = await prisma.$transaction(async (tx) => {
-      const p = await tx.prospect.create({
-        data: { ...parentData, schoolId: scope, status: 'nouveau', parentId: sharedParentId },
-      });
+      const p = existing
+        ? await tx.prospect.update({
+            where: { id: existing.id },
+            data: {
+              // Keep the file's own identity and coordinates; only make sure it
+              // carries the shared Parent, and append the note rather than
+              // overwrite what the secretary already wrote there.
+              parentId: existing.parentId ?? sharedParentId,
+              ...(parent.note?.trim()
+                ? {
+                    note: [existing.note, parent.note.trim()].filter(Boolean).join('\n'),
+                  }
+                : {}),
+            },
+          })
+        : await tx.prospect.create({
+            data: {
+              ...normalize(parent),
+              schoolId: scope,
+              parentId: sharedParentId,
+            },
+          });
       for (const s of students) {
         const ps = await tx.prospectStudent.create({
           data: {
@@ -245,7 +298,9 @@ export const prospectService = {
           data: { inscriptionId: inscription.id },
         });
       }
-      await tx.prospect.update({ where: { id }, data: { status: 'converti' } });
+      // No family-level flag to set: the status IS the state of the students,
+      // computed on read (see familyStatus). Stamping "converti" here is what
+      // made a family look converted after a new élève was added to it.
     });
     return this.getById(scope, id);
   },

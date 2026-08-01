@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router';
 import {
   ArrowLeft, GraduationCap, FileText, Wallet, User, Users, Percent, RefreshCw,
@@ -7,6 +8,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
@@ -19,6 +21,7 @@ import { useStudentDetail } from './students.api';
 import { useEcheancier } from '@/features/finance/finance.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { remiseLabel, appliesToMonthly } from '@/lib/remise';
+import { splitEcheance, groupByMonth, echeanceState } from '@/lib/echeance';
 
 const genderLabel = (g) => (g === 'M' ? 'Garçon' : g === 'F' ? 'Fille' : '—');
 /** Service.frequency — how often the service is billed (see Tarification → Services). */
@@ -317,7 +320,7 @@ export default function StudentDetailPage() {
           {/* Month by month: what each one is made of, and whether it is settled. */}
           {canFinance && echeancier?.echeances?.length > 0 && (
             <Section icon={CalendarClock} title="Scolarité mensuelle">
-              <MonthCards echeancier={echeancier} />
+              <MonthCards echeancier={echeancier} student={student} />
             </Section>
           )}
 
@@ -386,26 +389,23 @@ export default function StudentDetailPage() {
     </div>
   );
 }
-
 /**
- * The année, one card per month — not a table.
+ * The année, one card per month — scolarité and services legible apart.
  *
- * A table forced the eye across five columns to answer "is this month paid?".
- * Here the card answers it before you read anything: filled green when settled,
- * plain when untouched, filled in PROPORTION when partly paid — so 300 DH on a
- * 1 530 DH month is visibly a sliver, not the same as one nearly cleared. What
- * the month is made of (scolarité, transport, remise) sits inside its own card
- * instead of in a cell shared with ten other rows.
+ * Each card answers "is this month settled?" before anything is read: green when
+ * clear, amber with the outstanding figure when not. The two streams sit inside
+ * with their own amount and state, because a month can have its schooling paid
+ * and its transport still owed. Clicking a month opens its reçu.
  */
-function MonthCards({ echeancier }) {
-  const months = echeancier.echeances ?? [];
-  const settledCount = months.filter(
-    (e) => e.status === 'paid' || e.status === 'facture'
-  ).length;
+function MonthCards({ echeancier, student }) {
+  // The server keeps scolarité and services as separate échéances; the fiche
+  // reads month by month, so they are paired back up here.
+  const months = groupByMonth(echeancier.echeances ?? []);
+  const settledCount = months.filter((m) => m.rest <= 0.001).length;
+  const [openMonth, setOpenMonth] = useState(null);
 
   return (
     <div>
-      {/* Where the year stands, before the detail. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-muted-foreground">
           <span className="font-semibold text-foreground">
@@ -413,91 +413,211 @@ function MonthCards({ echeancier }) {
           </span>{' '}
           mois réglés
         </span>
-        <span className={cn('font-semibold', echeancier.balance > 0 ? 'text-amber-600' : 'text-green-700')}>
+        <span
+          className={cn(
+            'font-semibold',
+            echeancier.balance > 0 ? 'text-amber-600' : 'text-green-700'
+          )}
+        >
           {echeancier.balance > 0 ? `${money(echeancier.balance)} restant` : 'Année soldée'}
         </span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {months.map((e) => {
-          const total = Number(e.amount) || 0;
-          const paid = Number(e.paidAmount) || 0;
-          const pct = total > 0 ? Math.min(100, Math.max(0, (paid / total) * 100)) : 0;
-          const full = pct >= 99.9;
-          const none = pct <= 0.1;
-          const prepaid = e.status === 'facture';
-
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {months.map((m) => {
+          const settled = m.rest <= 0.001;
           return (
-            <div
-              key={e.id}
+            <button
+              key={m.period}
+              type="button"
+              onClick={() => setOpenMonth(m)}
               className={cn(
-                'relative overflow-hidden rounded-lg border p-3 transition-colors',
-                full ? 'border-green-500/70' : none ? 'border-border' : 'border-green-400/70'
+                'group rounded-xl border p-3 text-left transition-all',
+                'hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary/40',
+                settled ? 'border-green-500/60 bg-green-50/50' : 'border-border bg-background'
               )}
             >
-              {/* The fill IS the payment ratio — the card reads at a glance. */}
-              <div
-                className="absolute inset-y-0 left-0 bg-green-500/15"
-                style={{ width: `${pct}%` }}
-              />
-
-              <div className="relative">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold capitalize">{e.label}</span>
-                  {full ? (
-                    <span className="flex items-center gap-1 text-xs font-medium text-green-700">
-                      <Check className="h-3.5 w-3.5" />
-                      {prepaid ? 'sur facture' : 'payé'}
-                    </span>
-                  ) : none ? (
-                    <span className="text-xs text-muted-foreground">non réglé</span>
-                  ) : (
-                    <span className="text-xs font-medium text-amber-600">
-                      {Math.round(pct)} %
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="text-lg font-bold">{money(total)}</span>
-                  {!full && !none && (
-                    <span className="text-xs text-muted-foreground">
-                      dont {money(paid)} payés
-                    </span>
-                  )}
-                </div>
-
-                {/* What the month is made of: scolarité + the services the élève
-                    is signed up for, and any remise. */}
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {(e.lines || []).map((l) => {
-                    const credit = Number(l.amount) < 0;
-                    return (
-                      <span
-                        key={l.id}
-                        className={cn(
-                          'rounded-full px-1.5 py-0.5 text-[11px]',
-                          credit
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-background/80 text-muted-foreground ring-1 ring-inset ring-border'
-                        )}
-                      >
-                        {l.label} {credit ? `− ${money(Math.abs(l.amount))}` : money(l.amount)}
-                      </span>
-                    );
-                  })}
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold capitalize">{m.label}</span>
+                {settled ? (
+                  <Badge variant="success">
+                    <Check className="mr-1 h-3 w-3" /> réglé
+                  </Badge>
+                ) : (
+                  <Badge variant="warning">{money(m.rest)} dû</Badge>
+                )}
               </div>
-            </div>
+
+              <div className="mt-2.5 space-y-1.5">
+                <StreamRow label="Scolarité" echeance={m.scolarite} />
+                <StreamRow label="Services" echeance={m.services} />
+              </div>
+
+              <div className="mt-2 flex items-center justify-between border-t pt-2 text-xs">
+                <span className="text-muted-foreground">Total</span>
+                <span className="font-semibold">{money(m.total)}</span>
+              </div>
+
+              <span className="mt-1 flex items-center gap-1 text-[11px] text-primary opacity-0 transition-opacity group-hover:opacity-100">
+                <Receipt className="h-3 w-3" /> Voir le reçu
+              </span>
+            </button>
           );
         })}
       </div>
 
       <p className="mt-2 text-xs text-muted-foreground">
-        « Sur facture » = mois déjà réglé d'avance sur la facture d'inscription, il n'est pas
-        encaissé une seconde fois.
+        La scolarité et les services sont encaissés séparément. « Sur facture » = réglé d&apos;avance
+        sur la facture d&apos;inscription, jamais encaissé une seconde fois.
       </p>
+
+      {openMonth && (
+        <MonthReceiptDialog
+          month={openMonth}
+          student={student}
+          onClose={() => setOpenMonth(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/** Where one stream of a month stands, in words and colour. */
+const STREAM_STATE = {
+  facture: { label: 'sur facture', tone: 'text-green-700' },
+  paid: { label: 'réglé', tone: 'text-green-700' },
+  partial: { label: 'partiel', tone: 'text-amber-600' },
+  due: { label: 'dû', tone: 'text-muted-foreground' },
+};
+
+/** One side of a month: what it is, what it costs, where it stands. */
+function StreamRow({ label, echeance }) {
+  if (!echeance) return null;
+  const split = splitEcheance(echeance);
+  const state = STREAM_STATE[echeanceState(echeance)];
+
+  return (
+    <div className="flex items-baseline justify-between gap-2 text-xs">
+      <span className="text-muted-foreground">
+        {label}
+        {split.remise < 0 && (
+          <span className="ml-1 text-green-700">− {money(Math.abs(split.remise))}</span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-baseline gap-2">
+        <span className="font-semibold">{money(echeance.amount)}</span>
+        <span className={cn('w-20 text-right', state.tone)}>{state.label}</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A month's reçu: what was charged, what settled it, and what is left.
+ *
+ * The échéance carries its allocations, so this names the encaissement that paid
+ * it — number, date and means — which is what makes it a receipt rather than a
+ * restatement of the card.
+ */
+function MonthReceiptDialog({ month, student, onClose }) {
+  const streams = [
+    { key: 'scolarite', title: 'Scolarité', echeance: month.scolarite },
+    { key: 'services', title: 'Services', echeance: month.services },
+  ].filter((s) => s.echeance);
+
+  // One encaissement can settle several months; this lists what touched THIS
+  // month, across both streams.
+  const payments = streams.flatMap((s) =>
+    (s.echeance.allocations ?? []).map((a) => ({ ...a, stream: s.title }))
+  );
+
+  return (
+    <Dialog open onClose={onClose} className="max-w-lg">
+      <DialogHeader
+        title={`Reçu — ${month.label}`}
+        description={`${student?.lastName ?? ''} ${student?.firstName ?? ''}`.trim()}
+      />
+
+      <div className="space-y-4">
+        {streams.map(({ key, title, echeance }) => {
+          const state = STREAM_STATE[echeanceState(echeance)];
+          const rest = Number(echeance.amount) - Number(echeance.paidAmount);
+          return (
+            <div key={key} className="rounded-lg border">
+              <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-2">
+                <span className="text-sm font-semibold">{title}</span>
+                <span className={cn('text-xs font-medium', state.tone)}>{state.label}</span>
+              </div>
+              <ul className="divide-y text-sm">
+                {(echeance.lines ?? []).map((l) => {
+                  const credit = Number(l.amount) < 0;
+                  return (
+                    <li key={l.id} className="flex justify-between px-3 py-1.5">
+                      <span className={credit ? 'text-green-700' : ''}>{l.label}</span>
+                      <span className={cn('font-medium', credit && 'text-green-700')}>
+                        {credit ? `− ${money(Math.abs(l.amount))}` : money(l.amount)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="flex justify-between border-t px-3 py-1.5 text-sm font-semibold">
+                <span>Total</span>
+                <span>{money(echeance.amount)}</span>
+              </div>
+              <div className="flex justify-between px-3 py-1.5 text-xs">
+                <span className="text-muted-foreground">Réglé</span>
+                <span className="text-green-700">{money(echeance.paidAmount)}</span>
+              </div>
+              {rest > 0.001 && (
+                <div className="flex justify-between px-3 pb-2 text-xs">
+                  <span className="text-muted-foreground">Reste dû</span>
+                  <span className="font-medium text-amber-600">{money(rest)}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* What actually paid it. */}
+        <div>
+          <div className="mb-1.5 text-xs font-medium text-muted-foreground">Règlements</div>
+          {payments.length ? (
+            <ul className="space-y-1.5">
+              {payments.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                >
+                  <span>
+                    <span className="font-medium">{a.encaissement?.number}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {fmt(a.encaissement?.paidAt)} · {a.encaissement?.method}
+                      {a.encaissement?.reference ? ` · ${a.encaissement.reference}` : ''}
+                      {' · '}
+                      {a.stream}
+                    </span>
+                  </span>
+                  <span className="font-medium text-green-700">{money(a.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              {streams.some((s) => s.echeance.status === 'facture')
+                ? "Réglé d'avance sur la facture d'inscription — aucun encaissement séparé."
+                : 'Aucun règlement enregistré pour ce mois.'}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Fermer
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }
 

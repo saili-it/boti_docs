@@ -16,6 +16,9 @@ const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 
 
 const STATUS_META = {
   nouveau: { label: 'Nouveau', variant: 'info' },
+  // Some children are with finance, at least one is still waiting — the state a
+  // family lands in when an élève is added to an already-converted file.
+  partiel: { label: 'Partiellement converti', variant: 'warning' },
   converti: { label: 'Converti', variant: 'success' },
 };
 
@@ -76,16 +79,29 @@ export default function ProspectsPage() {
     return list;
   }, [prospects, q, status, levelId, noStudents]);
 
-  // KPI totals (over ALL prospects, not the filtered view).
+  /**
+   * KPI totals (over ALL prospects, not the filtered view).
+   *
+   * Counted per ÉLÈVE rather than per family, because a family is not all-or-
+   * nothing: adding a child to an already-converted file leaves that child
+   * waiting while its siblings are with finance. Counting whole families made
+   * such a child vanish from "en cours" — the file read "converti", so its four
+   * students were all counted as validated.
+   */
   const stats = useMemo(() => {
     const all = prospects || [];
-    const sum = (arr) => arr.reduce((n, p) => n + (p._count?.students ?? 0), 0);
-    const nouveau = all.filter((p) => p.status !== 'converti');
-    const converti = all.filter((p) => p.status === 'converti');
+    const students = all.flatMap((p) => p.students ?? []);
+    const converted = students.filter((s) => s.inscriptionId);
+    const waiting = students.filter((s) => !s.inscriptionId);
+    // A family counts as "en cours" while ANY of its children is still waiting.
+    const familiesWaiting = all.filter((p) => (p.students ?? []).some((s) => !s.inscriptionId));
+    const familiesDone = all.filter(
+      (p) => (p.students ?? []).length > 0 && (p.students ?? []).every((s) => s.inscriptionId)
+    );
     return {
-      total: { parents: all.length, students: sum(all) },
-      valides: { parents: converti.length, students: sum(converti) },
-      encours: { parents: nouveau.length, students: sum(nouveau) },
+      total: { parents: all.length, students: students.length },
+      valides: { parents: familiesDone.length, students: converted.length },
+      encours: { parents: familiesWaiting.length, students: waiting.length },
     };
   }, [prospects]);
 
@@ -122,6 +138,7 @@ export default function ProspectsPage() {
           <Select className="w-40" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Statut</option>
             <option value="nouveau">Nouveau</option>
+            <option value="partiel">Partiellement converti</option>
             <option value="converti">Converti</option>
           </Select>
           <Select className="w-40" value={levelId} onChange={(e) => setLevelId(e.target.value)}>

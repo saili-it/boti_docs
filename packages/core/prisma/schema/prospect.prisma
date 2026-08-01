@@ -30,8 +30,12 @@ model Prospect {
 
   // Secretary note about the family — VISIBLE TO FINANCE on the fiche.
   note String?
-  // Family admission file lifecycle: "nouveau" -> "converti" (sent to finance).
-  status String @default("nouveau")
+
+  // No `status` column: where a family stands is DERIVED from its students
+  // ("nouveau" / "partiel" / "converti" — see familyStatus in prospect.service).
+  // It used to be stored and flipped to "converti" by "Valider tous", which was
+  // only true until the next child was added: the family kept reading
+  // "Converti" while the new élève had never been sent to finance.
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -41,6 +45,14 @@ model Prospect {
   inscriptions Inscription[]
   students     ProspectStudent[]
 
+  // ONE family file per Parent per école. Choosing "Parent existant" adds the
+  // children to the file that already exists, so a second row for the same
+  // Parent means something built a duplicate — the picker would then list the
+  // same family twice with their children split between the rows.
+  //
+  // NULLs are distinct in Postgres, so prospects not yet linked to a Parent
+  // (leads that never converted) are unaffected.
+  @@unique([schoolId, parentId])
   @@index([schoolId])
   @@index([schoolId, lastName])
   @@map("prospects")

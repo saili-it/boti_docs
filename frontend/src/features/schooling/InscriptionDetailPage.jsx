@@ -366,12 +366,15 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
     if (tuition > 0) {
       // monthlyScope: these two are échéancier months collected up front, so a
       // "chaque mois" remise reduces them here as well.
+      // `period` tells the two months apart: a fixed "chaque mois" remise is an
+      // amount PER MONTH, so it must not be collapsed into one deduction here.
       lines.push({
         label: `Scolarité — 1er mois${monthTag(ins.entryDate ?? ins.academicYear?.startDate)}`,
         obligatoire: true,
         amount: tuition,
         discountPolicy: TUITION_DISCOUNT_POLICY,
         monthlyScope: true,
+        period: ins.entryDate ?? ins.academicYear?.startDate ?? 'first',
       });
       if (tuitionMonths >= 2) {
         lines.push({
@@ -380,6 +383,7 @@ function FinancePanel({ ins, canWrite, canValidate, validate }) {
           amount: tuition,
           discountPolicy: TUITION_DISCOUNT_POLICY,
           monthlyScope: true,
+          period: ins.academicYear?.endDate ?? 'last',
         });
       }
     }
