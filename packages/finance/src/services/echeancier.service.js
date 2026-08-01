@@ -5,6 +5,7 @@ import {
   BadRequestError,
   ConflictError,
   assertYearWritable,
+  nextDocumentNumber,
   round2,
   computeRemises,
   remiseLine,
@@ -12,6 +13,7 @@ import {
   TUITION_DISCOUNT_POLICY,
 } from '@boti/core';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
+import { syncReceipt } from './billing.service.js';
 import { remiseService } from './remise.service.js';
 
 /**
@@ -243,6 +245,8 @@ export const echeancierService = {
    */
   async createEncaissement(scope, inscriptionId, data) {
     const ins = await assertInscription(scope, inscriptionId);
+    // An archived année is read-only, here as everywhere else.
+    await assertYearWritable(ins.academicYearId, scope);
     await this.ensure(scope, ins);
 
     const amount = round2(data.amount);
@@ -269,7 +273,24 @@ export const echeancierService = {
       );
     }
 
+    // What this amount will land on, so the transaction can re-check it.
+    const planned = [];
+    {
+      let rest = amount;
+      for (const e of echeances) {
+        if (rest <= 0.001) break;
+        const due = round2(Number(e.amount) - Number(e.paidAmount));
+        if (due <= 0) continue;
+        const put = round2(Math.min(due, rest));
+        rest = round2(rest - put);
+        planned.push({ kind: 'mois', id: e.id, put });
+      }
+    }
+
     return prisma.$transaction(async (tx) => {
+      // Another clerk may have settled these months since the read above.
+      await assertStillOwed(tx, planned);
+
       const number = await nextEncaissementNumber(tx, scope);
       const encaissement = await tx.encaissement.create({
         data: {
@@ -332,6 +353,7 @@ export const echeancierService = {
 
     for (const id of ids) {
       const ins = await assertInscription(scope, id);
+      await assertYearWritable(ins.academicYearId, scope);
       await this.ensure(scope, ins);
     }
 
@@ -382,6 +404,12 @@ export const echeancierService = {
     }
 
     return prisma.$transaction(async (tx) => {
+      // Another clerk may have settled some of these months in the meantime.
+      await assertStillOwed(
+        tx,
+        [...perChild.values()].flat().map((p) => ({ kind: 'mois', id: p.echeance.id, put: p.amount }))
+      );
+
       const familyRef = await nextFamilyRef(tx, scope);
       const created = [];
 
@@ -536,6 +564,12 @@ export const echeancierService = {
     }
 
     return prisma.$transaction(async (tx) => {
+      // Re-read inside the transaction before writing. The balances above were
+      // read outside it, so two clerks collecting at once could each have seen
+      // the same "reste dû" and both been allowed through — the money would
+      // land twice and overpay. Re-checking here makes the second one fail.
+      await assertStillOwed(tx, allocated);
+
       const payments = [];
       for (const f of factureShare) {
         await tx.payment.create({
@@ -560,6 +594,8 @@ export const echeancierService = {
                 ? FACTURE_STATUS.PARTIAL
                 : FACTURE_STATUS.UNPAID;
         await tx.facture.update({ where: { id: f.id }, data: { paidAmount, status } });
+        // The reçu states what has actually been received (see syncReceipt).
+        await syncReceipt(tx, f.id, paidAmount);
         payments.push({ factureId: f.id, number: f.row.number, amount: f.put });
       }
 
@@ -617,6 +653,12 @@ export const echeancierService = {
     if (enc.schoolId !== scope) {
       throw new ForbiddenError('Encaissement appartient à un autre établissement');
     }
+    // Deleting money out of an archived année would rewrite a closed book.
+    const ins = await prisma.inscription.findUnique({
+      where: { id: enc.inscriptionId },
+      select: { academicYearId: true },
+    });
+    await assertYearWritable(ins?.academicYearId, scope);
 
     await prisma.$transaction(async (tx) => {
       for (const a of enc.allocations) {
@@ -810,6 +852,43 @@ async function anchorRemises(inscriptionId, remises, existing, first) {
 }
 
 /**
+ * Guard against a concurrent collection having taken the same money.
+ *
+ * The balances a collection is planned from are read before the transaction
+ * opens. Between that read and the write, another clerk can settle the same
+ * facture or the same month; without this re-check both writes succeed and the
+ * document ends up over-paid. Re-reading the rows INSIDE the transaction and
+ * confirming each still owes what we intend to put on it closes that window —
+ * the loser gets a clear error instead of silently corrupting a balance.
+ *
+ * @param {Array<{kind:string,id:string,put:number}>} allocated
+ */
+async function assertStillOwed(tx, allocated) {
+  for (const a of allocated) {
+    const row =
+      a.kind === 'facture'
+        ? await tx.facture.findUnique({
+            where: { id: a.id },
+            select: { number: true, totalAmount: true, paidAmount: true },
+          })
+        : await tx.echeance.findUnique({
+            where: { id: a.id },
+            select: { label: true, amount: true, paidAmount: true },
+          });
+    if (!row) {
+      throw new ConflictError('Un élément à régler a disparu — recommencez.');
+    }
+    const stillOwed = round2(Number(row.totalAmount ?? row.amount) - Number(row.paidAmount));
+    if (a.put > stillOwed + 0.001) {
+      throw new ConflictError(
+        `« ${row.number ?? row.label} » a été réglé entre-temps (il ne reste que ${stillOwed} DH). ` +
+          `Rechargez et recommencez.`
+      );
+    }
+  }
+}
+
+/**
  * Which months of the échéancier the inscription facture already settled.
  *
  * Read straight off the scolarité lines' `period`, so any set of months finance
@@ -904,23 +983,16 @@ function pickEcheances(all, ids) {
   return kept;
 }
 
-/** "ENC-2026-0001", sequenced per école (see the facture/reçu numbering). */
-async function nextEncaissementNumber(tx, schoolId) {
-  const year = new Date().getFullYear();
-  const count = await tx.encaissement.count({ where: { schoolId } });
-  return `ENC-${year}-${String(count + 1).padStart(4, '0')}`;
-}
-
 /**
- * "FAM-2026-0001" — the reference shared by the sibling rows of one family
- * payment. Counted over DISTINCT references, since each one spans several rows.
+ * "ENC-2026-0001" / "FAM-2026-0001", drawn from the atomic per-(école, kind,
+ * year) counters in @boti/core.
+ *
+ * Both used to be derived by counting rows. Deleting an encaissement rewound
+ * that count, so the next one was handed a number already on file and the
+ * unique index rejected the write — with a delete button on the journal, that
+ * was reachable in one click.
  */
-async function nextFamilyRef(tx, schoolId) {
-  const year = new Date().getFullYear();
-  const refs = await tx.encaissement.findMany({
-    where: { schoolId, familyRef: { not: null } },
-    select: { familyRef: true },
-    distinct: ['familyRef'],
-  });
-  return `FAM-${year}-${String(refs.length + 1).padStart(4, '0')}`;
-}
+const nextEncaissementNumber = (tx, schoolId) =>
+  nextDocumentNumber(tx, schoolId, 'ENCAISSEMENT');
+
+const nextFamilyRef = (tx, schoolId) => nextDocumentNumber(tx, schoolId, 'FAMILY');

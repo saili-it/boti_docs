@@ -5,6 +5,7 @@ import {
   ConflictError,
   ForbiddenError,
   assertYearWritable,
+  nextDocumentNumber,
   round2,
   computeRemises,
   remiseLine,
@@ -372,6 +373,19 @@ export const billingService = {
     }
 
     return prisma.$transaction(async (tx) => {
+      // Re-read inside the transaction: the balance above was read outside it,
+      // so two payments racing would each see the same solde and both pass.
+      const fresh = await tx.facture.findUnique({
+        where: { id: factureId },
+        select: { totalAmount: true, paidAmount: true },
+      });
+      const freshBalance = round2(Number(fresh.totalAmount) - Number(fresh.paidAmount));
+      if (amount > freshBalance + 0.001) {
+        throw new ConflictError(
+          `La facture a été réglée entre-temps (il ne reste que ${freshBalance} DH). Rechargez.`
+        );
+      }
+
       await tx.payment.create({
         data: {
           factureId,
@@ -383,7 +397,7 @@ export const billingService = {
         },
       });
 
-      const paidAmount = round2(facture.paidAmount + amount);
+      const paidAmount = round2(Number(fresh.paidAmount) + amount);
       // 'signed' is terminal — a late payment on a signed facture must not
       // demote it back to paid/partial (the élève already exists).
       let status = facture.status;
@@ -396,6 +410,7 @@ export const billingService = {
               : FACTURE_STATUS.UNPAID;
       }
 
+      await syncReceipt(tx, factureId, paidAmount);
       return tx.facture.update({
         where: { id: factureId },
         data: { paidAmount, status },
@@ -414,9 +429,13 @@ export const billingService = {
     if (payment.facture.schoolId !== scope) {
       throw new ForbiddenError('Paiement appartient à un autre établissement');
     }
-    if (payment.facture.status === FACTURE_STATUS.SIGNED) {
-      throw new ConflictError("Impossible de modifier les paiements d'une facture signée");
-    }
+    // A signed facture used to refuse any payment correction. That rule dates
+    // from when signing REQUIRED full payment; today the élève is created
+    // whatever has been paid and the balance keeps being collected afterwards,
+    // so post-signature payments are the normal case — and a mis-keyed one had
+    // no correction path at all short of editing the database by hand. The
+    // deletion is allowed; what stays protected is the signature itself, which
+    // never reverts (see the status below).
     const insc = await prisma.inscription.findUnique({
       where: { id: payment.facture.inscriptionId },
       select: { academicYearId: true },
@@ -425,13 +444,18 @@ export const billingService = {
 
     return prisma.$transaction(async (tx) => {
       await tx.payment.delete({ where: { id: paymentId } });
-      const paidAmount = round2(payment.facture.paidAmount - payment.amount);
+      const paidAmount = round2(Number(payment.facture.paidAmount) - Number(payment.amount));
+      await syncReceipt(tx, payment.factureId, paidAmount);
+      // 'signed' is terminal in both directions: removing money never un-signs a
+      // facture whose élève already exists.
       const status =
-        paidAmount >= round2(payment.facture.totalAmount)
-          ? FACTURE_STATUS.PAID
-          : paidAmount > 0
-            ? FACTURE_STATUS.PARTIAL
-            : FACTURE_STATUS.UNPAID;
+        payment.facture.status === FACTURE_STATUS.SIGNED
+          ? FACTURE_STATUS.SIGNED
+          : paidAmount >= round2(Number(payment.facture.totalAmount))
+            ? FACTURE_STATUS.PAID
+            : paidAmount > 0
+              ? FACTURE_STATUS.PARTIAL
+              : FACTURE_STATUS.UNPAID;
       return tx.facture.update({
         where: { id: payment.factureId },
         data: { paidAmount, status },
@@ -441,6 +465,22 @@ export const billingService = {
   },
 
 };
+
+/**
+ * Keep the reçu in step with what the école has actually received.
+ *
+ * The reçu is issued at signature for the amount received SO FAR. Since signing
+ * no longer waits for full payment, that was routinely 0,00 DH — and the
+ * document then never moved, so a facture paid in full still carried a reçu
+ * claiming nothing had been collected. A reçu must state the truth, so every
+ * payment that changes the facture's total re-states it.
+ *
+ * updateMany, not update: a facture that has not been signed has no reçu yet,
+ * and that is not an error.
+ */
+export async function syncReceipt(tx, factureId, paidAmount) {
+  await tx.receipt.updateMany({ where: { factureId }, data: { amount: round2(paidAmount) } });
+}
 
 /**
  * The scolarité months collected up front on the facture, one line each.
@@ -530,16 +570,8 @@ function monthLabel(date) {
   });
 }
 
-// Human-facing document numbers, derived by counting existing rows in the same
-// transaction (the per-école unique index on `number` is the final backstop).
-async function nextFactureNumber(tx, schoolId) {
-  const year = new Date().getFullYear();
-  const count = await tx.facture.count({ where: { schoolId } });
-  return `FAC-${year}-${String(count + 1).padStart(4, '0')}`;
-}
-
-async function nextMatricule(tx, schoolId) {
-  const year = new Date().getFullYear();
-  const count = await tx.inscription.count({ where: { schoolId, matricule: { not: null } } });
-  return `MAT-${year}-${String(count + 1).padStart(4, '0')}`;
-}
+// Human-facing document numbers, drawn from the atomic per-(école, kind, year)
+// counters in @boti/core. They used to be derived by counting rows, which handed
+// out a number already on file as soon as a document was deleted.
+const nextFactureNumber = (tx, schoolId) => nextDocumentNumber(tx, schoolId, 'FACTURE');
+const nextMatricule = (tx, schoolId) => nextDocumentNumber(tx, schoolId, 'MATRICULE');

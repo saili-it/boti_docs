@@ -60,6 +60,9 @@ export default function DashboardPage() {
   const counts = data?.counts ?? {};
   const gender = data?.gender ?? { male: 0, female: 0, unknown: 0 };
   const totalStudents = gender.male + gender.female + gender.unknown;
+  // null = the caller may not see money (the server withholds it); [] = allowed
+  // but nothing collected yet. The two must not look the same on screen.
+  const canSeeRevenue = data?.revenue != null;
   const revenue = data?.revenue ?? [];
   const hasRevenue = revenue.some((r) => r.total > 0);
   const recent = data?.recentInscriptions ?? [];
@@ -155,7 +158,9 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Revenue area chart */}
+        {/* Revenue area chart — hidden entirely for a role without finance:read,
+            rather than shown empty as if the école had collected nothing. */}
+        {canSeeRevenue && (
         <Card className="lg:col-span-2">
           <CardContent className="p-5">
             <div className="mb-3 flex items-center justify-between">
@@ -193,6 +198,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
 
       {/* Recent inscriptions */}

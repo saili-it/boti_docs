@@ -58,6 +58,9 @@ export {
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';
 
+// Document numbering (atomic counters — never derived by counting rows).
+export { nextDocumentNumber, SEQUENCE_PREFIX } from './services/sequence.service.js';
+
 // Object storage (MinIO)
 export {
   storageClient,

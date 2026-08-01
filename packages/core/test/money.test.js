@@ -1,0 +1,176 @@
+/**
+ * The remise calculation — the arithmetic every facture and every échéance is
+ * built from. Pure functions, no database, so they run with `node --test`.
+ *
+ * These cover the rules the code comments promise: computing each remise on the
+ * ORIGINAL base so entry order cannot change a total, the eligibility gates
+ * (service policy vs remise tier), the targeting gates (one service, or months
+ * only), and the clamp that keeps a facture from going negative.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  round2,
+  computeRemise,
+  computeRemises,
+  remiseBase,
+  remiseLine,
+  discountableBase,
+  isLineDiscountable,
+  appliesToMonthly,
+} from '../src/money/index.js';
+
+const service = (id, amount, discountPolicy = 'standard') => ({
+  serviceId: id,
+  amount,
+  discountPolicy,
+});
+const month = (amount, discountPolicy = 'standard') => ({
+  serviceId: null,
+  amount,
+  discountPolicy,
+  monthlyScope: true,
+});
+
+/* ------------------------------------------------------------- primitives */
+
+test('round2 kills float drift', () => {
+  assert.equal(round2(0.1 + 0.2), 0.3);
+  assert.equal(round2(1530.005), 1530.01);
+  assert.equal(round2(1200), 1200);
+});
+
+test('computeRemise: percent of the base, fixed clamped to it', () => {
+  assert.equal(computeRemise(1000, 10, 'percent'), 100);
+  assert.equal(computeRemise(1000, 500, 'fixed'), 500);
+  // A fixed amount larger than the base can never eat past it.
+  assert.equal(computeRemise(300, 500, 'fixed'), 300);
+  // Nothing to reduce, or nothing granted.
+  assert.equal(computeRemise(0, 10, 'percent'), 0);
+  assert.equal(computeRemise(1000, 0, 'percent'), 0);
+  assert.equal(computeRemise(1000, -5, 'percent'), 0);
+});
+
+/* ------------------------------------------------------------ eligibility */
+
+test('isLineDiscountable: admin outranks standard, none refuses everyone', () => {
+  assert.equal(isLineDiscountable('standard', 'standard'), true);
+  assert.equal(isLineDiscountable('standard', 'admin'), true);
+  // An admin-only service refuses a standard remise.
+  assert.equal(isLineDiscountable('admin', 'standard'), false);
+  assert.equal(isLineDiscountable('admin', 'admin'), true);
+  // "none" refuses whoever asks — les frais d'inscription, typically.
+  assert.equal(isLineDiscountable('none', 'admin'), false);
+  assert.equal(isLineDiscountable('none', 'standard'), false);
+  // Missing policy behaves as standard.
+  assert.equal(isLineDiscountable(undefined, 'standard'), true);
+});
+
+test('discountableBase only counts lines the tier may reduce', () => {
+  const lines = [service('a', 1000, 'none'), service('b', 500), service('c', 800, 'admin')];
+  assert.equal(discountableBase(lines, 'standard'), 500);
+  assert.equal(discountableBase(lines, 'admin'), 1300);
+});
+
+/* --------------------------------------------------------------- targeting */
+
+test('a remise targeting a service reduces that service alone', () => {
+  const lines = [service('transport', 500), service('cantine', 800)];
+  const r = { serviceId: 'transport', tier: 'standard' };
+  assert.equal(remiseBase(lines, r), 500);
+});
+
+test('a monthly remise reduces months, never a one-off service', () => {
+  const lines = [service('frais', 1200), month(1000), month(1000)];
+  const monthly = { recurrence: 'monthly', tier: 'standard' };
+  assert.equal(remiseBase(lines, monthly), 2000);
+
+  const onFacture = { recurrence: 'facture', tier: 'standard' };
+  assert.equal(remiseBase(lines, onFacture), 3200);
+});
+
+test('appliesToMonthly', () => {
+  assert.equal(appliesToMonthly('facture'), false);
+  assert.equal(appliesToMonthly(undefined), false);
+  assert.equal(appliesToMonthly('monthly'), true);
+  assert.equal(appliesToMonthly('both'), true);
+});
+
+/* ------------------------------------------------------- several remises */
+
+test('each remise is computed on the ORIGINAL base, so order cannot matter', () => {
+  const lines = [service('a', 1000)];
+  const pct = { id: 'p', value: 10, type: 'percent', tier: 'standard' };
+  const fixed = { id: 'f', value: 200, type: 'fixed', tier: 'standard' };
+
+  const first = computeRemises(lines, [pct, fixed]);
+  const second = computeRemises(lines, [fixed, pct]);
+
+  assert.equal(first.total, 300); // 100 + 200, never 10% of (1000-200)
+  assert.equal(first.total, second.total);
+});
+
+test('per-service remises: the same motif on two services is two reductions', () => {
+  const lines = [
+    service('frais', 1000),
+    service('transport', 500),
+    service('resto', 800),
+  ];
+  const a1 = { id: 'a1', serviceId: 'frais', value: 10, type: 'percent', tier: 'standard' };
+  const b = { id: 'b', serviceId: 'transport', value: 200, type: 'fixed', tier: 'standard' };
+  const a2 = { id: 'a2', serviceId: 'resto', value: 10, type: 'percent', tier: 'standard' };
+
+  const { remises, total, clamped } = computeRemises(lines, [a1, b, a2]);
+  assert.equal(remises.length, 3);
+  assert.equal(total, 100 + 200 + 80);
+  assert.equal(clamped, false);
+});
+
+test('a remise that reaches nothing is dropped, not billed as zero', () => {
+  const lines = [service('frais', 1000, 'none')];
+  const { remises, total } = computeRemises(lines, [
+    { id: 'x', value: 50, type: 'percent', tier: 'standard' },
+  ]);
+  assert.equal(remises.length, 0);
+  assert.equal(total, 0);
+});
+
+test('cumulated remises are scaled to the ceiling, never past it', () => {
+  const lines = [service('a', 1000)];
+  const { remises, total, clamped } = computeRemises(lines, [
+    { id: '1', value: 60, type: 'percent', tier: 'standard' },
+    { id: '2', value: 60, type: 'percent', tier: 'standard' },
+  ]);
+  // 600 + 600 = 1200 on a 1000 base: scaled down, and the parts still add up
+  // exactly to the ceiling so the facture lands on 0 rather than negative.
+  assert.equal(clamped, true);
+  assert.equal(total, 1000);
+  assert.equal(round2(remises.reduce((s, r) => s + r.amount, 0)), 1000);
+  // Both remises survive on the facture instead of one being dropped.
+  assert.equal(remises.length, 2);
+});
+
+test('the ceiling is the union of reached lines — a protected line stays whole', () => {
+  const lines = [service('frais', 1000, 'none'), service('transport', 500)];
+  const { total, clamped } = computeRemises(lines, [
+    { id: '1', value: 100, type: 'percent', tier: 'standard' },
+  ]);
+  // 100% of what it may touch = transport only. The frais line is untouched.
+  assert.equal(total, 500);
+  assert.equal(clamped, false);
+});
+
+/* ------------------------------------------------------------------ lines */
+
+test('remiseLine names the motif and the service it reduced', () => {
+  assert.deepEqual(remiseLine({ label: 'Fratrie', amount: 150 }), {
+    serviceId: null,
+    label: 'Remise — Fratrie',
+    amount: -150,
+  });
+  assert.equal(
+    remiseLine({ label: 'Fratrie', serviceLabel: 'Transport', amount: 50 }).label,
+    'Remise — Fratrie (Transport)'
+  );
+});

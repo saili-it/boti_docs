@@ -10,7 +10,7 @@ const MONTHS_FR = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 
  * makes a single call instead of pulling several full lists.
  */
 export const dashboardService = {
-  async overview(scope) {
+  async overview(scope, { includeRevenue = true } = {}) {
     const currentYear = await prisma.academicYear.findFirst({
       where: { schoolId: scope, isCurrent: true },
       select: { id: true, label: true, startDate: true },
@@ -30,8 +30,11 @@ export const dashboardService = {
       prisma.student.count({ where: { schoolId: scope, status: 'active', gender: 'M' } }),
       prisma.student.count({ where: { schoolId: scope, status: 'active', gender: 'F' } }),
       prisma.employee.count({ where: { schoolId: scope, status: 'active' } }),
+      // A Class has no `status` column — it exists for an année or it does not,
+      // and filtering on one made Prisma reject the query, which 500'd the whole
+      // dashboard. Scoping to the current année is the filter that was meant.
       prisma.class.count({
-        where: { schoolId: scope, status: 'active', ...(yearId ? { academicYearId: yearId } : {}) },
+        where: { schoolId: scope, ...(yearId ? { academicYearId: yearId } : {}) },
       }),
       prisma.inscription.count({ where: { schoolId: scope, status: 'pending_validation' } }),
       yearId
@@ -51,7 +54,9 @@ export const dashboardService = {
         enrollmentsThisYear,
       },
       gender: { male, female, unknown: noGender },
-      revenue: await monthlyRevenue(scope, currentYear?.startDate),
+      // Money is only returned to a caller allowed to see it; the rest of the
+      // dashboard is the same for everyone (see dashboard.routes).
+      revenue: includeRevenue ? await monthlyRevenue(scope, currentYear?.startDate) : null,
       recentInscriptions: await recentInscriptions(scope),
     };
   },

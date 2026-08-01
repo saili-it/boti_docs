@@ -45,6 +45,7 @@ model School {
   receipts        Receipt[]
   echeances       Echeance[]
   encaissements   Encaissement[]
+  documentSequences DocumentSequence[]
   documentTypes   DocumentType[]
   rooms           Room[]
   endOfYearDecisions EndOfYearDecision[]

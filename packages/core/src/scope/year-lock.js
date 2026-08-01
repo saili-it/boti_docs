@@ -1,5 +1,5 @@
 import { prisma } from '../db/index.js';
-import { ConflictError, NotFoundError } from '../errors/index.js';
+import { ConflictError, NotFoundError, ForbiddenError } from '../errors/index.js';
 
 /**
  * Cross-cutting write-lock for archived académic years. An année becomes
@@ -27,7 +27,14 @@ export async function assertYearWritable(academicYearId, scope) {
     select: { id: true, schoolId: true, label: true, status: true, reopenedAt: true },
   });
   if (!year) throw new NotFoundError('Année scolaire introuvable');
-  if (scope && year.schoolId !== scope) return; // scope errors are raised elsewhere
+  // A year from another établissement used to be waved through on the grounds
+  // that scope errors are raised elsewhere. That made the guard fail OPEN: if a
+  // caller ever reached here with a mismatched year, the archive lock silently
+  // did not apply. Refuse instead — a write aimed at another école's année is
+  // wrong whether or not that année happens to be locked.
+  if (scope && year.schoolId !== scope) {
+    throw new ForbiddenError("L'année scolaire appartient à un autre établissement");
+  }
   if (isYearLocked(year)) {
     throw new ConflictError(
       `L'année scolaire ${year.label} est archivée (lecture seule). ` +

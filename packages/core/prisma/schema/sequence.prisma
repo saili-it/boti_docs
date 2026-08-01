@@ -1,0 +1,30 @@
+// ============================================================================
+// Document numbering — FAC-2026-0001, REC-2026-0001, ENC-2026-0001, MAT-…
+// ============================================================================
+
+// A counter per (école, kind, year).
+//
+// Numbers used to be derived by COUNTING existing rows and adding one, which
+// breaks the moment a document is deleted: with ENC-0001 and ENC-0002 on file,
+// deleting ENC-0001 leaves a count of 1, so the next encaissement is numbered
+// ENC-0002 — a duplicate the unique index rejects, blocking the clerk. Counting
+// also never reset per year, so the first document of 2027 continued 2026's run.
+//
+// This table holds the last value actually issued. It is incremented atomically
+// (INSERT … ON CONFLICT DO UPDATE … RETURNING) inside the caller's transaction,
+// so concurrent validations can never read the same number, and deleting a
+// document never rewinds the sequence — a gap is correct, a reuse is not.
+model DocumentSequence {
+  id       String @id @default(cuid())
+  schoolId String
+  kind     String // "FACTURE" | "RECEIPT" | "MATRICULE" | "ENCAISSEMENT" | "FAMILY"
+  year     Int
+  lastValue Int   @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, kind, year])
+  @@map("document_sequences")
+}
