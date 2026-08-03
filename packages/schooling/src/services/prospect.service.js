@@ -82,10 +82,12 @@ const ADMISSION = { PENDING: 'pending', ADMIS: 'admis', NON_ADMIS: 'non_admis' }
  * student). Scoped to the active établissement.
  */
 export const prospectService = {
-  async list(scope, { source, status, q } = {}) {
+  async list(scope, { source, status, q, view = 'active' } = {}) {
     const rows = await prisma.prospect.findMany({
       where: {
         schoolId: scope,
+        // Archived files are hidden from the CRM unless explicitly asked for.
+        ...(view === 'archived' ? { archivedAt: { not: null } } : { archivedAt: null }),
         ...(source ? { source } : {}),
         ...(q
           ? {
@@ -170,6 +172,10 @@ export const prospectService = {
       if (!existing) throw new BadRequestError('Parent existant introuvable');
       if (existing.schoolId !== scope) {
         throw new ForbiddenError('Parent appartient à un autre établissement');
+      }
+      // Adding children to an archived file would file them out of sight.
+      if (existing.archivedAt) {
+        throw new BadRequestError('Ce parent est archivé — restaurez sa fiche avant d’y ajouter un élève');
       }
       sharedParentId = await ensureParentForProspect(scope, existing);
     }
@@ -305,8 +311,51 @@ export const prospectService = {
     return this.getById(scope, id);
   },
 
-  async remove(scope, id) {
-    await this.getById(scope, id);
+  /**
+   * Archive a family file (soft, reversible) with a motif — the lead that went
+   * nowhere, the family that left. It drops out of the CRM list but keeps its
+   * students, tests and inscriptions.
+   */
+  async archive(scope, id, reason) {
+    const prospect = await this.getById(scope, id);
+    if (prospect.archivedAt) throw new BadRequestError('Ce prospect est déjà archivé');
+    await prisma.prospect.update({
+      where: { id },
+      data: { archivedAt: new Date(), archiveReason: reason ?? null },
+    });
+    return this.getById(scope, id);
+  },
+
+  /** Restore an archived family file back to the active CRM list. */
+  async restore(scope, id) {
+    const prospect = await this.getById(scope, id);
+    if (!prospect.archivedAt) throw new BadRequestError("Ce prospect n'est pas archivé");
+    await prisma.prospect.update({
+      where: { id },
+      data: { archivedAt: null, archiveReason: null },
+    });
+    return this.getById(scope, id);
+  },
+
+  /**
+   * Hard delete — removes the family file and its students permanently (the
+   * students cascade). BLOCKED once any child has been sent to finance: the
+   * delete would detach (SetNull) the inscriptions carrying the factures/reçus.
+   * Archive is the right path for a real family. `reason` is for the audit log.
+   */
+  async remove(scope, id, reason) {
+    const prospect = await this.getById(scope, id);
+    const converted = prospect.students.filter((s) => s.inscription).length;
+    if (converted > 0) {
+      throw new ConflictError(
+        `Impossible de supprimer définitivement ce prospect : ${converted} élève(s) ont déjà été envoyés à la finance. ` +
+          `Archivez-le plutôt pour conserver son historique (inscriptions, factures, reçus).`
+      );
+    }
+    // Audit line (the row is about to be physically removed).
+    console.info(
+      `[prospect:delete] ${prospect.lastName} ${prospect.firstName} (${id}) dans l'école ${scope} — motif: ${reason ?? '—'}`
+    );
     await prisma.prospect.delete({ where: { id } });
   },
 };

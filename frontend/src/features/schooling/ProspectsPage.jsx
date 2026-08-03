@@ -1,16 +1,26 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Plus, Search, Users, Contact, Eye, GraduationCap, UserRound } from 'lucide-react';
+import {
+  Plus, Search, Users, Contact, Eye, GraduationCap, UserRound,
+  Pencil, Archive, ArchiveRestore, Trash2,
+} from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
+import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ArchiveDialog, DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
 import { formatDate as fmt } from '@/lib/utils';
 import { prospectsResource, academicYearsResource, levelsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
+import { toast } from '@/stores/toast.store';
+import {
+  useUpdateProspect, useArchiveProspect, useRestoreProspect, useDeleteProspect,
+} from './prospects.api';
 
 const SOURCE_LABEL = { fb: 'Facebook', ig: 'Instagram', google: 'Google', reco: 'Recommandation', preinscription: 'Préinscription', other: 'Autre' };
 
@@ -57,7 +67,12 @@ function StatCard({ title, parents, students }) {
 export default function ProspectsPage() {
   const navigate = useNavigate();
   const canWrite = useAuthStore((s) => s.can('enrollment:write'));
-  const { data: prospects, isLoading } = prospectsResource.useList();
+  const canDelete = useAuthStore((s) => s.can('enrollment:delete'));
+
+  // Archived files live in their own view — they are out of the pipeline, not a
+  // state of it (the État column stays the derived nouveau/partiel/converti).
+  const [view, setView] = useState('active'); // 'active' | 'archived'
+  const { data: prospects, isLoading } = prospectsResource.useList({ view });
   const { data: years } = academicYearsResource.useList();
   const { data: levels } = levelsResource.useList();
 
@@ -66,6 +81,13 @@ export default function ProspectsPage() {
   const [status, setStatus] = useState('');
   const [levelId, setLevelId] = useState('');
   const [noStudents, setNoStudents] = useState(false);
+
+  const [editing, setEditing] = useState(null);
+  const [archiving, setArchiving] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const archive = useArchiveProspect();
+  const restore = useRestoreProspect();
+  const del = useDeleteProspect();
 
   const filtered = useMemo(() => {
     let list = prospects || [];
@@ -111,17 +133,27 @@ export default function ProspectsPage() {
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight">CRM — Base de prospects</h1>
-        {canWrite && (
-          <div className="flex gap-2">
-            <Button onClick={() => navigate('/prospects/new')}>
-              <Plus className="h-4 w-4" /> Nouveau prospect
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/prospects/new?existing=1')}>
-              Compte existant
-            </Button>
-          </div>
-        )}
+        <h1 className="text-xl font-bold tracking-tight">
+          CRM — Base de prospects{view === 'archived' && ' (archivés)'}
+        </h1>
+        <div className="flex gap-2">
+          <Button
+            variant={view === 'archived' ? 'default' : 'outline'}
+            onClick={() => setView((v) => (v === 'archived' ? 'active' : 'archived'))}
+          >
+            <Archive className="h-4 w-4" /> {view === 'archived' ? 'Voir les actifs' : 'Archivés'}
+          </Button>
+          {canWrite && view === 'active' && (
+            <>
+              <Button onClick={() => navigate('/prospects/new')}>
+                <Plus className="h-4 w-4" /> Nouveau prospect
+              </Button>
+              <Button variant="outline" onClick={() => navigate('/prospects/new?existing=1')}>
+                Compte existant
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -189,9 +221,13 @@ export default function ProspectsPage() {
                         <Contact className="h-7 w-7" />
                       </span>
                       <p className="text-sm font-medium text-foreground">
-                        {count === 0 ? 'Aucun prospect pour le moment.' : 'Aucun prospect pour ces critères.'}
+                        {view === 'archived'
+                          ? 'Aucun prospect archivé.'
+                          : count === 0
+                            ? 'Aucun prospect pour le moment.'
+                            : 'Aucun prospect pour ces critères.'}
                       </p>
-                      {canWrite && count === 0 && (
+                      {canWrite && view === 'active' && count === 0 && (
                         <Button variant="outline" size="sm" className="mt-4" onClick={() => navigate('/prospects/new')}>
                           <Plus className="h-4 w-4" /> Créer le premier
                         </Button>
@@ -232,12 +268,49 @@ export default function ProspectsPage() {
                     </TableCell>
                     <TableCell className="text-sm">{SOURCE_LABEL[p.source] ?? p.source}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{fmt(p.createdAt)}</TableCell>
-                    <TableCell><Badge variant={meta.variant}>{meta.label}</Badge></TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" title="Ouvrir la fiche"
-                        onClick={(e) => { e.stopPropagation(); navigate(`/prospects/${p.id}`); }}>
-                        <Eye className="h-4 w-4 text-primary" />
-                      </Button>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        {p.archivedAt && (
+                          <Badge variant="muted" title={p.archiveReason || undefined}>Archivé</Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex justify-end">
+                        <Button variant="ghost" size="icon" title="Ouvrir la fiche"
+                          onClick={() => navigate(`/prospects/${p.id}`)}>
+                          <Eye className="h-4 w-4 text-primary" />
+                        </Button>
+                        {canWrite && !p.archivedAt && (
+                          <>
+                            <Button variant="ghost" size="icon" title="Modifier" onClick={() => setEditing(p)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" title="Archiver" onClick={() => setArchiving(p)}>
+                              <Archive className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
+                        {canWrite && p.archivedAt && (
+                          <Button
+                            variant="ghost" size="icon" title="Restaurer"
+                            disabled={restore.isPending}
+                            onClick={() => restore.mutate(p.id, {
+                              onSuccess: () => toast.success('Prospect restauré'),
+                              onError: (e) => toast.error(e.message || 'Échec'),
+                            })}
+                          >
+                            <ArchiveRestore className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button variant="ghost" size="icon" title="Supprimer définitivement"
+                            onClick={() => setDeleting(p)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -246,6 +319,112 @@ export default function ProspectsPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {editing && <EditProspectDialog prospect={editing} onClose={() => setEditing(null)} />}
+      {archiving && (
+        <ArchiveDialog
+          title={`Archiver ${archiving.lastName} ${archiving.firstName}`.trim()}
+          busy={archive.isPending}
+          onArchive={(reason) => archive.mutateAsync({ id: archiving.id, reason })}
+          onClose={() => setArchiving(null)}
+        />
+      )}
+      {deleting && (
+        <DeleteDialog
+          title={`Supprimer ${deleting.lastName} ${deleting.firstName}`.trim()}
+          description="Suppression DÉFINITIVE du dossier famille et de ses élèves. Irréversible — impossible dès qu'un élève est passé à la finance."
+          busy={del.isPending}
+          onDelete={(reason) => del.mutateAsync({ id: deleting.id, reason })}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Modifier" — the parent side of the family file (coordinates, source, note).
+ * The children are edited from the fiche, so this dialog stays the parent form.
+ */
+function EditProspectDialog({ prospect, onClose }) {
+  const update = useUpdateProspect();
+  const [form, setForm] = useState(() => ({
+    lastName: prospect.lastName ?? '',
+    firstName: prospect.firstName ?? '',
+    phone: prospect.phone ?? '',
+    email: prospect.email ?? '',
+    address: prospect.address ?? '',
+    source: prospect.source ?? 'reco',
+    sourceDetail: prospect.sourceDetail ?? '',
+    note: prospect.note ?? '',
+  }));
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = async () => {
+    if (!form.lastName.trim() || !form.firstName.trim()) return toast.error('Nom et prénom requis');
+    if (form.source === 'other' && !form.sourceDetail.trim()) {
+      return toast.error('Précisez la source « Autre »');
+    }
+    try {
+      await update.mutateAsync({
+        id: prospect.id,
+        lastName: form.lastName.trim(),
+        firstName: form.firstName.trim(),
+        phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+        address: form.address.trim() || null,
+        source: form.source,
+        sourceDetail: form.source === 'other' ? form.sourceDetail.trim() : null,
+        note: form.note.trim() || null,
+      });
+      toast.success('Prospect modifié');
+      onClose();
+    } catch (e) {
+      toast.error(e?.message || 'Échec de l’enregistrement');
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose}>
+      <DialogHeader title="Modifier le prospect" description="Parent / responsable du dossier famille." />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Nom"><Input value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></FormField>
+        <FormField label="Prénom"><Input value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></FormField>
+        <FormField label="Téléphone"><Input value={form.phone} onChange={(e) => set('phone', e.target.value)} /></FormField>
+        <FormField label="Email"><Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} /></FormField>
+        <FormField label="Adresse" full><Input value={form.address} onChange={(e) => set('address', e.target.value)} /></FormField>
+        <FormField label="Source">
+          <Select value={form.source} onChange={(e) => set('source', e.target.value)}>
+            {Object.entries(SOURCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </FormField>
+        {form.source === 'other' && (
+          <FormField label="Précisez">
+            <Input value={form.sourceDetail} onChange={(e) => set('sourceDetail', e.target.value)} />
+          </FormField>
+        )}
+        <FormField label="Note du secrétaire (visible finance)" full>
+          <textarea
+            className="min-h-[70px] w-full rounded-lg border border-input bg-muted/40 px-3.5 py-2 text-sm focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            value={form.note} onChange={(e) => set('note', e.target.value)}
+          />
+        </FormField>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={update.isPending}>Annuler</Button>
+        <Button onClick={submit} disabled={update.isPending}>
+          {update.isPending ? 'Enregistrement…' : 'Enregistrer'}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+function FormField({ label, children, full }) {
+  return (
+    <div className={`space-y-1 ${full ? 'sm:col-span-2' : ''}`}>
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {children}
     </div>
   );
 }

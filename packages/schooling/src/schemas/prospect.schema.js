@@ -61,6 +61,15 @@ export const createProspectSchema = z
     { message: 'Précisez la source quand « Autre » est sélectionné', path: ['sourceDetail'] }
   );
 
+// Archive requires a motif; delete accepts an optional one (audit only) — same
+// contract as the élèves (see student.schema).
+export const archiveProspectSchema = z.object({
+  reason: z.string().min(1, 'Motif requis').max(300),
+});
+export const deleteProspectSchema = z.object({
+  reason: z.string().max(300).optional().nullable(),
+});
+
 export const setNoteSchema = z.object({ note: z.string().max(1000).optional().nullable() });
 export const setAdmissionSchema = z.object({
   prospectStudentId: z.string().min(1),
@@ -85,6 +94,9 @@ export const listProspectQuery = z.object({
   // Derived from the students, not stored — "partiel" is a family whose
   // children have only partly been sent to finance.
   status: z.enum(['nouveau', 'partiel', 'converti']).optional(),
+  // Archive is a separate axis from `status` (a converted family can be
+  // archived too). Active files only unless "archived" is asked for.
+  view: z.enum(['active', 'archived']).optional().default('active'),
   q: z.string().max(120).optional(),
 });
 

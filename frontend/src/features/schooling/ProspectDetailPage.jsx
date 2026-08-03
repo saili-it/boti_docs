@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import {
-  ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users, Link2, ClipboardPlus,
+  ArrowLeft, Check, X, Clock, CheckCircle2, FileText, Save, Users, Link2, ClipboardPlus, Archive,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -78,7 +78,13 @@ export default function ProspectDetailPage() {
           ) : (
             <Badge variant="info">Nouveau</Badge>
           )}
-          {canWrite && !converted && (
+          {/* Archived files are out of the pipeline: restore before converting. */}
+          {p.archivedAt && (
+            <Badge variant="muted" title={p.archiveReason || undefined}>
+              <Archive className="mr-1 h-3.5 w-3.5" /> Archivé
+            </Badge>
+          )}
+          {canWrite && !converted && !p.archivedAt && (
             <Button onClick={validateAll} disabled={validate.isPending || !pending.length}>
               <Check className="h-4 w-4" /> Valider &amp; envoyer à la finance ({pending.length})
             </Button>

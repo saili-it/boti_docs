@@ -5,6 +5,8 @@ import {
   listProspectQuery,
   setNoteSchema,
   setAdmissionSchema,
+  archiveProspectSchema,
+  deleteProspectSchema,
 } from '../schemas/prospect.schema.js';
 import { prospectService } from '../services/prospect.service.js';
 
@@ -51,8 +53,21 @@ export default async function prospectRoutes(fastify) {
     return { prospect: await prospectService.update(scope, request.params.id, body) };
   });
 
+  // Archive (soft, reversible) with a motif — the lead that went nowhere.
+  fastify.put('/:id/archive', canWrite, async (request) => {
+    const { reason } = archiveProspectSchema.parse(request.body);
+    return { prospect: await prospectService.archive(activeSchoolId(request), request.params.id, reason) };
+  });
+
+  // Restore an archived family file to the active CRM list.
+  fastify.put('/:id/restore', canWrite, async (request) => ({
+    prospect: await prospectService.restore(activeSchoolId(request), request.params.id),
+  }));
+
+  // Hard delete — blocked once a child has been sent to finance.
   fastify.delete('/:id', canDelete, async (request, reply) => {
-    await prospectService.remove(activeSchoolId(request), request.params.id);
+    const { reason } = deleteProspectSchema.parse(request.body ?? {});
+    await prospectService.remove(activeSchoolId(request), request.params.id, reason);
     return reply.code(204).send();
   });
 

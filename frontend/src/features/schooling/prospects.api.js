@@ -49,6 +49,42 @@ export function useAssignProspectTest(id) {
   });
 }
 
+/** Update the parent coordinates / source / note of a family file. */
+export function useUpdateProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...body }) => (await api.put(`/prospects/${id}`, body)).prospect,
+    onSuccess: (_, { id }) => invalidate(qc, id),
+  });
+}
+
+/** Archive a family file (soft, reversible) with a motif. */
+export function useArchiveProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => api.put(`/prospects/${id}/archive`, { reason }),
+    onSuccess: (_, { id }) => invalidate(qc, id),
+  });
+}
+
+/** Restore an archived family file to the active CRM list. */
+export function useRestoreProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.put(`/prospects/${id}/restore`),
+    onSuccess: (_, id) => invalidate(qc, id),
+  });
+}
+
+/** Permanently delete a family file (with an optional motif for the audit log). */
+export function useDeleteProspect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }) => api.del(`/prospects/${id}`, { body: { reason: reason || null } }),
+    onSuccess: () => invalidate(qc),
+  });
+}
+
 /** "Valider tous" — convert the family file to finance. */
 export function useValidateProspect(id) {
   const qc = useQueryClient();

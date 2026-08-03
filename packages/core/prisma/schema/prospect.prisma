@@ -37,6 +37,12 @@ model Prospect {
   // only true until the next child was added: the family kept reading
   // "Converti" while the new élève had never been sent to finance.
 
+  // Archivage (soft, réversible): the file drops out of the active CRM list but
+  // keeps its students, tests and inscriptions. Orthogonal to the derived status
+  // — a lead that never converted AND a converted family can both be archived.
+  archivedAt    DateTime?
+  archiveReason String? // motif when archived
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
