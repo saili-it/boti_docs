@@ -6,8 +6,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
-import { formatDate as fmt } from '@/lib/utils';
+import { formatDate as fmt, copyText } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import {
@@ -230,15 +229,18 @@ function StudentRow({ student: s, canWrite, onDecide, deciding, onAssignTest, as
   );
 }
 
-/** Copy the public test link for an applicant to take the admission test. */
+/**
+ * Copy the public test link for an applicant to take the admission test.
+ *
+ * `copyText` handles the http:// deployment case where the Clipboard API is
+ * absent; if even the legacy path fails, the link is shown in a prompt so it
+ * can still be copied by hand rather than vanishing with a toast.
+ */
 async function copyTestLink(token) {
   const link = `${window.location.origin}/test/${token}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    toast.success('Lien du test copié');
-  } catch {
-    toast.error('Copie impossible — ' + link);
-  }
+  if (await copyText(link)) return toast.success('Lien du test copié');
+  toast.error('Copie automatique impossible — copiez le lien affiché');
+  window.prompt('Lien du test (Ctrl+C pour copier) :', link);
 }
 
 function AdmissionBadge({ result, converted }) {

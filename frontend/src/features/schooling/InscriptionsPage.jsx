@@ -8,6 +8,7 @@ import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
 import { inscriptionsResource } from '@/lib/resources';
+import { copyText } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
@@ -142,12 +143,9 @@ function TestCell({ inscription }) {
   const link = `${window.location.origin}/test/${attempt.token}`;
   const copy = async (e) => {
     e.stopPropagation(); // don't trigger the row's navigate to the fiche
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success('Lien du test copié');
-    } catch {
-      toast.error('Copie impossible — ' + link);
-    }
+    if (await copyText(link)) return toast.success('Lien du test copié');
+    toast.error('Copie automatique impossible — copiez le lien affiché');
+    window.prompt('Lien du test (Ctrl+C pour copier) :', link);
   };
 
   if (attempt.status === 'submitted') {

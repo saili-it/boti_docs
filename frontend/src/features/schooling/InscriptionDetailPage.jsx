@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatDate as fmt, cn } from '@/lib/utils';
+import { formatDate as fmt, cn, copyText } from '@/lib/utils';
 import {
   useSetAdmission,
   useDirectionDecision,
@@ -77,8 +77,9 @@ function TestPanel({ inscription, canWrite }) {
 
   const copyLink = async (token) => {
     const link = `${window.location.origin}/test/${token}`;
-    try { await navigator.clipboard.writeText(link); toast.success('Lien copié'); }
-    catch { toast.error(link); }
+    if (await copyText(link)) return toast.success('Lien copié');
+    toast.error('Copie automatique impossible — copiez le lien affiché');
+    window.prompt('Lien du test (Ctrl+C pour copier) :', link);
   };
 
   const result = inscription.admissionResult;
