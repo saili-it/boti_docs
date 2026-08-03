@@ -189,6 +189,34 @@ test('the same remise on one month of the échéancier stays a single 200', () =
   assert.equal(computeRemises(lines, [famille]).total, 200);
 });
 
+test('an untargeted monthly remise reduces the scolarité, not the services of the month', () => {
+  // Scolarité 1200 + transport 500, remise famille 200 dropped on the SCOLARITÉ
+  // row (untargeted + "chaque mois"). It took 200 off the scolarité AND 200 off
+  // the transport, so the parent saw 1000 + 300 instead of 1000 + 500.
+  const lines = [month(1200), { ...month(500), serviceId: 'transport' }];
+  const famille = { id: 'fam', value: 200, type: 'fixed', tier: 'standard', recurrence: 'monthly' };
+
+  assert.equal(remiseBase(lines, famille), 1200);
+  assert.equal(computeRemises(lines, [famille]).total, 200);
+
+  // A percentage shows the same thing without the per-month clamp hiding it:
+  // 10 % of the scolarité alone, not of scolarité + transport.
+  const pct = { id: 'p', value: 10, type: 'percent', tier: 'standard', recurrence: 'monthly' };
+  assert.equal(computeRemises(lines, [pct]).total, 120);
+});
+
+test('a monthly remise TARGETING a service still reaches it every month', () => {
+  // The other half of the same gate: "remise transport, chaque mois" must keep
+  // working — it is only the untargeted one that means "la scolarité".
+  const lines = [month(1200), { ...month(500), serviceId: 'transport' }];
+  const r = {
+    id: 't', serviceId: 'transport', value: 100, type: 'fixed',
+    tier: 'standard', recurrence: 'monthly',
+  };
+  assert.equal(remiseBase(lines, r), 500);
+  assert.equal(computeRemises(lines, [r]).total, 100);
+});
+
 test('a fixed remise on the facture only is still a single deduction', () => {
   const lines = [service('frais', 1000), service('transport', 500)];
   const r = { id: 'r', value: 200, type: 'fixed', tier: 'standard', recurrence: 'facture' };

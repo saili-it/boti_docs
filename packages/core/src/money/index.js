@@ -122,7 +122,16 @@ function touches(line, remise) {
   // still months of the échéancier. Skipping them billed the 1er/dernier mois at
   // full price while the échéancier priced them net — the parent paid the
   // difference twice over.
-  if ((remise.recurrence ?? 'facture') === 'monthly' && !line.monthlyScope) return false;
+  if ((remise.recurrence ?? 'facture') === 'monthly') {
+    if (!line.monthlyScope) return false;
+    // Untargeted, it is the remise dropped on the SCOLARITÉ row of the facture
+    // builder — "scolarité, chaque mois". It reduces the tuition of each month
+    // (serviceId null), not the services billed alongside it: a 200 DH remise
+    // famille was also taking 200 off the transport of every month, because on
+    // the échéancier a monthly service line is a month too.
+    // Targeted (`serviceId` set) it still reaches its own service every month.
+    if (!remise.serviceId && line.serviceId !== null) return false;
+  }
   return isLineDiscountable(line.discountPolicy, remise.tier);
 }
 

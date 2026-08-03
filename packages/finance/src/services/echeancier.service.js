@@ -10,6 +10,7 @@ import {
   cycleOfLevel,
   round2,
   computeRemises,
+  remiseBase,
   remiseLine,
   appliesToMonthly,
   TUITION_DISCOUNT_POLICY,
@@ -168,7 +169,7 @@ export const echeancierService = {
     // the months it named, and nothing on the services side except the single
     // instalment the facture bills, which belongs to the first month.
     //
-    // Coverage is priced by monthLines, the same function that prices the months
+    // Coverage is priced by monthParts, the same function that prices the months
     // themselves, so what is credited is exactly what was billed — net of the
     // monthly remises, which is what stops the parent paying the difference
     // twice.
@@ -180,12 +181,15 @@ export const echeancierService = {
     const known = new Set(existing.map((e) => `${e.period.getTime()}:${e.kind}`));
 
     for (let m = first; m <= yearEnd; m = addMonths(m, 1)) {
+      // Priced once for the whole month, then read side by side — a remise must
+      // not be deducted again on the second échéance (see monthParts).
+      const parts = monthParts(template, remises, m);
+
       for (const kind of [ECHEANCE_KIND.SCOLARITE, ECHEANCE_KIND.SERVICES]) {
         if (known.has(`${m.getTime()}:${kind}`)) continue;
 
-        const part = template.filter(partOf(kind));
-        if (!part.length) continue;
-        const { lines, total } = monthLines(part, remises, m);
+        if (!template.some(partOf(kind))) continue;
+        const { lines, total } = parts[kind];
         if (total <= 0 && !lines.length) continue;
 
         // The scolarité of a prepaid month is settled; the services of the FIRST
@@ -243,8 +247,9 @@ export const echeancierService = {
     });
 
     for (const e of untouched) {
-      // Re-price only the side of the month this row collects.
-      const { lines, total } = monthLines(template.filter(partOf(e.kind)), remises, e.period);
+      // Priced over the whole month, then read for the side this row collects —
+      // the remise is deducted once for the month, not once per échéance.
+      const { lines, total } = monthParts(template, remises, e.period)[e.kind];
       await prisma.$transaction([
         prisma.echeanceLine.deleteMany({ where: { echeanceId: e.id } }),
         prisma.echeance.update({
@@ -974,22 +979,70 @@ function inWindow(remise, period) {
 }
 
 /**
- * One month's lines: the recurring template plus a negative line per remise
- * active that month, and the net total the parent owes.
+ * One month, priced as a WHOLE and then split between its two échéances.
+ *
+ * The remises have to be computed on the complete month, not on each side of it:
+ * a fixed "200 DH par mois" run separately over the scolarité rows and over the
+ * services rows is deducted twice — 200 off each — so a 200 DH remise famille
+ * quietly became 400 as soon as the dossier carried a monthly service.
+ *
+ * Each deduction then follows the side it actually reduced; one reaching both
+ * (an untargeted "facture + chaque mois") is split in proportion to what it took
+ * from each, the second side taking the rounding remainder so the two shares add
+ * up to exactly what was granted.
  *
  * discountPolicy is a routing hint for the calculation, not an EcheanceLine
  * column — it is dropped before the lines are persisted, exactly as on the
  * facture.
  */
-function monthLines(template, remises, period) {
+function monthParts(template, remises, period) {
   const active = remises.filter((r) => inWindow(r, period));
-  const { remises: applied, total } = computeRemises(template, active);
+  const { remises: applied } = computeRemises(template, active);
+
+  const sides = {
+    [ECHEANCE_KIND.SCOLARITE]: template.filter(partOf(ECHEANCE_KIND.SCOLARITE)),
+    [ECHEANCE_KIND.SERVICES]: template.filter(partOf(ECHEANCE_KIND.SERVICES)),
+  };
+  const shares = applied.map((r) => ({ remise: r, ...splitRemise(r, sides) }));
+
+  const out = {};
+  for (const kind of [ECHEANCE_KIND.SCOLARITE, ECHEANCE_KIND.SERVICES]) {
+    const own = sides[kind];
+    const cuts = shares.filter((s) => s[kind] > 0);
+    out[kind] = {
+      lines: [
+        ...own.map(({ discountPolicy, monthlyScope, ...l }) => l),
+        ...cuts.map((s) => remiseLine({ ...s.remise, amount: s[kind] })),
+      ],
+      total: round2(
+        own.reduce((sum, l) => sum + l.amount, 0) - cuts.reduce((sum, s) => sum + s[kind], 0)
+      ),
+    };
+  }
+  return out;
+}
+
+/**
+ * How much of ONE computed remise landed on each side of the month, split in
+ * proportion to the base it reached there.
+ */
+function splitRemise(remise, sides) {
+  const scolarite = remiseBase(sides[ECHEANCE_KIND.SCOLARITE], remise);
+  const services = remiseBase(sides[ECHEANCE_KIND.SERVICES], remise);
+  if (scolarite <= 0 && services <= 0) {
+    return { [ECHEANCE_KIND.SCOLARITE]: 0, [ECHEANCE_KIND.SERVICES]: 0 };
+  }
+  if (services <= 0) {
+    return { [ECHEANCE_KIND.SCOLARITE]: remise.amount, [ECHEANCE_KIND.SERVICES]: 0 };
+  }
+  if (scolarite <= 0) {
+    return { [ECHEANCE_KIND.SCOLARITE]: 0, [ECHEANCE_KIND.SERVICES]: remise.amount };
+  }
+  const part = round2((remise.amount * scolarite) / (scolarite + services));
   return {
-    lines: [
-      ...template.map(({ discountPolicy, monthlyScope, ...l }) => l),
-      ...applied.map((r) => remiseLine(r)),
-    ],
-    total: round2(template.reduce((s, l) => s + l.amount, 0) - total),
+    [ECHEANCE_KIND.SCOLARITE]: part,
+    // The remainder, so the two shares are exactly the amount granted.
+    [ECHEANCE_KIND.SERVICES]: round2(remise.amount - part),
   };
 }
 
