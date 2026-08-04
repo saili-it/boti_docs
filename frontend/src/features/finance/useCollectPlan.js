@@ -357,10 +357,15 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
   }, [family, targeted, value, includedChildren]);
 
   /**
-   * The household's total, over the children the payment covers — the année's
-   * échéancier PLUS the inscription facture, since both are payable here. Adding
-   * only the months would have under-stated the family's balance the moment the
-   * facture became collectable from this screen.
+   * The household's total, over the children the payment covers.
+   *
+   * The ÉCHÉANCIERS only, like soloTotals — the facture is deliberately NOT
+   * added. It used to be, on the reasoning that both documents are payable from
+   * here, but the months a facture prepaid are counted twice that way: once as
+   * facture lines ("Scolarité — juin 2027"), once as the échéances those lines
+   * settled. A family of four over-stated its année by several thousand dirhams.
+   * What the facture still owes is on its own line in the list, and inside
+   * `balance` — the figure the "à encaisser" button actually uses.
    */
   const familyTotals = useMemo(() => {
     let total = 0;
@@ -370,11 +375,6 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
       const p = siblingPlans[i]?.data;
       total += Number(p?.total ?? 0);
       paid += Number(p?.paid ?? 0);
-      const f = d.facture;
-      if (f) {
-        total += Number(f.totalAmount ?? 0);
-        paid += Number(f.paidAmount ?? 0);
-      }
     });
     return { total: round2(total), paid: round2(paid), balance: round2(total - paid) };
   }, [siblings, excluded, siblingPlans]);

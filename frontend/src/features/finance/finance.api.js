@@ -92,38 +92,12 @@ export function useEncaissements(params) {
   });
 }
 
-/**
- * Record an encaissement. Only the amount is sent — the server spreads it over
- * the unpaid months oldest-first, so "3 mois" is just a pre-computed amount.
+/*
+ * useCreateEncaissement / useCreateFamilyEncaissement lived here. Both were
+ * superseded by useCollect, which settles the facture AND the months in one
+ * transaction — no screen had called either since. Their endpoints
+ * (POST /billing/encaissements[/famille]) are still served.
  */
-export function useCreateEncaissement() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body) => api.post('/billing/encaissements', body),
-    onSuccess: (_d, { inscriptionId }) => {
-      qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(inscriptionId) });
-      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
-    },
-  });
-}
-
-/**
- * One payment for several children of the same family. Only the total is sent;
- * the server spreads it oldest-month-first across the dossiers listed and writes
- * one encaissement per child under a shared reference.
- */
-export function useCreateFamilyEncaissement() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body) => api.post('/billing/encaissements/famille', body),
-    onSuccess: (_d, { inscriptionIds }) => {
-      for (const id of inscriptionIds || []) {
-        qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(id) });
-      }
-      qc.invalidateQueries({ queryKey: ENCAISSEMENTS_KEY });
-    },
-  });
-}
 
 /**
  * One collection covering the facture d'inscription (services) AND the months,

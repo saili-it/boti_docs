@@ -4,7 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
 import { ZodError } from 'zod';
-import { config, authPlugin, AppError, ensureBucket } from '@boti/core';
+import { config, authPlugin, AppError } from '@boti/core';
 import { authRoutes, roleRoutes, userRoutes } from '@boti/auth';
 import {
   groupRoutes,

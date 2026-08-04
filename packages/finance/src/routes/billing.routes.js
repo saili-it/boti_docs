@@ -4,8 +4,6 @@ import {
   paymentsJournalQuery,
   generateFactureSchema,
   setRemisesSchema,
-  createEncaissementSchema,
-  createFamilyEncaissementSchema,
   collectSchema,
   encaissementsQuery,
 } from '../schemas/billing.schema.js';
@@ -101,24 +99,9 @@ export default async function billingRoutes(fastify) {
   fastify.get('/encaissements', canRead, async (r) =>
     echeancierService.listEncaissements(scope(r), encaissementsQuery.parse(r.query)));
 
-  // Record an encaissement — spread over the unpaid months, oldest first.
-  fastify.post('/encaissements', canWrite, async (r, reply) => {
-    const { inscriptionId, ...body } = createEncaissementSchema.parse(r.body);
-    const encaissement = await echeancierService.createEncaissement(
-      scope(r), inscriptionId, body
-    );
-    return reply.code(201).send({ encaissement });
-  });
-
-  // One payment for a whole family — spread oldest-month-first across the
-  // children, written as one encaissement per child under a shared reference.
-  fastify.post('/encaissements/famille', canWrite, async (r, reply) => {
-    const { inscriptionIds, ...body } = createFamilyEncaissementSchema.parse(r.body);
-    const result = await echeancierService.createFamilyEncaissement(
-      scope(r), inscriptionIds, body
-    );
-    return reply.code(201).send(result);
-  });
+  // POST /encaissements and /encaissements/famille lived here. Both settled the
+  // months alone; /collect below settles the facture AND the months in one
+  // transaction and had already replaced them everywhere.
 
   // One collection covering the facture (services) AND the months, for one élève
   // or a whole family. Writes a Payment per facture and an Encaissement per

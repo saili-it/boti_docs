@@ -41,6 +41,5 @@ export {
   generateFactureSchema,
   remiseEntrySchema,
   setRemisesSchema,
-  createEncaissementSchema,
   encaissementsQuery,
 } from './schemas/billing.schema.js';
