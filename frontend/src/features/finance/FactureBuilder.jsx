@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Receipt, Check, Lock, RefreshCw, X, Plus } from 'lucide-react';
+import { Receipt, Check, Lock, RefreshCw, X, Plus, HelpCircle, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import {
+  appliesToMonthly,
   computeRemises,
   isLineDiscountable,
   remiseLabel,
+  scopesFor,
+  SCOPE_LABEL,
   TUITION_DISCOUNT_POLICY,
 } from '@/lib/remise';
 import { useGrilleServices, useGenerateFacture, discountsResource } from './finance.api';
@@ -23,6 +25,18 @@ const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
  * (the 1er/dernier mois billed here, then every échéance).
  */
 const TUITION_TARGET = '__scolarite__';
+
+/*
+ * WHEN a remise granted on a service applies — SCOPE_LABEL / scopesFor, shared
+ * with the dossier's own remise editor (RemisesSection) via @/lib/remise so the
+ * two screens cannot drift:
+ *
+ *   facture — the one-off billing on this facture only.
+ *   monthly — every échéance of the année, and NOT this facture: the service
+ *             line here is the one-off, it carries no monthlyScope.
+ *   both    — this facture AND every échéance. "Remise transport, toute
+ *             l'année" is this one.
+ */
 
 /**
  * Every month this dossier can be billed for: from the élève's entry month (or
@@ -153,8 +167,9 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
   };
 
   const [chosen, setChosen] = useState(() => new Set()); // optionnel serviceIds
-  // target (serviceId | TUITION_TARGET) -> the remise ids granted on it. A line
-  // may carry several (fratrie + personnel), each computed on that line alone.
+  // target (serviceId | TUITION_TARGET) -> the remises granted on it, as
+  // { id, recurrence }. A line may carry several (fratrie + personnel), each
+  // computed on that line alone, each with its own scope.
   const [byTarget, setByTarget] = useState(() => ({}));
   // Remises reception already granted that this per-service picker cannot
   // express (aimed at the whole facture, at a service outside this niveau's
@@ -180,7 +195,9 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
    */
   useEffect(() => {
     if (seeded || !grille || !allDiscounts) return;
-    const known = new Set((grille.services || []).map((s) => s.serviceId));
+    // Frequency too, not just the id: it decides which scopes a service line can
+    // express, and therefore whether a stored grant can go back on it.
+    const known = new Map((grille.services || []).map((s) => [s.serviceId, s.frequency]));
     setChosen(
       new Set(
         (inscription.services || [])
@@ -201,14 +218,20 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
         tier: g.tier ?? 'standard',
         serviceName: g.service?.name ?? null,
       };
-      // Only a catalogue remise this user may re-grant can go back on a line —
-      // the row re-states its recurrence, so one whose scope would change is
-      // left alone too.
+      // Only a catalogue remise this user may re-grant can go back on a line,
+      // and only with a scope that line can actually offer — a stored scope this
+      // screen cannot express is left in `inherited` rather than silently
+      // rewritten to something else.
       const grantable = row.discountId && discountById.has(row.discountId);
-      if (grantable && row.serviceId && known.has(row.serviceId) && row.recurrence === 'facture') {
-        (next[row.serviceId] ||= []).push(row.discountId);
+      if (
+        grantable &&
+        row.serviceId &&
+        known.has(row.serviceId) &&
+        scopesFor(known.get(row.serviceId)).includes(row.recurrence)
+      ) {
+        (next[row.serviceId] ||= []).push({ id: row.discountId, recurrence: row.recurrence });
       } else if (grantable && !row.serviceId && row.recurrence === 'monthly') {
-        (next[TUITION_TARGET] ||= []).push(row.discountId);
+        (next[TUITION_TARGET] ||= []).push({ id: row.discountId, recurrence: 'monthly' });
       } else {
         rest.push(row);
       }
@@ -233,17 +256,25 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
     }
   };
 
-  const addRemise = (target, discountId) => {
+  const addRemise = (target, discountId, recurrence) => {
     setTouched(true);
     setByTarget((m) =>
-      (m[target] || []).includes(discountId)
+      (m[target] || []).some((r) => r.id === discountId)
         ? m
-        : { ...m, [target]: [...(m[target] || []), discountId] }
+        : { ...m, [target]: [...(m[target] || []), { id: discountId, recurrence }] }
     );
   };
   const dropRemise = (target, discountId) => {
     setTouched(true);
-    setByTarget((m) => ({ ...m, [target]: (m[target] || []).filter((x) => x !== discountId) }));
+    setByTarget((m) => ({ ...m, [target]: (m[target] || []).filter((r) => r.id !== discountId) }));
+  };
+  /** Retarget a grant already on the line: cette facture / chaque mois / les deux. */
+  const scopeRemise = (target, discountId, recurrence) => {
+    setTouched(true);
+    setByTarget((m) => ({
+      ...m,
+      [target]: (m[target] || []).map((r) => (r.id === discountId ? { ...r, recurrence } : r)),
+    }));
   };
   const dropInherited = (i) => {
     setTouched(true);
@@ -305,29 +336,29 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
    * The grants, in the exact shape the server persists them: a catalogue id plus
    * the target it was dropped on.
    *
-   * `recurrence` is forced rather than inherited from the catalogue, because the
-   * target already says which lines are meant:
-   *   - on a service → "facture". A catalogue remise flagged "chaque mois" would
-   *     otherwise reduce nothing at all here (a service line is not a month).
+   * `recurrence` comes from the grant, not from the catalogue default:
+   *   - on a service → whatever the clerk chose for THIS dossier (cette facture,
+   *     chaque mois, ou les deux). A service billed once offers only "facture",
+   *     since a monthly remise would never reach an échéance.
    *   - on the scolarité → "monthly", the only scope that means "the months and
    *     nothing else"; it then comes back on every échéance, which is what a
    *     remise on the scolarité is for.
    */
   const grants = useMemo(() => {
     const out = [];
-    for (const [target, ids] of Object.entries(byTarget)) {
+    for (const [target, rows] of Object.entries(byTarget)) {
       const isTuition = target === TUITION_TARGET;
       // A service that was unticked in the meantime carries no line any more.
       if (!isTuition && !lines.some((l) => l.serviceId === target)) continue;
-      for (const id of ids || []) {
-        const d = discountById.get(id);
+      for (const row of rows || []) {
+        const d = discountById.get(row.id);
         if (!d) continue;
         out.push({
-          key: `${id}:${target}`,
+          key: `${row.id}:${target}`,
           target,
-          discountId: id,
+          discountId: row.id,
           serviceId: isTuition ? null : target,
-          recurrence: isTuition ? 'monthly' : 'facture',
+          recurrence: isTuition ? 'monthly' : (row.recurrence ?? 'facture'),
           label: d.reason?.name ?? d.name,
           value: Number(d.value),
           type: d.type,
@@ -374,9 +405,14 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
     return m;
   }, [applied]);
 
-  const monthlyOnly = useMemo(
-    () => (byTarget[TUITION_TARGET] || []).map((id) => discountById.get(id)).filter(Boolean),
-    [byTarget, discountById]
+  /**
+   * The grants that come back every month — the scolarité's, and now any service
+   * remise the clerk scoped "chaque mois" / "facture + chaque mois". They are
+   * worth restating: nothing on THIS facture shows that they recur.
+   */
+  const recurring = useMemo(
+    () => grants.filter((g) => appliesToMonthly(g.recurrence)).map((g) => g.label),
+    [grants]
   );
 
   const submit = () => {
@@ -417,212 +453,242 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
     );
   };
 
+  // Remarks that used to sit as four separate paragraphs under the list. They
+  // are exceptions, so they are collected and shown only when there is one.
+  const remarks = [
+    !discounts.length && 'Aucune remise disponible. Créez-en une dans Tarification → Remises.',
+    hiddenAdminCount > 0 &&
+      `${hiddenAdminCount} remise(s) réservée(s) à l'administrateur ne sont pas listées.`,
+    recurring.length > 0 &&
+      `${recurring.join(', ')} — reconduite(s) sur chaque mois de l'échéancier.`,
+    monthlyTuition <= 0 && 'Aucune scolarité mensuelle configurée pour ce niveau.',
+  ].filter(Boolean);
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2">
-        <Receipt className="h-4 w-4 text-primary" />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Receipt className="h-4 w-4" />
+        </span>
         <h3 className="font-semibold">Services & facturation</h3>
         <Badge variant="warning">à facturer</Badge>
+        {/* The two explanatory paragraphs that opened this screen — one about
+            remises service par service, one about the scolarité — were four
+            lines of prose above the only thing to do. They are a click away
+            instead, for the clerk who needs them. */}
+        <HowItWorks />
       </div>
 
-      <div>
-        <Label>Services & remises</Label>
-        <p className="mb-2 text-xs text-muted-foreground">
-          Les services obligatoires sont inclus. Cochez les services optionnels, puis
-          accordez la remise <strong>service par service</strong> : chaque remise ne réduit
-          que la ligne sur laquelle elle est posée.
+      {!services?.length && monthlyTuition <= 0 ? (
+        <p className="rounded-xl border border-dashed bg-muted/20 p-4 text-center text-sm text-muted-foreground">
+          Aucun service tarifé ni scolarité pour ce niveau.
         </p>
+      ) : (
+        <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/60">
+          {(services || []).map((s) => (
+            <ServiceRow
+              key={s.serviceId}
+              name={s.name}
+              price={s.price}
+              checked={s.obligatoire || chosen.has(s.serviceId)}
+              disabled={s.obligatoire || !canWrite}
+              onToggle={() => toggle(s.serviceId)}
+              // A "mensuel" service is billed once here and then on every
+              // échéance — worth saying, so the single line is not mistaken for
+              // the whole year.
+              meta={s.obligatoire ? 'Inclus d\'office' : 'Optionnel'}
+              recurring={s.frequency === 'mensuel' && 'puis chaque mois'}
+              policy={s.discountPolicy ?? 'standard'}
+              discounts={discounts}
+              picked={byTarget[s.serviceId] || []}
+              scopes={scopesFor(s.frequency)}
+              reduction={appliedByTarget[s.serviceId] ?? 0}
+              canWrite={canWrite}
+              onAdd={(id, rec) => addRemise(s.serviceId, id, rec)}
+              onDrop={(id) => dropRemise(s.serviceId, id)}
+              onScope={(id, rec) => scopeRemise(s.serviceId, id, rec)}
+            />
+          ))}
 
-        {!services?.length && monthlyTuition <= 0 ? (
-          <p className="rounded-md border p-3 text-sm text-muted-foreground">
-            Aucun service tarifé ni scolarité pour ce niveau.
-          </p>
-        ) : (
-          <div className="overflow-hidden rounded-md border">
-            {(services || []).map((s) => {
-              const checked = s.obligatoire || chosen.has(s.serviceId);
-              return (
-                <ServiceRow
-                  key={s.serviceId}
-                  name={s.name}
-                  price={s.price}
-                  checked={checked}
-                  disabled={s.obligatoire || !canWrite}
-                  onToggle={() => toggle(s.serviceId)}
-                  badge={
-                    <>
-                      {s.obligatoire
-                        ? <Badge variant="secondary">Obligatoire</Badge>
-                        : <Badge variant="warning">Optionnel</Badge>}
-                      {/* A "mensuel" service is billed once here and then on
-                          every échéance — worth saying, so the single line is
-                          not mistaken for the whole year. */}
-                      {s.frequency === 'mensuel' && (
-                        <Badge variant="muted">
-                          <RefreshCw className="mr-1 h-3 w-3" /> puis chaque mois
-                        </Badge>
-                      )}
-                    </>
-                  }
-                  policy={s.discountPolicy ?? 'standard'}
-                  discounts={discounts}
-                  picked={byTarget[s.serviceId] || []}
-                  reduction={appliedByTarget[s.serviceId] ?? 0}
-                  canWrite={canWrite}
-                  onAdd={(id) => addRemise(s.serviceId, id)}
-                  onDrop={(id) => dropRemise(s.serviceId, id)}
-                />
-              );
-            })}
-
-            {monthlyTuition > 0 && (
-              <ServiceRow
-                name={
-                  billedMonths.length
-                    ? `Scolarité — ${billedMonths.map((m) => m.label).join(', ')}`
-                    : 'Scolarité — aucun mois réglé d’avance'
-                }
-                price={monthlyTuition * billedMonths.length}
-                checked
-                disabled
-                onToggle={() => {}}
-                badge={
-                  <Badge variant="secondary">
-                    {billedMonths.length} mois × {money(monthlyTuition)}
-                  </Badge>
-                }
-                policy={TUITION_DISCOUNT_POLICY}
-                discounts={discounts}
-                picked={byTarget[TUITION_TARGET] || []}
-                reduction={appliedByTarget[TUITION_TARGET] ?? 0}
+          {monthlyTuition > 0 && (
+            <ServiceRow
+              name="Scolarité réglée d'avance"
+              price={monthlyTuition * billedMonths.length}
+              checked
+              disabled
+              onToggle={() => {}}
+              meta={
+                billedMonths.length
+                  ? `${billedMonths.length} mois × ${money(monthlyTuition)}`
+                  : 'aucun mois réglé d’avance'
+              }
+              recurring="chaque mois"
+              policy={TUITION_DISCOUNT_POLICY}
+              discounts={discounts}
+              picked={byTarget[TUITION_TARGET] || []}
+              // La scolarité EST le mois : une remise posée ici n'a qu'une
+              // portée possible, il n'y a rien à choisir.
+              scopes={['monthly']}
+              reduction={appliedByTarget[TUITION_TARGET] ?? 0}
+              canWrite={canWrite}
+              onAdd={(id) => addRemise(TUITION_TARGET, id, 'monthly')}
+              onDrop={(id) => dropRemise(TUITION_TARGET, id)}
+              onScope={() => {}}
+            >
+              <MonthPicker
+                months={months}
+                billed={billedMonths}
+                price={monthlyTuition}
                 canWrite={canWrite}
-                onAdd={(id) => addRemise(TUITION_TARGET, id)}
-                onDrop={(id) => dropRemise(TUITION_TARGET, id)}
-                hint="Une remise posée ici suit le MOIS, pas la facture : elle réduit les mois facturés ci-dessus, puis chaque échéance restante de l'année (scolarité et services mensuels compris). Les frais d'inscription et les services ponctuels ne sont pas touchés."
-                recurring
-              >
-                <MonthPicker
-                  months={months}
-                  billed={billedMonths}
-                  price={monthlyTuition}
-                  canWrite={canWrite}
-                  onToggle={toggleMonth}
-                  onSet={setMonths}
-                  defaultIso={defaultIso}
-                />
-              </ServiceRow>
-            )}
+                onToggle={toggleMonth}
+                onSet={setMonths}
+                defaultIso={defaultIso}
+              />
+            </ServiceRow>
+          )}
+        </div>
+      )}
 
-            <div className="flex justify-between bg-muted/40 px-3 py-2 text-sm font-semibold">
-              <span>Sous-total services (avant remises)</span>
-              <span>{money(servicesSubtotal)}</span>
-            </div>
+      {/* Remises the dossier already carried that no line above can express —
+          aimed at the whole facture, at a service hors grille, or réservées à
+          l'administrateur. Kept and re-facturées telles quelles; the clerk can
+          drop one, but new grants are made service par service. */}
+      {inherited.length > 0 && (
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3">
+          <p className="mb-2 text-xs text-amber-900">
+            <strong>Remises déjà accordées sur le dossier</strong> — elles ne visent pas un
+            service de cette grille et sont reprises telles quelles.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {inherited.map((r, i) => (
+              <Badge key={`${r.discountId ?? r.label}:${i}`} variant="warning" className="gap-1">
+                {r.label} · {remiseLabel(r.value, r.type)}
+                <span className="font-normal opacity-70">— {scopeLabel(r, lines)}</span>
+                {canWrite && (
+                  <button type="button" title="Retirer" onClick={() => dropInherited(i)}>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </Badge>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Remises the dossier already carried that no line above can express —
-            aimed at the whole facture, at a service hors grille, or réservées à
-            l'administrateur. Kept and re-facturées telles quelles; the clerk can
-            drop one, but new grants are made service par service. */}
-        {inherited.length > 0 && (
-          <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-3">
-            <p className="text-xs font-medium text-amber-900">
-              Remises déjà accordées sur le dossier
-            </p>
-            <p className="mb-2 text-xs text-amber-800">
-              Elles ne visent pas un service de cette grille et sont reprises telles quelles.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {inherited.map((r, i) => (
-                <Badge key={`${r.discountId ?? r.label}:${i}`} variant="warning" className="gap-1">
-                  {r.label} · {remiseLabel(r.value, r.type)}
-                  <span className="font-normal opacity-70">— {scopeLabel(r, lines)}</span>
-                  {canWrite && (
-                    <button type="button" title="Retirer" onClick={() => dropInherited(i)}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        )}
+      {clamped && (
+        <p className="rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Les remises cumulées dépassent le montant remisable : elles ont été ramenées au
+          total facturable.
+        </p>
+      )}
 
-        {!discounts.length && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Aucune remise disponible. Créez-en une dans Tarification → Remises.
-          </p>
-        )}
-        {hiddenAdminCount > 0 && (
-          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-            <Lock className="h-3 w-3" />
-            {hiddenAdminCount} remise(s) réservée(s) à l'administrateur ne sont pas listées.
-          </p>
-        )}
-        {clamped && (
-          <p className="mt-2 text-xs text-amber-700">
-            Les remises cumulées dépassent le montant remisable : elles ont été
-            ramenées au total facturable.
-          </p>
-        )}
-        {monthlyOnly.length > 0 && (
-          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-            <RefreshCw className="h-3 w-3" />
-            {monthlyOnly.map((d) => d.name).join(', ')} — reconduite(s) sur la scolarité
-            de chaque mois de l'échéancier.
-          </p>
-        )}
-      </div>
+      {remarks.length > 0 && (
+        <ul className="space-y-1">
+          {remarks.map((r) => (
+            <li key={r} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <Lock className="mt-0.5 h-3 w-3 shrink-0 opacity-60" />
+              {r}
+            </li>
+          ))}
+        </ul>
+      )}
 
-      {/* Total */}
-      <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+      {/* Le total et le geste qui le valide, ensemble. Le sous-total « services »
+          qui fermait la liste disait déjà la première ligne d'ici — il partait à
+          l'écran deux totaux pour une seule facture. */}
+      <div className="rounded-2xl border border-border/60 bg-muted/25 p-4">
         {/* Services and scolarité are two different things the parent is paying
             for — the facture states each on its own rather than one blended
             subtotal, so it is always clear which part is which. */}
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Services (frais, transport…)</span>
-          <span>{money(servicesSubtotal)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">
-            Scolarité réglée d'avance
-            {billedMonths.length > 0 && ` — ${billedMonths.length} mois`}
-          </span>
-          <span>{money(scolariteSubtotal)}</span>
-        </div>
-        <div className="mt-1 flex justify-between border-t pt-1">
-          <span className="text-muted-foreground">Sous-total</span>
-          <span>{money(subtotal)}</span>
-        </div>
-        {/* One line per remise, naming exactly what it reduced. */}
-        {applied.map((r) => (
-          <div key={r.key} className="flex justify-between text-green-700">
-            <span>
-              Remise — {r.label}
-              <span className="ml-1 text-xs text-green-700/70">({scopeLabel(r, lines)})</span>
-            </span>
-            <span>−{money(r.amount)}</span>
+        <div className="space-y-1 text-sm">
+          <Line label="Services (frais, transport…)" value={money(servicesSubtotal)} />
+          <Line
+            label={`Scolarité réglée d'avance${billedMonths.length ? ` — ${billedMonths.length} mois` : ''}`}
+            value={money(scolariteSubtotal)}
+          />
+          <div className="!mt-2 border-t border-border/60 pt-2">
+            <Line label="Sous-total" value={money(subtotal)} muted />
           </div>
-        ))}
-        <div className="mt-1 flex justify-between border-t pt-1 font-semibold">
-          <span>Total à payer</span>
-          <span>{money(subtotal - remise)}</span>
+          {/* One line per remise, naming exactly what it reduced. */}
+          {applied.map((r) => (
+            <Line
+              key={r.key}
+              label={
+                <>
+                  Remise — {r.label}
+                  <span className="ml-1 text-xs opacity-70">({scopeLabel(r, lines)})</span>
+                </>
+              }
+              value={`−${money(r.amount)}`}
+              className="text-green-700"
+            />
+          ))}
         </div>
-        {monthlyTuition <= 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Aucune scolarité mensuelle configurée pour ce niveau.
-          </p>
-        )}
-      </div>
 
-      {canWrite && (
-        <div className="flex justify-end">
-          <Button onClick={submit} disabled={generate.isPending}>
-            <Check className="mr-1 h-4 w-4" /> {generate.isPending ? 'Génération…' : 'Générer la facture'}
-          </Button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+          <div>
+            <div className="text-xs text-muted-foreground">Total à payer</div>
+            <div className="text-2xl font-bold tabular-nums">{money(subtotal - remise)}</div>
+          </div>
+          {canWrite && (
+            <Button size="lg" onClick={submit} disabled={generate.isPending}>
+              <Check className="h-4 w-4" />
+              {generate.isPending ? 'Génération…' : 'Générer la facture'}
+            </Button>
+          )}
         </div>
-      )}
+      </div>
     </div>
+  );
+}
+
+/** One label/value line of the récapitulatif. */
+function Line({ label, value, muted, className }) {
+  return (
+    <div className={cn('flex items-baseline justify-between gap-3', className)}>
+      <span className={cn('min-w-0', muted || !className ? 'text-muted-foreground' : '')}>
+        {label}
+      </span>
+      <span className="shrink-0 tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * How this screen works, folded away. The rules are real and a clerk does need
+ * them once — but not on every dossier, above every control.
+ */
+function HowItWorks() {
+  return (
+    <details className="group ml-auto">
+      <summary className="flex cursor-pointer select-none items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+        <HelpCircle className="h-3.5 w-3.5" />
+        Comment ça marche ?
+        <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="mt-2 space-y-2 rounded-xl border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+        <p>
+          Les services obligatoires sont inclus. Cochez les services optionnels, puis accordez
+          la remise <strong className="text-foreground">service par service</strong> : chaque
+          remise ne réduit que la ligne sur laquelle elle est posée.
+        </p>
+        <p>
+          Sur un service facturé <strong className="text-foreground">chaque mois</strong>
+          {' '}(transport, cantine…), dites jusqu'où va la remise :{' '}
+          <em className="text-foreground">cette facture</em> la limite au premier règlement,{' '}
+          <em className="text-foreground">chaque mois</em> la porte sur les échéances sans
+          toucher cette facture, <em className="text-foreground">facture + chaque mois</em>{' '}
+          fait les deux. Un service ponctuel n'offre pas le choix : il n'apparaît sur aucune
+          échéance.
+        </p>
+        <p>
+          Une remise posée sur la <strong className="text-foreground">scolarité</strong> suit le
+          MOIS, pas la facture : elle réduit les mois facturés d'avance, puis chaque échéance
+          restante de l'année (scolarité et services mensuels compris). Les frais d'inscription
+          et les services ponctuels ne sont pas touchés.
+        </p>
+      </div>
+    </details>
   );
 }
 
@@ -633,91 +699,204 @@ export default function FactureBuilder({ inscription, canWrite, onGenerated }) {
  * has none to offer.
  */
 function ServiceRow({
-  name, price, checked, disabled, onToggle, badge, policy, discounts, picked,
-  reduction, canWrite, onAdd, onDrop, hint, recurring, children,
+  name, price, checked, disabled, onToggle, meta, policy, discounts, picked,
+  scopes = ['facture'], reduction, canWrite, onAdd, onDrop, onScope, recurring, children,
 }) {
   // Remises this line's policy accepts, minus the ones already on it.
   const eligible = discounts.filter(
-    (d) => isLineDiscountable(policy, d.tier) && !picked.includes(d.id)
+    (d) => isLineDiscountable(policy, d.tier) && !picked.some((r) => r.id === d.id)
   );
   const pickedRows = picked
-    .map((id) => discounts.find((d) => d.id === id))
-    .filter(Boolean);
+    .map((r) => ({ ...r, discount: discounts.find((d) => d.id === r.id) }))
+    .filter((r) => r.discount);
   const discountable = policy !== 'none';
+  // A remise scoped to the months alone reduces nothing on THIS facture: the
+  // service line here is the one-off billing, not a month. Worth saying, or the
+  // clerk grants it and watches the total not move.
+  const offFacture = pickedRows.some((r) => r.recurrence === 'monthly');
 
   return (
-    <div className={cn('border-b px-3 py-2 last:border-0', !checked && 'opacity-60')}>
-      <label className={cn('flex items-center justify-between',
-        disabled ? '' : 'cursor-pointer')}>
-        <span className="flex flex-wrap items-center gap-2 text-sm">
-          <input type="checkbox" checked={checked} disabled={disabled} onChange={onToggle} />
-          {name}
-          {badge}
-          {!discountable && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock className="h-3 w-3" /> hors remise
+    <div className={cn('px-4 py-3 transition-colors', checked ? 'bg-card' : 'bg-muted/20')}>
+      <label
+        className={cn('flex items-center gap-3', disabled ? '' : 'cursor-pointer')}
+      >
+        {/* The native tick was a 13px OS square in the middle of a card layout.
+            Same input, kept for the keyboard and the label, drawn to match. */}
+        <input
+          type="checkbox"
+          className="peer sr-only"
+          checked={checked}
+          disabled={disabled}
+          onChange={onToggle}
+        />
+        <span
+          className={cn(
+            'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-colors',
+            'peer-focus-visible:ring-2 peer-focus-visible:ring-ring/40',
+            checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card',
+            disabled && 'opacity-70'
+          )}
+        >
+          {checked && <Check className="h-3 w-3" strokeWidth={3} />}
+        </span>
+
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{name}</span>
+          {/* Obligatoire / optionnel / récurrence : ce qui était trois badges
+              colorés par ligne tient sur une ligne de légende. */}
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {meta && <span>{meta}</span>}
+            {recurring && (
+              <span className="flex items-center gap-1 text-primary">
+                <RefreshCw className="h-3 w-3" /> {recurring}
+              </span>
+            )}
+            {!discountable && (
+              <span className="flex items-center gap-1">
+                <Lock className="h-3 w-3" /> hors remise
+              </span>
+            )}
+          </span>
+        </span>
+
+        <span className="shrink-0 text-right">
+          {reduction > 0 && (
+            <span className="mr-2 text-xs text-muted-foreground line-through tabular-nums">
+              {money(price)}
             </span>
           )}
-          {recurring && (
-            <Badge variant="success">
-              <RefreshCw className="mr-1 h-3 w-3" /> chaque mois
-            </Badge>
-          )}
-        </span>
-        <span className="text-sm font-medium">
-          {reduction > 0 && (
-            <span className="mr-2 text-xs text-muted-foreground line-through">{money(price)}</span>
-          )}
-          {money(price - reduction)}
+          <span className="text-sm font-semibold tabular-nums">{money(price - reduction)}</span>
         </span>
       </label>
 
       {checked && discountable && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-5">
-          {pickedRows.map((d) => (
-            <Badge key={d.id} variant="success" className="gap-1">
-              {d.name} · {remiseLabel(d.value, d.type)}
-              {canWrite && (
-                <button type="button" title="Retirer" onClick={() => onDrop(d.id)}>
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </Badge>
-          ))}
-          {canWrite && eligible.length > 0 && (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Plus className="h-3 w-3" />
-              <select
-                className="rounded border bg-background px-1.5 py-0.5 text-xs"
-                value=""
-                onChange={(e) => e.target.value && onAdd(e.target.value)}
-              >
-                <option value="">Ajouter une remise…</option>
-                {/* The catalogue's own recurrence is not shown: this row
-                    imposes its scope (see `grants`), so quoting the default
-                    would announce something that will not happen here. */}
-                {eligible.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} — {remiseLabel(d.value, d.type)}
-                    {d.tier === 'admin' ? ' (admin)' : ''}
-                  </option>
-                ))}
-              </select>
-            </span>
-          )}
-          {!pickedRows.length && !eligible.length && (
-            <span className="text-xs text-muted-foreground">Aucune remise applicable.</span>
+        <div className="mt-2 pl-[30px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {pickedRows.map((r) => (
+              <GrantChip
+                key={r.id}
+                discount={r.discount}
+                recurrence={r.recurrence}
+                scopes={scopes}
+                canWrite={canWrite}
+                onScope={(rec) => onScope(r.id, rec)}
+                onDrop={() => onDrop(r.id)}
+              />
+            ))}
+            {canWrite && eligible.length > 0 && (
+              <RemisePicker eligible={eligible} scopes={scopes} onAdd={onAdd} />
+            )}
+            {!pickedRows.length && !eligible.length && (
+              <span className="text-xs text-muted-foreground">Aucune remise applicable.</span>
+            )}
+          </div>
+          {offFacture && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Appliquée sur l'échéancier uniquement — le montant de cette facture ne bouge pas.
+            </p>
           )}
         </div>
       )}
 
       {/* Extra controls owned by the row (the scolarité month picker). */}
-      {checked && children && <div className="mt-2 pl-5">{children}</div>}
-
-      {checked && hint && (
-        <p className="mt-1 pl-5 text-xs text-muted-foreground">{hint}</p>
-      )}
+      {checked && children && <div className="mt-3 pl-[30px]">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * One remise granted on this line: what it takes off, and WHEN it applies.
+ *
+ * The scope is only a control where there is a choice to make — on a service
+ * billed every month. Elsewhere it is stated, not offered.
+ */
+function GrantChip({ discount: d, recurrence, scopes, canWrite, onScope, onDrop }) {
+  const scope = recurrence ?? 'facture';
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 py-0.5 pl-2.5 pr-1.5 text-xs ring-1 ring-inset ring-green-600/20">
+      <span className="font-semibold text-green-700">
+        {d.name} · {remiseLabel(d.value, d.type)}
+      </span>
+
+      {scopes.length > 1 && canWrite ? (
+        <select
+          value={scope}
+          onChange={(e) => onScope(e.target.value)}
+          title="Quand cette remise s'applique"
+          className="cursor-pointer rounded-full bg-green-600/10 px-1.5 py-0.5 text-xs text-green-800 outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {scopes.map((s) => (
+            <option key={s} value={s}>{SCOPE_LABEL[s]}</option>
+          ))}
+        </select>
+      ) : (
+        <span className="rounded-full bg-green-600/10 px-1.5 py-0.5 text-green-800">
+          {SCOPE_LABEL[scope]}
+        </span>
+      )}
+
+      {canWrite && (
+        <button
+          type="button"
+          title="Retirer"
+          onClick={onDrop}
+          className="rounded-full p-0.5 text-green-700 transition-colors hover:bg-green-600/20"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Grant a remise on this line.
+ *
+ * A dropdown sat open on every discountable row, so a dossier with three
+ * services showed three empty selects before the clerk had decided anything.
+ * It is a link until asked for.
+ *
+ * The new grant starts on the catalogue's own recurrence when this line can
+ * express it — a remise créée « chaque mois » is meant to recur — and on
+ * "cette facture" otherwise. The clerk can change it on the chip either way.
+ */
+function RemisePicker({ eligible, scopes, onAdd }) {
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+      >
+        <Plus className="h-3 w-3" /> Remise
+      </button>
+    );
+  }
+  return (
+    <select
+      autoFocus
+      className="select-native h-7 cursor-pointer rounded-lg border border-input bg-card py-0 pl-2 text-xs transition-colors focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+      value=""
+      onBlur={() => setOpen(false)}
+      onChange={(e) => {
+        const d = eligible.find((x) => x.id === e.target.value);
+        if (d) {
+          const wanted = d.defaultRecurrence ?? 'facture';
+          onAdd(d.id, scopes.includes(wanted) ? wanted : scopes[0]);
+        }
+        setOpen(false);
+      }}
+    >
+      <option value="">Choisir une remise…</option>
+      {eligible.map((d) => (
+        <option key={d.id} value={d.id}>
+          {d.name} — {remiseLabel(d.value, d.type)}
+          {d.tier === 'admin' ? ' (admin)' : ''}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -742,11 +921,28 @@ function MonthPicker({ months, billed, price, canWrite, onToggle, onSet, default
   }
   const isBilled = new Set(billed.map((m) => m.iso));
   const all = months.map((m) => m.iso);
+  // Only the month name: "septembre 2026, octobre 2026, …" repeated the year ten
+  // times over, and every month here belongs to the same année.
+  const short = (label) => label.replace(/\s+\d{4}$/, '');
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-xs text-muted-foreground">Mois réglés d'avance :</span>
+    <div className="rounded-xl border border-primary/15 bg-primary/[0.04] p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="text-xs font-medium">Mois réglés d'avance</span>
+        {/* Raccourcis en liens plutôt qu'en boutons encadrés : six cadres de plus
+            sous dix cadres de mois, c'était la moitié du bruit du bloc. */}
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <Shortcut onClick={() => onSet(defaultIso)}>1er + dernier</Shortcut>
+            <Shortcut onClick={() => onSet(all.slice(0, 3))}>3 mois</Shortcut>
+            <Shortcut onClick={() => onSet(all.slice(0, 6))}>6 mois</Shortcut>
+            <Shortcut onClick={() => onSet(all)}>toute l'année</Shortcut>
+            <Shortcut onClick={() => onSet([])}>aucun</Shortcut>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
         {months.map((m) => {
           const on = isBilled.has(m.iso);
           return (
@@ -756,37 +952,25 @@ function MonthPicker({ months, billed, price, canWrite, onToggle, onSet, default
               disabled={!canWrite}
               onClick={() => onToggle(m.iso)}
               className={cn(
-                'rounded-full border px-2 py-0.5 text-xs transition-colors',
+                'rounded-lg px-2.5 py-1 text-xs capitalize transition-all',
                 on
-                  ? 'border-primary bg-primary/10 font-medium text-primary'
-                  : 'border-border text-muted-foreground hover:bg-muted',
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'bg-card text-muted-foreground ring-1 ring-inset ring-border hover:ring-primary/40',
                 !canWrite && 'cursor-not-allowed opacity-60'
               )}
               title={on ? `${m.label} — sur la facture` : `${m.label} — sur l'échéancier`}
             >
-              {m.label}
+              {short(m.label)}
             </button>
           );
         })}
       </div>
 
-      {canWrite && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground">Raccourcis :</span>
-          <Shortcut onClick={() => onSet(defaultIso)}>1er + dernier</Shortcut>
-          <Shortcut onClick={() => onSet(all.slice(0, 1))}>1er mois</Shortcut>
-          <Shortcut onClick={() => onSet(all.slice(0, 3))}>3 mois</Shortcut>
-          <Shortcut onClick={() => onSet(all.slice(0, 6))}>6 mois</Shortcut>
-          <Shortcut onClick={() => onSet(all)}>Toute l'année ({all.length})</Shortcut>
-          <Shortcut onClick={() => onSet([])}>Aucun</Shortcut>
-        </div>
-      )}
-
-      <p className="text-xs text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         {billed.length
           ? `${billed.length} mois × ${money(price)} sur la facture — les ${
               months.length - billed.length
-            } autres mois restent sur l'échéancier.`
+            } autres restent sur l'échéancier.`
           : "Aucun mois réglé d'avance : toute la scolarité sera collectée sur l'échéancier."}
       </p>
     </div>
@@ -798,7 +982,7 @@ function Shortcut({ onClick, children }) {
     <button
       type="button"
       onClick={onClick}
-      className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted"
+      className="rounded px-1 py-0.5 underline-offset-2 transition-colors hover:text-primary hover:underline"
     >
       {children}
     </button>

@@ -8,6 +8,7 @@ import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
+import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
 import PaymentsJournalPage from '@/features/finance/PaymentsJournalPage';
 import DepensesPage from '@/features/finance/DepensesPage';
 import PlanificationPage from '@/features/structure/PlanificationPage';
@@ -22,6 +23,7 @@ import StudentFormPage from '@/features/schooling/StudentFormPage';
 import StudentDetailPage from '@/features/schooling/StudentDetailPage';
 import PreinscriptionsPage from '@/features/schooling/PreinscriptionsPage';
 import PreinscriptionDetailPage from '@/features/schooling/PreinscriptionDetailPage';
+import InscriptionsPage from '@/features/schooling/InscriptionsPage';
 import ProspectsPage from '@/features/schooling/ProspectsPage';
 import ProspectFormPage from '@/features/schooling/ProspectFormPage';
 import ProspectDetailPage from '@/features/schooling/ProspectDetailPage';
@@ -72,7 +74,9 @@ function App() {
         {/* Inscriptions are managed via the Prospect fiche (reception) → Finance.
             The standalone inscription list/fiche were removed; keep redirects so
             old links land somewhere sensible. */}
-        <Route path="/inscriptions" element={<Navigate to="/prospects" replace />} />
+        {/* Le suivi des dossiers d'admission et ses chiffres. La CRÉATION reste
+            côté prospect (le parent d'abord), d'où les deux redirections. */}
+        <Route path="/inscriptions" element={<InscriptionsPage />} />
         <Route path="/inscriptions/new" element={<Navigate to="/prospects/new" replace />} />
         <Route path="/inscriptions/:id" element={<Navigate to="/prospects" replace />} />
         <Route path="/reinscription" element={<ReinscriptionPage />} />
@@ -82,6 +86,7 @@ function App() {
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
+        <Route path="/finance/nouveau-paiement" element={<NouveauPaiementPage />} />
         <Route path="/finance/encaissements" element={<EncaissementsPage />} />
         <Route path="/finance/journal" element={<PaymentsJournalPage />} />
         <Route path="/finance/depenses" element={<DepensesPage />} />

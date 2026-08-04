@@ -194,8 +194,12 @@ export default function StudentDetailPage() {
               paid={Number(echeancier.paid ?? 0)}
               total={Number(echeancier.total ?? 0)}
               badge={
-                echeancier.unpaidCount > 0 ? (
-                  <Badge variant="warning">{echeancier.unpaidCount} mois dus</Badge>
+                echeancier.unpaidMonths > 0 ? (
+                  // Months, not échéances: a month holds up to two rows (its
+                  // scolarité and its services).
+                  <Badge variant="warning">
+                    {echeancier.unpaidMonths} mois {echeancier.unpaidMonths > 1 ? 'dus' : 'dû'}
+                  </Badge>
                 ) : (
                   <Badge variant="success">à jour</Badge>
                 )

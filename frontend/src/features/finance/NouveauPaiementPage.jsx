@@ -1,0 +1,693 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import {
+  Wallet, Users, User, Receipt, Check, StickyNote, CreditCard, ArrowRight,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
+import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/stores/auth.store';
+import { useCollectPlan, money, breakdown, METHODS } from './useCollectPlan';
+
+/** Where a line stands, as the clerk reads it out: 0 % … 100 %. */
+const pctOf = (paid, total) =>
+  Number(total) > 0 ? Math.round((Number(paid) / Number(total)) * 100) : 0;
+
+/**
+ * Nouveau paiement — the collection desk.
+ *
+ * The same operation as the encaissement modal, given a screen of its own. The
+ * modal is for a clerk who already found the dossier and wants it settled
+ * without losing their place in a list; this is for the parent standing at the
+ * counter, where finding the élève IS the first step and the whole état de
+ * paiement should stay visible while the amount is typed.
+ *
+ * Both run on useCollectPlan, so they allocate identically — the difference is
+ * layout, not arithmetic.
+ */
+export default function NouveauPaiementPage() {
+  const navigate = useNavigate();
+  const canWrite = useAuthStore((s) => s.can('finance:write'));
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [year, setYear] = useState('');
+
+  // standaloneFamily: at a counter the clerk says what KIND of payment this is
+  // before looking anyone up, and that decides who gets searched.
+  const p = useCollectPlan({ standaloneFamily: true });
+
+  // The années present among the collectable dossiers — a real desk works one
+  // année at a time, and the élève list is unusable across three of them.
+  const years = useMemo(() => {
+    const seen = new Map();
+    for (const i of p.options) {
+      if (i.academicYear?.id) seen.set(i.academicYear.id, i.academicYear.label);
+    }
+    return [...seen.entries()].sort((a, b) => String(b[1]).localeCompare(String(a[1])));
+  }, [p.options]);
+
+  const listed = useMemo(
+    () => (year ? p.matches.filter((i) => i.academicYear?.id === year) : p.matches),
+    [p.matches, year]
+  );
+  // A household is listed as soon as ONE of its children is in the année —
+  // dropping the family because a sibling sits in another année would hide the
+  // very people standing at the desk.
+  const listedFamilies = useMemo(
+    () =>
+      year
+        ? p.familyMatches.filter((g) => g.dossiers.some((d) => d.academicYear?.id === year))
+        : p.familyMatches,
+    [p.familyMatches, year]
+  );
+
+  /** The household being settled, for the header. */
+  const household = useMemo(
+    () => p.families.find((g) => g.key === p.familyKey) ?? null,
+    [p.families, p.familyKey]
+  );
+
+  /**
+   * The two lists the picker can show.
+   *
+   * ONE LINE per entry, "NOM Prénom - matricule - niveau", the way the finance
+   * team already reads these lists. `keywords` is what the search matches on, so
+   * a dossier stays findable by things the line does not print — the parent's
+   * name for an élève, a child's name for a family.
+   */
+  const eleveItems = useMemo(
+    () =>
+      listed.map((i) => ({
+        value: i.id,
+        label: [
+          `${(i.lastName ?? '').toUpperCase()} ${i.firstName ?? ''}`.trim(),
+          i.matricule,
+          i.level?.labelFr,
+        ]
+          .filter(Boolean)
+          .join(' - '),
+        meta: i.facture
+          ? money(Math.max(0, Number(i.facture.totalAmount) - Number(i.facture.paidAmount)))
+          : null,
+        keywords: `${i.lastName} ${i.firstName} ${i.matricule ?? ''} ${i.level?.labelFr ?? ''} ${i.contactName ?? ''} ${i.academicYear?.label ?? ''}`,
+      })),
+    [listed]
+  );
+
+  const familyItems = useMemo(
+    () =>
+      listedFamilies.map((g) => ({
+        value: g.key,
+        label: [
+          (g.name ?? '').toUpperCase(),
+          `${g.dossiers.length} enfant${g.dossiers.length > 1 ? 's' : ''}`,
+          g.phone,
+        ]
+          .filter(Boolean)
+          .join(' - '),
+        meta: g.reste > 0 ? money(g.reste) : null,
+        keywords: `${g.name} ${g.phone ?? ''} ${g.email ?? ''} ${g.dossiers
+          .map((d) => `${d.lastName} ${d.firstName} ${d.matricule ?? ''}`)
+          .join(' ')}`,
+      })),
+    [listedFamilies]
+  );
+
+  const chosen = p.chosen;
+  const facture = chosen?.facture;
+
+  /**
+   * The état de paiement: every line of the année with what is settled on it —
+   * the inscription facture first, then each month. Lines that still owe
+   * something are tickable; the rest are there to be read.
+   */
+  const dueIds = useMemo(() => new Set(p.due.map((e) => e.id)), [p.due]);
+  const statement = useMemo(() => {
+    const rows = [];
+    if (facture) {
+      rows.push({
+        id: facture.id,
+        label: 'Frais & services',
+        sub: facture.number,
+        amount: Number(facture.totalAmount),
+        paid: Number(facture.paidAmount),
+        isFacture: true,
+      });
+    }
+    for (const e of p.plan?.echeances ?? []) {
+      rows.push({
+        id: e.id,
+        label: e.label,
+        sub: e.kind === 'services' ? breakdown(e) || 'Services' : breakdown(e) || 'Scolarité',
+        amount: Number(e.amount),
+        paid: Number(e.paidAmount),
+        prepaid: e.status === 'facture',
+      });
+    }
+    return rows;
+  }, [facture, p.plan]);
+
+  const methodMeta = METHODS.find((m) => m.value === p.method);
+  const progress = pctOf(p.totals.paid, p.totals.total);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">Nouveau paiement</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Encaissez la facture d'inscription et les mois de scolarité en une seule opération.
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => navigate('/finance/encaissements')}>
+          <Receipt className="h-4 w-4" /> Voir les encaissements
+        </Button>
+      </div>
+
+      {/* Qui paie — le TYPE d'abord, il décide de ce qu'on cherche ensuite. */}
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:w-[26rem]">
+              <ModeCard
+                active={!p.family}
+                onClick={() => p.setMode('eleve')}
+                icon={User}
+                title="Paiement individuel"
+                hint="un seul élève"
+              />
+              <ModeCard
+                active={p.family}
+                onClick={() => p.setMode('famille')}
+                icon={Users}
+                title="Paiement famille"
+                hint="tous les enfants"
+              />
+            </div>
+
+            <div className="ml-auto space-y-1">
+              <Label className="text-xs">Année scolaire</Label>
+              <Select
+                className="h-10 w-auto min-w-36"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              >
+                <option value="">Toutes</option>
+                {years.map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          {/* Un seul contrôle : on tape dans la liste elle-même, et ce qu'elle
+              liste suit le type de paiement. */}
+          <div className="border-t border-border/60 pt-3">
+            <Label className="text-xs">{p.family ? 'Famille' : 'Élève'}</Label>
+            <Combobox
+              className="mt-1 max-w-xl"
+              clearable
+              loading={p.loadingDossiers}
+              value={p.family ? p.familyKey : p.pickedId}
+              onChange={(v) => (p.family ? p.pickFamily(v) : p.pick(v))}
+              items={p.family ? familyItems : eleveItems}
+              placeholder={
+                p.family ? 'Rechercher une famille…' : 'Rechercher un élève…'
+              }
+              searchPlaceholder={
+                p.family ? 'Nom du parent, téléphone, enfant…' : "Nom, prénom, matricule…"
+              }
+              emptyText={
+                p.family
+                  ? 'Aucune famille facturée ne correspond.'
+                  : 'Aucun élève facturé ne correspond.'
+              }
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {(p.family ? !p.familyKey : !p.inscriptionId) ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Wallet className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-medium">
+              {p.family ? 'Choisissez une famille pour commencer' : 'Choisissez un élève pour commencer'}
+            </p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              Seuls les dossiers déjà facturés apparaissent : la scolarité s'encaisse une fois
+              la facture d'inscription générée.
+            </p>
+          </CardContent>
+        </Card>
+      ) : p.isLoading || p.loadingFamily ? (
+        <p className="text-sm text-muted-foreground">Chargement de l'échéancier…</p>
+      ) : (
+        <>
+          {/* L'élève et où il en est. */}
+          {chosen && !p.family && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-4 p-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                  {`${chosen.lastName?.[0] ?? ''}${chosen.firstName?.[0] ?? ''}`.toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-base font-bold">
+                    {chosen.lastName} {chosen.firstName}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    {chosen.matricule && <span>Matricule {chosen.matricule}</span>}
+                    {chosen.level?.labelFr && <span>· {chosen.level.labelFr}</span>}
+                    {chosen.academicYear?.label && <span>· {chosen.academicYear.label}</span>}
+                  </div>
+                </div>
+
+                {/* Services souscrits — ce que le parent paie, en un coup d'œil. */}
+                {(chosen.services || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {chosen.services.map((s) => (
+                      <Badge key={s.serviceId ?? s.service?.id} variant="muted">
+                        {s.service?.name ?? 'Service'}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+
+                <div className="ml-auto min-w-52">
+                  <div className="flex items-baseline justify-between gap-3 text-xs">
+                    <span className="text-muted-foreground">Scolarité de l'année</span>
+                    <span className="tabular-nums">
+                      <span className="font-semibold text-green-700">{money(p.totals.paid)}</span>
+                      <span className="text-muted-foreground"> / {money(p.totals.total)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-green-600 transition-all"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    {progress} % réglé · à encaisser {money(p.balance)}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* La famille et où elle en est. */}
+          {p.family && household && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-4 p-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Users className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-base font-bold">{household.name}</div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>
+                      {household.dossiers.length} enfant{household.dossiers.length > 1 ? 's' : ''} facturé
+                      {household.dossiers.length > 1 ? 's' : ''}
+                    </span>
+                    {household.phone && <span>· {household.phone}</span>}
+                  </div>
+                </div>
+                <div className="ml-auto min-w-52">
+                  <div className="flex items-baseline justify-between gap-3 text-xs">
+                    <span className="text-muted-foreground">Scolarité + frais</span>
+                    <span className="tabular-nums">
+                      <span className="font-semibold text-green-700">{money(p.totals.paid)}</span>
+                      <span className="text-muted-foreground"> / {money(p.totals.total)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-green-600 transition-all"
+                      style={{ width: `${pctOf(p.totals.paid, p.totals.total)}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    à encaisser {money(p.balance)}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Quels enfants la famille règle. */}
+          {p.family && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-2 p-4">
+                <Label className="text-xs text-muted-foreground">Enfants :</Label>
+                {p.siblings.map((d, i) => {
+                  const on = !p.excluded.has(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => p.toggleChild(d.id)}
+                      className={cn(
+                        'flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors',
+                        on
+                          ? 'border-primary/30 bg-primary/10 font-medium text-primary'
+                          : 'border-border text-muted-foreground hover:bg-muted'
+                      )}
+                    >
+                      {on && <Check className="h-3 w-3" strokeWidth={3} />}
+                      {d.lastName} {d.firstName}
+                      {/* L'année : une famille peut avoir un dossier sur deux
+                          années, et le versement les couvre tous les deux.
+                          Le filtre en haut ne trie que la LISTE. */}
+                      {d.academicYear?.label && (
+                        <span className="opacity-60">{d.academicYear.label}</span>
+                      )}
+                      <span className="tabular-nums opacity-70">
+                        {money(Number(p.siblingPlans[i]?.data?.balance ?? 0))}
+                      </span>
+                    </button>
+                  );
+                })}
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  Reste famille : <strong className="text-amber-600">{money(p.totals.balance)}</strong>
+                </span>
+              </CardContent>
+            </Card>
+          )}
+
+          {!p.due.length ? (
+            <Card>
+              <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                {p.family
+                  ? 'Aucune échéance à régler pour ces enfants — leur scolarité est à jour.'
+                  : 'Ce dossier est entièrement réglé : ni facture ni échéance en attente.'}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+              {/* ÉTAT DE PAIEMENT */}
+              <Card className="overflow-hidden">
+                <CardContent className="p-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+                    <h2 className="text-sm font-semibold">État de paiement</h2>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {p.months.length > 1 && (
+                        <>
+                          <Quick onClick={() => p.pickLines(p.months.slice(0, 1).map((e) => e.id))}>
+                            1 mois
+                          </Quick>
+                          <Quick onClick={() => p.pickLines(p.months.slice(0, 3).map((e) => e.id))}>
+                            3 mois
+                          </Quick>
+                        </>
+                      )}
+                      <Quick onClick={() => p.pickLines(p.due.map((e) => e.id))}>
+                        Tout ({money(p.balance)})
+                      </Quick>
+                      {p.picked.size > 0 && <Quick onClick={() => p.pickLines([])}>Effacer</Quick>}
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-border/50">
+                    {(p.family ? p.due : statement).map((row) => {
+                      // In famille mode the merged list is already the payable
+                      // one; solo shows the whole année, payable or not.
+                      const line = p.family
+                        ? {
+                            id: row.id,
+                            label: row.label,
+                            sub: breakdown(row) || 'Scolarité',
+                            amount: Number(row.amount),
+                            paid: Number(row.paidAmount),
+                            child: row.child,
+                            isFacture: row.kind === 'facture',
+                          }
+                        : row;
+                      const payable = dueIds.has(line.id);
+                      const on = p.picked.has(line.id);
+                      const pct = pctOf(line.paid, line.amount);
+                      return (
+                        <StatementRow
+                          key={line.id}
+                          line={line}
+                          pct={pct}
+                          payable={payable && canWrite}
+                          selected={on}
+                          cover={p.coverage[line.id]}
+                          onToggle={() => p.toggleLine(line.id)}
+                        />
+                      );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* DÉTAILS DU PAIEMENT */}
+              <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+                <Card>
+                  <CardContent className="space-y-4 p-4">
+                    <div>
+                      <Label className="text-xs text-muted-foreground">Montant encaissé</Label>
+                      <div className="relative mt-1.5">
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="decimal"
+                          placeholder="0"
+                          disabled={!canWrite}
+                          className="h-14 border-primary/25 pr-12 text-2xl font-bold tabular-nums"
+                          value={p.amount}
+                          onChange={(e) => p.setAmount(e.target.value)}
+                        />
+                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">
+                          DH
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {p.picked.size
+                          ? `${p.picked.size} ligne(s) sélectionnée(s) — le versement leur est affecté.`
+                          : "Sans sélection, le versement règle les lignes les plus anciennes d'abord."}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs">Mode de paiement</Label>
+                      <Select
+                        value={p.method}
+                        disabled={!canWrite}
+                        onChange={(e) => p.setMethod(e.target.value)}
+                      >
+                        {METHODS.map((m) => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    {methodMeta?.ref && (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Référence</Label>
+                        <Input
+                          value={p.reference}
+                          disabled={!canWrite}
+                          onChange={(e) => p.setReference(e.target.value)}
+                          placeholder={methodMeta.ref}
+                        />
+                      </div>
+                    )}
+
+                    {noteOpen || p.note ? (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Remarques</Label>
+                        <Input
+                          value={p.note}
+                          disabled={!canWrite}
+                          onChange={(e) => p.setNote(e.target.value)}
+                          placeholder="Optionnel"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setNoteOpen(true)}
+                        className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <StickyNote className="h-3.5 w-3.5" /> Ajouter une remarque
+                      </button>
+                    )}
+
+                    {/* Le partage entre enfants, avant écriture. */}
+                    {p.family && p.value > 0 && (
+                      <div className="rounded-xl border border-border/60 bg-muted/25 p-3">
+                        <div className="mb-2 text-xs font-semibold">Répartition</div>
+                        <div className="space-y-1.5">
+                          {p.splitByChild.map(({ child, amount: part }) => (
+                            <div key={child.id} className="flex items-baseline justify-between gap-2 text-sm">
+                              <span className={cn('min-w-0 truncate', part > 0 ? '' : 'text-muted-foreground')}>
+                                {child.lastName} {child.firstName}
+                              </span>
+                              <span className={cn('shrink-0 tabular-nums', part > 0 ? 'font-semibold' : 'text-muted-foreground')}>
+                                {part > 0 ? money(part) : '—'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Un encaissement par enfant, sous une même référence famille.
+                        </p>
+                      </div>
+                    )}
+
+                    {canWrite ? (
+                      <Button className="w-full" size="lg" onClick={p.submit} disabled={!p.canSubmit}>
+                        <Wallet className="h-4 w-4" />
+                        {p.pending
+                          ? 'Enregistrement…'
+                          : `Encaisser${p.value > 0 ? ` ${money(p.value)}` : ''}`}
+                      </Button>
+                    ) : (
+                      <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                        Vous n'avez pas le droit d'encaisser (finance:write).
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/finance/journal')}
+                  className="flex w-full items-center justify-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
+                >
+                  <CreditCard className="h-3.5 w-3.5" /> Journal des paiements
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One line of the état de paiement: what it is, how much of it is settled, and
+ * whether this payment is taking it. A fully settled line stays listed — the
+ * parent asks "et septembre ?" and the answer must be on screen — but it cannot
+ * be ticked.
+ */
+function StatementRow({ line, pct, payable, selected, cover, onToggle }) {
+  const remaining = Math.max(0, line.amount - line.paid);
+  const done = remaining <= 0.001;
+
+  return (
+    <button
+      type="button"
+      onClick={payable ? onToggle : undefined}
+      disabled={!payable}
+      className={cn(
+        'flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
+        selected ? 'bg-primary/[0.07]' : payable ? 'hover:bg-muted/50' : 'cursor-default',
+        done && 'opacity-60'
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-colors',
+          selected
+            ? 'border-primary bg-primary text-primary-foreground'
+            : done
+              ? 'border-green-600/40 bg-green-100 text-green-700'
+              : 'border-border bg-card'
+        )}
+      >
+        {(selected || done) && <Check className="h-3 w-3" strokeWidth={3} />}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          {line.isFacture && <Receipt className="h-3.5 w-3.5 shrink-0 text-sky-600" />}
+          <span className="truncate text-sm font-medium">{line.label}</span>
+          {line.child && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-px text-[0.7rem] text-muted-foreground">
+              {line.child.firstName}
+            </span>
+          )}
+          {line.prepaid && <Badge variant="secondary">sur facture</Badge>}
+          {cover && (
+            <Badge variant={cover === 'full' ? 'success' : 'warning'}>
+              {cover === 'full' ? 'couvert' : 'partiel'}
+            </Badge>
+          )}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{line.sub}</span>
+      </span>
+
+      <span className="w-24 shrink-0 text-right">
+        <span
+          className={cn(
+            'text-sm font-semibold tabular-nums',
+            done ? 'text-green-700' : pct > 0 ? 'text-amber-600' : 'text-muted-foreground'
+          )}
+        >
+          {pct} %
+        </span>
+        <span className="block text-xs text-muted-foreground tabular-nums">
+          {done ? money(line.amount) : `reste ${money(remaining)}`}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Quick({ onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Individuel or famille — the first decision, and the one that decides whether
+ * the clerk then searches for a child or for a parent. Big enough to be a
+ * choice rather than a toggle someone discovers later.
+ */
+function ModeCard({ active, onClick, icon: Icon, title, hint }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all',
+        active
+          ? 'border-primary bg-primary/[0.07] shadow-sm ring-1 ring-primary/20'
+          : 'border-border hover:border-primary/40 hover:bg-muted/40'
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+          active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+        )}
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <span className="min-w-0">
+        <span className={cn('block truncate text-sm font-semibold', active && 'text-primary')}>
+          {title}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </button>
+  );
+}

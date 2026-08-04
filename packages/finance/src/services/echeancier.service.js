@@ -142,7 +142,13 @@ export const echeancierService = {
       balance: round2(due.reduce((s, e) => s + (Number(e.amount) - Number(e.paidAmount)), 0)),
       // The next month a payment would land on (FIFO).
       nextDue: due[0] ?? null,
+      // Rows still to collect. A month carries up to TWO of them (its scolarité
+      // and its services), so this is not a number of months — see below.
       unpaidCount: due.length,
+      // Months still owing something. What "X mois dus" must be built from: the
+      // row count read 17 for a 10-month année, because the scolarité and the
+      // services of a month are two échéances.
+      unpaidMonths: new Set(due.map((e) => e.period.getTime())).size,
     };
   },
 

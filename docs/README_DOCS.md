@@ -14,7 +14,8 @@ This folder contains the complete specification and design documentation for the
 - **utilisateurs_roles_Boti.md** — User types, roles, and permissions matrix
 
 ### Architecture & Data Model
-- **schema_Boti.md** — Functional schema and entity relationships
+- **tables_relations_Boti.md** — The database **as implemented**: 52 tables, 106 foreign keys, ER diagrams per domain, columns, unique constraints and `ON DELETE` behaviour (generated from `packages/core/prisma/schema/*.prisma`)
+- **schema_Boti.md** — Functional schema and entity relationships (the target model, independent of the code)
 - **schema_Boti_Admin.md** — Admin portal structure and navigation map
 - **niveaux_classes_groupes_Boti.md** — Explanation of levels, classes, and groups (in French)
 

@@ -14,6 +14,7 @@ import {
 } from './schooling.api';
 import DocumentsSection from './DocumentsSection';
 import EncaissementDialog from '@/features/finance/EncaissementDialog';
+import RemisesSection from '@/features/finance/RemisesSection';
 import {
   useEcheancier,
   useEncaissements,
@@ -104,6 +105,12 @@ export default function DossierManager({ inscriptionId, canWrite }) {
           </TableBody>
         </Table>
       </div>
+
+      {/* The remises this dossier carries. Editable here because FactureBuilder
+          — the only other place that grants them — disappears once the facture
+          exists, while a remise's SCOPE still decides what the échéancier
+          charges for the rest of the année. */}
+      <RemisesSection inscription={facture.inscription} canWrite={canWrite} />
 
       {/* Documents */}
       <DocumentsSection inscriptionId={inscriptionId} canWrite={canWrite} />

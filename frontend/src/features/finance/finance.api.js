@@ -159,6 +159,42 @@ export function useRemoveEncaissement() {
   });
 }
 
+/* ----------------------------------------- Remises granted to a dossier --- */
+
+const REMISES_KEY = (id) => ['/billing/remises', id];
+
+/**
+ * The remises a dossier carries, as granted (not the catalogue).
+ *
+ * Separate from the facture: FactureBuilder only exists until the facture is
+ * raised, and a remise stays editable after that — its scope decides what the
+ * ÉCHÉANCIER charges for the rest of the année.
+ */
+export function useRemises(inscriptionId) {
+  return useQuery({
+    queryKey: REMISES_KEY(inscriptionId),
+    enabled: Boolean(inscriptionId),
+    queryFn: async () => (await api.get(`/billing/inscription/${inscriptionId}/remises`)).remises,
+  });
+}
+
+/**
+ * Replace the dossier's remises. The server re-prices the échéancier afterwards
+ * — only the months carrying no money, so nothing already collected moves. The
+ * facture d'inscription is NOT rewritten: it has been issued.
+ */
+export function useSetRemises() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ inscriptionId, discounts }) =>
+      api.put(`/billing/inscription/${inscriptionId}/remises`, { discounts }),
+    onSuccess: (_d, { inscriptionId }) => {
+      qc.invalidateQueries({ queryKey: REMISES_KEY(inscriptionId) });
+      qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(inscriptionId) });
+    },
+  });
+}
+
 /** Generate the facture for a pending inscription (services + remise chosen here). */
 export function useGenerateFacture() {
   const qc = useQueryClient();

@@ -29,6 +29,7 @@ import {
   Receipt,
   Landmark,
   Banknote,
+  HandCoins,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlobalSearch from '@/components/GlobalSearch';
@@ -58,7 +59,8 @@ const GROUPS = [
     label: 'Suivi des inscriptions',
     icon: ClipboardList,
     items: [
-      { to: '/prospects', label: 'Prospects (familles)', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
+      { to: '/prospects', label: 'Prospects', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
+      { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
       { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
       { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
       { to: '/prospects/new', label: 'Nouveau prospect', icon: UserPlus, perm: 'enrollment:write' },
@@ -71,6 +73,7 @@ const GROUPS = [
     label: 'Gestion financière',
     icon: ReceiptText,
     items: [
+      { to: '/finance/nouveau-paiement', label: 'Nouveau paiement', icon: HandCoins, perm: 'finance:write' },
       { to: '/finance/encaissements', label: 'Encaissements', icon: Wallet, perm: 'finance:read' },
       { to: '/finance/journal', label: 'Journal des paiements', icon: Receipt, perm: 'finance:read' },
       { to: '/finance/depenses', label: 'Dépenses', icon: Banknote, perm: 'finance:read' },

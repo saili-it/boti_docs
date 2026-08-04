@@ -58,3 +58,28 @@ export const DISCOUNT_RECURRENCES = RECURRENCE_VALUES.map((value) => ({
 }));
 
 export const recurrenceLabel = (r) => RECURRENCE_LABEL[r ?? 'facture'] ?? 'Facture';
+
+/**
+ * The same three scopes, said in one word — for the chips on a dossier, where
+ * the remise is already named and the long catalogue phrasing would not fit.
+ */
+export const SCOPE_LABEL = {
+  facture: 'cette facture',
+  monthly: 'chaque mois',
+  both: 'facture + chaque mois',
+};
+export const scopeLabel = (r) => SCOPE_LABEL[r ?? 'facture'] ?? 'cette facture';
+
+/**
+ * The scopes a remise may take on a given target.
+ *
+ * A remise "chaque mois" on a service billed once (frais d'inscription, une
+ * fourniture annuelle) would never reach an échéance — the same rule the
+ * catalogue enforces on defaultRecurrence (assertTargetDiscountable in
+ * tarification.service). `null` frequency is the untargeted case: a remise on
+ * the whole base can do either.
+ */
+export function scopesFor(frequency) {
+  if (frequency == null) return ['facture', 'monthly', 'both'];
+  return frequency === 'mensuel' ? ['facture', 'monthly', 'both'] : ['facture'];
+}

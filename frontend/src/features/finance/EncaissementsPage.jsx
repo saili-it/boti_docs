@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useSearchParams, useNavigate } from 'react-router';
 import {
-  Wallet, ArrowLeft, FileText, Plus, Trash2, Users, Phone, Mail, Check, Receipt,
+  Wallet, ArrowLeft, FileText, Trash2, Users, Phone, Mail, ChevronRight, HandCoins,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -27,8 +27,9 @@ const STATUS_TABS = [
   { value: 'completed', label: 'Réglées' },
   { value: 'all', label: 'Toutes' },
   // The scolarité cash journal, not a dossier status — kept in the same strip
-  // because it is the same question: "what money came in?".
-  { value: 'journal', label: 'Journal scolarité' },
+  // because it is the same question: "what money came in?", but set apart by a
+  // divider so it does not read as a fifth filter.
+  { value: 'journal', label: 'Journal scolarité', apart: true },
 ];
 const STATUS_LABEL = { pending_validation: 'à facturer', validated: 'à payer', completed: 'réglée' };
 const statusVariant = (s) =>
@@ -42,6 +43,7 @@ const statusVariant = (s) =>
  */
 export default function EncaissementsPage() {
   const canWrite = useAuthStore((s) => s.can('finance:write'));
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [status, setStatus] = useState('pending_validation');
   const openId = params.get('dossier');
@@ -137,21 +139,13 @@ export default function EncaissementsPage() {
           {open && siblingCount > 1 && (
             <Button variant="outline" size="sm" className="ml-auto"
               onClick={() => setParent(parentKey(open))}>
-              <Users className="mr-1 h-4 w-4" /> Fiche parent ({siblingCount} enfants)
+              <Users className="h-4 w-4" /> Fiche parent ({siblingCount} enfants)
             </Button>
           )}
         </div>
 
         {/* Secretary note (from the prospect) — visible to finance. */}
-        {open?.prospect?.note && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            <FileText className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <div className="font-medium">Note du secrétaire</div>
-              <div className="whitespace-pre-wrap">{open.prospect.note}</div>
-            </div>
-          </div>
-        )}
+        {open?.prospect?.note && <SecretaryNote note={open.prospect.note} />}
 
         <Card>
           <CardContent className="pt-6">
@@ -172,28 +166,40 @@ export default function EncaissementsPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">Encaissements</h1>
-          <p className="text-sm text-muted-foreground">
-            Dossiers reçus de l'accueil : choisissez les services et générez la facture, puis
-            enregistrez les paiements et signez pour émettre le reçu et créer l'élève.
+        <div className="max-w-2xl">
+          <h1 className="text-xl font-bold tracking-tight">Encaissements</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Dossiers reçus de l'accueil : générez la facture, encaissez, puis signez pour émettre
+            le reçu et créer l'élève.
           </p>
         </div>
-        {/* Encaisser without hunting for the row first: the parent at the desk is
-            the starting point, so the dialog picks the dossier itself. */}
+        {/* Encaisser sans chercher la ligne d'abord se fait au poste de saisie,
+            qui cherche l'élève ou la famille lui-même. */}
         {canWrite && (
-          <Button onClick={() => setEncaissing({})}>
-            <Plus className="mr-1 h-4 w-4" /> Nouvel encaissement
+          <Button onClick={() => navigate('/finance/nouveau-paiement')}>
+            <HandCoins className="h-4 w-4" /> Nouveau paiement
           </Button>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {/* One segmented control instead of a row of competing buttons. */}
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
         {STATUS_TABS.map((t) => (
-          <Button key={t.value} variant={status === t.value ? 'default' : 'outline'} size="sm"
-            onClick={() => setStatus(t.value)}>
-            {t.label}
-          </Button>
+          <span key={t.value} className="contents">
+            {t.apart && <span className="mx-1 h-5 w-px bg-border" />}
+            <button
+              type="button"
+              onClick={() => setStatus(t.value)}
+              className={cn(
+                'rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+                status === t.value
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {t.label}
+            </button>
+          </span>
         ))}
       </div>
 
@@ -203,21 +209,21 @@ export default function EncaissementsPage() {
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : !inscriptions?.length ? (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+          <CardContent className="py-12 text-center text-sm text-muted-foreground">
             Aucun dossier {status === 'validated' ? 'à encaisser' : status === 'completed' ? 'réglé' : ''}.
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardContent className="pt-6">
+        <Card className="overflow-hidden">
+          <CardContent className="p-0">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Parent</TableHead>
                   <TableHead>Enfants</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Payé</TableHead>
-                  <TableHead>Reste</TableHead>
+                  {/* Total, payé et reste tenaient trois colonnes pour une seule
+                      question : ce qui reste. Les deux autres sont la légende. */}
+                  <TableHead className="text-right">Reste dû</TableHead>
                   <TableHead>Statut</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -228,34 +234,52 @@ export default function EncaissementsPage() {
                   // shortcut hands to the dialog.
                   const billed = g.dossiers.filter((d) => d.facture);
                   return (
-                    <TableRow key={g.key} className="cursor-pointer hover:bg-muted/40"
+                    <TableRow key={g.key} className="cursor-pointer"
                       onClick={() => setParent(g.key)}>
                       <TableCell>
-                        <div className="font-medium">{g.name}</div>
-                        {g.phone && (
-                          <div className="text-xs text-muted-foreground">{g.phone}</div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary">{g.dossiers.length}</Badge>
-                          <div className="text-sm">
-                            {g.dossiers.map((d, i) => (
-                              <span key={d.id}>
-                                {i > 0 && <span className="text-muted-foreground"> · </span>}
-                                {d.lastName} {d.firstName}
-                                <span className="text-xs text-muted-foreground">
-                                  {d.level?.labelFr ? ` (${d.level.labelFr})` : ''}
-                                </span>
-                              </span>
-                            ))}
+                        <div className="flex items-center gap-2.5">
+                          <Initials name={g.name} className="h-9 w-9 text-xs" />
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold">{g.name}</div>
+                            {g.phone && (
+                              <div className="text-xs text-muted-foreground">{g.phone}</div>
+                            )}
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>{g.total ? money(g.total) : '—'}</TableCell>
-                      <TableCell>{g.total ? money(g.paid) : '—'}</TableCell>
-                      <TableCell className={g.reste > 0 ? 'text-amber-600' : 'text-green-700'}>
-                        {g.total ? money(g.reste) : '—'}
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {g.dossiers.map((d) => (
+                            <span
+                              key={d.id}
+                              className="inline-flex items-baseline gap-1 rounded-md bg-muted px-2 py-0.5 text-xs"
+                            >
+                              <span className="font-medium">{d.firstName}</span>
+                              {d.level?.labelFr && (
+                                <span className="text-muted-foreground">{d.level.labelFr}</span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {g.total ? (
+                          <>
+                            <div
+                              className={cn(
+                                'font-semibold tabular-nums',
+                                g.reste > 0 ? 'text-amber-600' : 'text-green-700'
+                              )}
+                            >
+                              {g.reste > 0 ? money(g.reste) : 'Réglé'}
+                            </div>
+                            <div className="text-xs text-muted-foreground tabular-nums">
+                              {money(g.paid)} / {money(g.total)}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
@@ -265,21 +289,16 @@ export default function EncaissementsPage() {
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1.5">
-                          {/* Scolarité is collected per child on its own
-                              échéancier, so the dialog picks which one — scoped
-                              to this family, and auto-selected when there is
-                              only one. */}
+                        {/* La ligne entière ouvre la fiche — un seul bouton
+                            suffit, pour l'action qui ne s'y trouve pas d'office. */}
+                        <div className="flex items-center justify-end gap-1">
                           {canWrite && billed.length > 0 && (
                             <Button size="sm" variant="outline"
                               onClick={(e) => { e.stopPropagation(); setEncaissing({ dossiers: billed }); }}>
-                              <Plus className="mr-1 h-3.5 w-3.5" /> Encaisser
+                              <Wallet className="h-3.5 w-3.5" /> Encaisser
                             </Button>
                           )}
-                          <Button size="sm" variant="outline"
-                            onClick={(e) => { e.stopPropagation(); setParent(g.key); }}>
-                            <Wallet className="mr-1 h-3.5 w-3.5" /> Ouvrir
-                          </Button>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -317,6 +336,9 @@ export default function EncaissementsPage() {
  * and remises to reach the second, with no way to see where either stood. The
  * switcher shows every child's status and balance at a glance and opens exactly
  * one workspace.
+ *
+ * Identity and money share ONE card: they are read together — "qui, et combien
+ * reste-t-il ?" — and two stacked cards pushed the actual work below the fold.
  */
 function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialog }) {
   // Which child's dossier is open. Null = "not chosen yet", which resolves to
@@ -353,8 +375,8 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
 
   return (
     <div className="space-y-5">
-      {/* Identity + the one action a clerk comes here for. */}
       <Card>
+        {/* Qui. */}
         <CardContent className="flex flex-wrap items-center gap-4 p-5">
           <Button variant="outline" size="icon" onClick={onBack} title="Retour à la liste">
             <ArrowLeft className="h-4 w-4" />
@@ -381,52 +403,35 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
           </div>
           {canWrite && billed.length > 0 && (
             <Button className="ml-auto" onClick={() => onEncaisser(billed)}>
-              <Plus className="mr-1 h-4 w-4" /> Encaisser
+              <Wallet className="h-4 w-4" /> Encaisser
             </Button>
           )}
         </CardContent>
-      </Card>
 
-      {/* Secretary note — it belongs to the family, so it is shown once here
-          rather than repeated on every child. */}
-      {family.note && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <FileText className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <div className="font-medium">Note du secrétaire</div>
-            <div className="whitespace-pre-wrap">{family.note}</div>
-          </div>
-        </div>
-      )}
-
-      {/* What the household owes. Before anything is billed the four figures
-          would all read "—", which says nothing — so the card states what is
-          actually pending instead. */}
-      <Card>
-        <CardContent className="p-5">
+        {/* Combien. Before anything is billed the figures would all read "—",
+            which says nothing — so the strip states what is pending instead. */}
+        <div className="border-t border-border/60 px-5 py-4">
           {family.total > 0 ? (
-            <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <Figure label="Total facturé" value={money(family.total)} icon={Receipt} tone="neutral" />
-                <Figure label="Payé" value={money(family.paid)} icon={Check} tone="good" />
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+              <div className="flex flex-wrap gap-x-8 gap-y-3">
                 <Figure
                   label="Reste dû"
                   value={money(family.reste)}
-                  icon={Wallet}
                   // Only green when the family is genuinely clear: 0 DH owed on
                   // the billed part while other children await invoicing is not
                   // "nothing to collect".
-                  tone={
-                    family.reste > 0 ? 'warn' : family.unbilled > 0 ? 'neutral' : 'good'
-                  }
+                  tone={family.reste > 0 ? 'warn' : family.unbilled > 0 ? 'neutral' : 'good'}
+                  strong
                 />
+                <Figure label="Payé" value={money(family.paid)} tone="good" />
+                <Figure label="Total facturé" value={money(family.total)} />
                 <Figure
                   label="À facturer"
                   value={family.unbilled ? `${family.unbilled} dossier(s)` : 'Aucun'}
-                  icon={FileText}
                   tone={family.unbilled ? 'warn' : 'muted'}
                 />
               </div>
+
               {/* ONE SEGMENT PER CHILD, not a percentage of money.
 
                   A money bar can only measure what has been billed, so a family
@@ -434,7 +439,7 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                   "100 % réglé" — and no caption undoes what a solid green bar
                   says. Counting children is something we actually know: two
                   green segments out of four cannot be read as "complete". */}
-              <div className="mt-4">
+              <div className="min-w-48 flex-1">
                 <div className="flex gap-1">
                   {children.map((d) => {
                     const f = d.facture;
@@ -446,7 +451,7 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                           !f ? 'à facturer' : settled ? 'réglé' : 'reste à payer'
                         }`}
                         className={cn(
-                          'h-2 flex-1 rounded-full transition-colors',
+                          'h-1.5 flex-1 rounded-full transition-colors',
                           !f
                             ? 'bg-amber-100 ring-1 ring-inset ring-amber-300'
                             : settled
@@ -466,29 +471,12 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                   {family.unbilled > 0 && (
                     <span className="text-amber-600">{family.unbilled} à facturer</span>
                   )}
-                  <span>
-                    · {money(family.paid)} / {money(family.total)} facturés
-                  </span>
                 </p>
               </div>
-
-              {family.unbilled > 0 && (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
-                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    <strong>
-                      {family.unbilled} dossier(s) sur {children.length} ne sont pas encore
-                      facturés
-                    </strong>{' '}
-                    — le total de la famille n'est pas définitif et le reste dû ci-dessus ne
-                    couvre pas ces enfants.
-                  </span>
-                </div>
-              )}
-            </>
+            </div>
           ) : (
             <div className="flex items-center gap-3 text-sm">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
                 <FileText className="h-4 w-4" />
               </span>
               <div>
@@ -499,13 +487,27 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
               </div>
             </div>
           )}
-        </CardContent>
+
+          {family.total > 0 && family.unbilled > 0 && (
+            <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700">
+              <FileText className="mt-px h-3.5 w-3.5 shrink-0" />
+              <span>
+                {family.unbilled} dossier(s) sur {children.length} ne sont pas encore facturés — le
+                total de la famille n'est pas définitif.
+              </span>
+            </p>
+          )}
+        </div>
       </Card>
+
+      {/* Secretary note — it belongs to the family, so it is shown once here
+          rather than repeated on every child. */}
+      {family.note && <SecretaryNote note={family.note} />}
 
       {/* One child at a time. The strip is the navigation AND the status board. */}
       <Card>
         <CardContent className="p-0">
-          <div className="flex flex-wrap gap-2 border-b bg-muted/30 p-3">
+          <div className="flex flex-wrap gap-2 border-b border-border/60 bg-muted/30 p-3">
             {children.map((d) => (
               <ChildTab
                 key={d.id}
@@ -518,7 +520,7 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
 
           {active && (
             <div className="p-5">
-              <div className="mb-4 flex flex-wrap items-center gap-2 border-b pb-3">
+              <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
                 <h2 className="text-base font-semibold">
                   {active.lastName} {active.firstName}
                 </h2>
@@ -528,9 +530,9 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
                   {STATUS_LABEL[active.status] ?? active.status}
                 </Badge>
                 {active.facture && (
-                  <span className="ml-auto text-sm">
+                  <span className="ml-auto text-sm tabular-nums">
                     <span className="text-muted-foreground">{active.facture.number} — </span>
-                    <span className="font-medium text-green-700">
+                    <span className="font-semibold text-green-700">
                       {money(active.facture.paidAmount)}
                     </span>
                     <span className="text-muted-foreground">
@@ -550,6 +552,19 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
       </Card>
 
       {dialog}
+    </div>
+  );
+}
+
+/** The secretary's note, one treatment wherever it appears. */
+function SecretaryNote({ note }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900">
+      <FileText className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>
+        <div className="font-medium">Note du secrétaire</div>
+        <div className="whitespace-pre-wrap">{note}</div>
+      </div>
     </div>
   );
 }
@@ -594,7 +609,7 @@ function ChildTab({ dossier: d, active, onClick }) {
 }
 
 /** Initials avatar for the parent (same treatment as the prospects list). */
-function Initials({ name }) {
+function Initials({ name, className }) {
   const initials = (name || '')
     .split(/\s+/)
     .filter(Boolean)
@@ -602,33 +617,41 @@ function Initials({ name }) {
     .map((s) => s[0]?.toUpperCase())
     .join('');
   return (
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+    <span
+      className={cn(
+        'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary',
+        className
+      )}
+    >
       {initials || <Users className="h-5 w-5" />}
     </span>
   );
 }
 
 const FIGURE_TONE = {
-  good: 'bg-green-100 text-green-700',
-  warn: 'bg-amber-100 text-amber-700',
-  neutral: 'bg-blue-100 text-blue-600',
-  muted: 'bg-muted text-muted-foreground',
+  good: 'text-green-700',
+  warn: 'text-amber-600',
+  neutral: 'text-foreground',
+  muted: 'text-muted-foreground',
 };
 
-function Figure({ label, value, icon: Icon, tone = 'neutral' }) {
+/**
+ * A figure of the household's balance. No coloured icon tile: four of them side
+ * by side turned the card into a colour chart in which nothing stood out. The
+ * one number that decides the conversation — the reste dû — is simply bigger.
+ */
+function Figure({ label, value, tone = 'neutral', strong = false }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span
+    <div className="min-w-0">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div
         className={cn(
-          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+          'truncate font-semibold tabular-nums',
+          strong ? 'text-2xl' : 'text-lg',
           FIGURE_TONE[tone]
         )}
       >
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="truncate text-lg font-semibold">{value}</div>
+        {value}
       </div>
     </div>
   );
@@ -647,7 +670,7 @@ function EncaissementsJournal({ canWrite }) {
   if (!data?.encaissements?.length) {
     return (
       <Card>
-        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
           Aucun encaissement de scolarité enregistré.
         </CardContent>
       </Card>
@@ -661,14 +684,18 @@ function EncaissementsJournal({ canWrite }) {
     });
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="mb-3 flex flex-wrap items-baseline gap-3 text-sm">
-          <span className="text-muted-foreground">{data.count} encaissement(s)</span>
-          <span className="font-semibold">Total : {money(data.total)}</span>
-          {Object.entries(data.byMethod || {}).map(([m, v]) => (
-            <Badge key={m} variant="muted">{m} : {money(v)}</Badge>
-          ))}
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-b border-border/60 px-5 py-4">
+          <span className="text-lg font-bold tabular-nums">{money(data.total)}</span>
+          <span className="text-sm text-muted-foreground">
+            sur {data.count} encaissement(s)
+          </span>
+          <div className="ml-auto flex flex-wrap gap-1">
+            {Object.entries(data.byMethod || {}).map(([m, v]) => (
+              <Badge key={m} variant="muted">{m} : {money(v)}</Badge>
+            ))}
+          </div>
         </div>
         <Table>
           <TableHeader>
@@ -694,7 +721,7 @@ function EncaissementsJournal({ canWrite }) {
                     </div>
                   )}
                 </TableCell>
-                <TableCell>{fmt(e.paidAt)}</TableCell>
+                <TableCell className="whitespace-nowrap text-muted-foreground">{fmt(e.paidAt)}</TableCell>
                 <TableCell>
                   {e.inscription?.lastName} {e.inscription?.firstName}
                   <span className="ml-1 text-xs text-muted-foreground">
@@ -704,8 +731,8 @@ function EncaissementsJournal({ canWrite }) {
                 <TableCell className="text-xs text-muted-foreground">
                   {(e.allocations || []).map((a) => a.echeance?.label).filter(Boolean).join(' · ') || '—'}
                 </TableCell>
-                <TableCell>{e.method}</TableCell>
-                <TableCell className="text-right font-medium">{money(e.amount)}</TableCell>
+                <TableCell className="text-muted-foreground">{e.method}</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">{money(e.amount)}</TableCell>
                 {canWrite && (
                   <TableCell className="text-right">
                     <Button variant="ghost" size="icon" title="Supprimer" onClick={() => del(e)}>
