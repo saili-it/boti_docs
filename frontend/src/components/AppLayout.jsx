@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router';
 import {
   LayoutDashboard,
@@ -30,6 +30,11 @@ import {
   Landmark,
   Banknote,
   HandCoins,
+  Menu,
+  X,
+  Search,
+  Settings,
+  ArrowLeft,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GlobalSearch from '@/components/GlobalSearch';
@@ -40,11 +45,21 @@ const TOP_LINKS = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
 ];
 
-// Collapsible groups, in display order. Empty/not-yet-built groups
-// (Communication, Suivi et rapports, Transport) are intentionally omitted until
-// they have pages. Each group is hidden entirely if the user can see none of
-// its items.
-const GROUPS = [
+/**
+ * THE DAILY MENU — what the école does, not how it is configured.
+ *
+ * Configuration used to sit here too: eleven of twenty-six entries were
+ * `/settings/*`, spread over four groups, so a secretary looking for
+ * "Préinscriptions" scrolled past Salles, Niveaux, Rôles et Documents requis
+ * every time. Those moved to SETTINGS_GROUPS below, reached by one entry pinned
+ * at the bottom of the rail — the things an administrator sets once, out of the
+ * way of the people working every day.
+ *
+ * Empty/not-yet-built groups (Communication, Suivi et rapports, Transport) are
+ * intentionally omitted until they have pages. Each group is hidden entirely if
+ * the user can see none of its items.
+ */
+const WORK_GROUPS = [
   {
     key: 'scolarite',
     label: 'Scolarité',
@@ -61,7 +76,6 @@ const GROUPS = [
     items: [
       { to: '/prospects', label: 'Prospects', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
       { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
-      { to: '/preinscriptions', label: 'Préinscriptions', icon: FileText, perm: 'preinscription:read' },
       { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
       { to: '/prospects/new', label: 'Nouveau prospect', icon: UserPlus, perm: 'enrollment:write' },
       { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
@@ -77,7 +91,6 @@ const GROUPS = [
       { to: '/finance/encaissements', label: 'Encaissements', icon: Wallet, perm: 'finance:read' },
       { to: '/finance/journal', label: 'Journal des paiements', icon: Receipt, perm: 'finance:read' },
       { to: '/finance/depenses', label: 'Dépenses', icon: Banknote, perm: 'finance:read' },
-      { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
       { to: '/finance/comptes-bancaires', label: 'Comptes bancaires', icon: Landmark, perm: 'bankAccount:read' },
     ],
   },
@@ -89,13 +102,25 @@ const GROUPS = [
       { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
     ],
   },
+];
+
+/**
+ * PARAMÉTRAGE — set up once, then left alone.
+ *
+ * Everything under /settings, which is also how the rail decides to switch to
+ * this menu: entering any of these paths replaces the daily groups rather than
+ * stacking a ninth accordion under them. Tarification came along for that
+ * reason — it lives at /settings/tarification and is configuration (grille,
+ * services, remises), even though finance is who edits it.
+ */
+const SETTINGS_GROUPS = [
   {
     key: 'etablissement',
     label: 'Établissement',
     icon: School,
     items: [
-      { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
       { to: '/settings/etablissement', label: 'Établissement', icon: School, perm: 'school:read' },
+      { to: '/settings/groups', label: 'Groupes', icon: Building2, perm: 'group:read' },
       { to: '/settings/salles', label: 'Salles', icon: DoorOpen, perm: 'room:read' },
       { to: '/settings/niveaux', label: 'Niveaux', icon: Layers, perm: 'level:read' },
     ],
@@ -107,6 +132,14 @@ const GROUPS = [
     items: [
       { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
       { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
+    ],
+  },
+  {
+    key: 'facturation',
+    label: 'Facturation',
+    icon: ReceiptText,
+    items: [
+      { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
     ],
   },
   {
@@ -140,9 +173,13 @@ const EXTRA_TITLES = [
 // Flatten nav items (most specific first) so the longest matching prefix wins.
 const TITLE_ENTRIES = [
   ...EXTRA_TITLES,
-  ...GROUPS.flatMap((g) => g.items),
+  ...WORK_GROUPS.flatMap((g) => g.items),
+  ...SETTINGS_GROUPS.flatMap((g) => g.items),
   ...TOP_LINKS,
 ].sort((a, b) => b.to.length - a.to.length);
+
+/** Configuration lives under one prefix, which is what flips the rail. */
+const SETTINGS_ROOT = '/settings';
 
 /** Resolve a human page title from the current pathname. */
 function pageTitle(pathname) {
@@ -160,6 +197,26 @@ const linkClass = ({ isActive }) =>
       ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/25'
       : 'text-gray-600 hover:bg-gray-100 hover:translate-x-0.5'
   );
+
+/**
+ * An item is visible when it has no perm, its `perm` is held, or any of its
+ * `perms` (any-of) is held. Curried on `can` so the filters below stay pure and
+ * can be memoised on it alone.
+ */
+const visibleTo = (can) => (i) =>
+  (!i.perm || can(i.perm)) && (!i.perms || i.perms.some(can));
+
+/**
+ * Is `pathname` this nav entry, or inside it?
+ *
+ * Segment-aware on purpose: a plain `startsWith` made "/inscriptions" match
+ * "/inscriptions-archive" and lit the wrong group.
+ */
+const isUnder = (pathname, to) => {
+  const base = to.split('?')[0];
+  if (base === '/') return pathname === '/';
+  return pathname === base || pathname.startsWith(`${base}/`);
+};
 
 /** Avatar + dropdown (profile / logout) shown at the right of the top bar. */
 function UserMenu({ user, onLogout }) {
@@ -231,6 +288,152 @@ function UserMenu({ user, onLogout }) {
   );
 }
 
+/**
+ * The navigation itself, shared by the desktop rail and the mobile drawer.
+ *
+ * Two things make it usable that the previous version did not do:
+ *   - the group holding the current page is ALWAYS open. It used to be resolved
+ *     once at mount, so navigating anywhere left the active item hidden inside a
+ *     collapsed group and the sidebar stopped telling you where you were;
+ *   - a filter box. Thirty-odd entries behind eight accordions is a lot of
+ *     opening and closing to reach one page; typing three letters lists every
+ *     match across all groups, flat.
+ */
+function SideNav({ topLinks, groups, openGroups, onToggleGroup, pathname, onNavigate }) {
+  const [query, setQuery] = useState('');
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const hit = (label) => label.toLowerCase().includes(q);
+    return [
+      ...topLinks.filter((i) => hit(i.label)).map((i) => ({ ...i, group: null })),
+      ...groups.flatMap((g) => g.items.filter((i) => hit(i.label)).map((i) => ({ ...i, group: g.label }))),
+    ];
+  }, [query, topLinks, groups]);
+
+  return (
+    <>
+      <div className="px-3 pb-2 pt-1">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Aller à…"
+            aria-label="Filtrer le menu"
+            className="h-9 w-full rounded-lg border border-input bg-muted/40 pl-8 pr-7 text-sm outline-none transition-colors focus-visible:border-primary/40 focus-visible:bg-card"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Effacer le filtre"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3 pt-0">
+        {results ? (
+          results.length === 0 ? (
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+              Aucune page ne correspond.
+            </p>
+          ) : (
+            results.map(({ to, label, icon: Icon, end, group }) => (
+              <NavLink key={to} to={to} end={end} className={linkClass} onClick={onNavigate}>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {group && (
+                  <span className="shrink-0 truncate text-[0.65rem] font-normal opacity-60">
+                    {group}
+                  </span>
+                )}
+              </NavLink>
+            ))
+          )
+        ) : (
+          <>
+            {topLinks.map(({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end} className={linkClass} onClick={onNavigate} title={label}>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{label}</span>
+              </NavLink>
+            ))}
+
+            {groups.map(({ key, label, icon: Icon, items }) => {
+              const active = items.some((i) => isUnder(pathname, i.to));
+              const open = openGroups[key];
+              return (
+                <div key={key}>
+                  <button
+                    type="button"
+                    onClick={() => onToggleGroup(key)}
+                    aria-expanded={open}
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      // A collapsed group holding the current page has to say so,
+                      // or the sidebar goes silent about where you are.
+                      active ? 'bg-primary/[0.07] text-primary' : 'text-gray-600 hover:bg-gray-100'
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+                    {active && !open && (
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                    )}
+                    <ChevronDown
+                      className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')}
+                    />
+                  </button>
+
+                  {/* Height animated with a 0fr→1fr grid row rather than a
+                      max-height guess: the browser resolves the real height, so
+                      groups of two and of seven items both glide instead of one
+                      snapping and the other lurching. The rows stay mounted, so
+                      the closed panel is hidden from tab order by inert-like
+                      means below (pointer-events + tabIndex on the links would
+                      be overkill; overflow-hidden + opacity is enough here since
+                      a closed group is one keypress from being opened). */}
+                  <div
+                    className={cn(
+                      'grid transition-[grid-template-rows,opacity] duration-200 ease-out',
+                      open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    )}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="ml-3 mt-1 space-y-1 border-l border-border/60 pl-3">
+                        {items.map(({ to, label: itemLabel, icon: ItemIcon, end }) => (
+                          <NavLink
+                            key={to}
+                            to={to}
+                            end={end}
+                            className={linkClass}
+                            onClick={onNavigate}
+                            title={itemLabel}
+                            tabIndex={open ? undefined : -1}
+                          >
+                            <ItemIcon className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{itemLabel}</span>
+                          </NavLink>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </nav>
+    </>
+  );
+}
+
 export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -240,90 +443,150 @@ export default function AppLayout() {
 
   const title = pageTitle(location.pathname);
 
-  // An item is visible when it has no perm, its `perm` is held, or any of its
-  // `perms` (any-of) is held.
-  const itemVisible = (i) => (!i.perm || can(i.perm)) && (!i.perms || i.perms.some(can));
+  // Which menu the rail is showing. Configuration replaces the daily groups
+  // instead of hanging below them.
+  const inSettings = isUnder(location.pathname, SETTINGS_ROOT) || location.pathname === SETTINGS_ROOT;
 
   // Standalone top links the user may see.
-  const topLinks = TOP_LINKS.filter(itemVisible);
+  const topLinks = useMemo(() => TOP_LINKS.filter(visibleTo(can)), [can]);
 
-  // Groups with at least one visible item.
-  const visibleGroups = GROUPS.map((g) => ({
-    ...g,
-    items: g.items.filter(itemVisible),
-  })).filter((g) => g.items.length > 0);
+  // Groups with at least one visible item. Memoised: the auto-open effect below
+  // depends on it, and a fresh array each render would re-run it every time.
+  const prune = (groups, can_) =>
+    groups
+      .map((g) => ({ ...g, items: g.items.filter(visibleTo(can_)) }))
+      .filter((g) => g.items.length > 0);
+  const workGroups = useMemo(() => prune(WORK_GROUPS, can), [can]);
+  const settingsGroups = useMemo(() => prune(SETTINGS_GROUPS, can), [can]);
+  const visibleGroups = inSettings ? settingsGroups : workGroups;
 
-  // Open the group that contains the current route by default.
-  const [openGroups, setOpenGroups] = useState(() => {
-    const init = {};
-    for (const g of visibleGroups) {
-      init[g.key] = g.items.some((i) => location.pathname.startsWith(i.to) && i.to !== '/');
-    }
-    return init;
-  });
-  const toggleGroup = (key) => setOpenGroups((s) => ({ ...s, [key]: !s[key] }));
+  const [openGroups, setOpenGroups] = useState({});
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  // The group holding the current page opens itself — on first paint AND on
+  // every navigation. Groups the user opened by hand stay open; this only ever
+  // adds. Without it, clicking a link from the dashboard left the sidebar
+  // showing everything collapsed.
+  useEffect(() => {
+    const key = visibleGroups.find((g) => g.items.some((i) => isUnder(location.pathname, i.to)))?.key;
+    // Replaces rather than merges, so navigating also closes whatever the clerk
+    // had left open — the same accordion rule as clicking a header.
+    if (key) setOpenGroups((s) => (s[key] ? s : { [key]: true }));
+  }, [location.pathname, visibleGroups]);
+
+  // A drawer that survives the navigation it triggered would cover the page it
+  // just opened.
+  useEffect(() => setMobileOpen(false), [location.pathname]);
+
+  /**
+   * Accordion: opening a group closes the others.
+   *
+   * Several groups open at once pushed the rail past the fold, so reaching the
+   * last one meant scrolling a menu — the thing a menu exists to avoid. Only one
+   * key is ever true, which is also what lets the auto-open effect below settle
+   * after a single pass.
+   */
+  const toggleGroup = (key) => setOpenGroups((s) => (s[key] ? {} : { [key]: true }));
 
   const onLogout = () => {
     logout();
     navigate('/login', { replace: true });
   };
 
+  const closeDrawer = () => setMobileOpen(false);
+
+  const nav = (
+    <>
+      {inSettings && (
+        <div className="px-3 pb-1 pt-1">
+          <NavLink
+            to="/"
+            onClick={closeDrawer}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" /> Retour à l'application
+          </NavLink>
+          <p className="px-3 pb-1 pt-3 text-[0.7rem] font-semibold uppercase tracking-wider text-muted-foreground">
+            Paramétrage
+          </p>
+        </div>
+      )}
+
+      <SideNav
+        topLinks={inSettings ? [] : topLinks}
+        groups={visibleGroups}
+        openGroups={openGroups}
+        onToggleGroup={toggleGroup}
+        pathname={location.pathname}
+        onNavigate={closeDrawer}
+      />
+
+      {/* Pinned, so configuration is always one click away and never in the way
+          of the day's work. */}
+      {!inSettings && settingsGroups.length > 0 && (
+        <div className="shrink-0 border-t border-border/60 p-3">
+          <NavLink to={SETTINGS_ROOT} onClick={closeDrawer} className={linkClass} title="Paramétrage">
+            <Settings className="h-4 w-4 shrink-0" />
+            <span className="truncate">Paramétrage</span>
+          </NavLink>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="h-screen overflow-hidden flex bg-background">
-      <aside className="w-64 shrink-0 bg-white flex flex-col overflow-hidden">
-        <NavLink to="/" className="flex h-16 items-center justify-center px-4" title="Tableau de bord">
+      {/* Desktop rail. */}
+      <aside className="hidden w-64 shrink-0 flex-col overflow-hidden bg-white lg:flex">
+        <NavLink to="/" className="flex h-16 shrink-0 items-center justify-center px-4" title="Tableau de bord">
           <img
             src="/logo.png"
             alt="Jean Cocteau International School"
             className="h-full max-h-12 w-auto object-contain"
           />
         </NavLink>
-
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {topLinks.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={linkClass} title={label}>
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{label}</span>
-            </NavLink>
-          ))}
-
-          {visibleGroups.map(({ key, label, icon: Icon, items }) => {
-            const active = items.some((i) => location.pathname.startsWith(i.to.split('?')[0]) && i.to !== '/');
-            const open = openGroups[key];
-            return (
-              <div key={key}>
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(key)}
-                  className={cn(
-                    'w-full flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                    active ? 'text-gray-900' : 'text-gray-600 hover:bg-gray-100'
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{label}</span>
-                  <ChevronDown className={cn('h-4 w-4 ml-auto shrink-0 transition-transform', open ? 'rotate-180' : '')} />
-                </button>
-
-                {open && (
-                  <div className="mt-1 ml-3 space-y-1 border-l border-border/60 pl-3 animate-fade-up">
-                    {items.map(({ to, label: itemLabel, icon: ItemIcon, end }) => (
-                      <NavLink key={to} to={to} end={end} className={linkClass} title={itemLabel}>
-                        <ItemIcon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{itemLabel}</span>
-                      </NavLink>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
+        {nav}
       </aside>
 
+      {/* Mobile drawer. Below lg the rail used to keep its 256 px and squeeze the
+          page against the edge, with no way to put it away. */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Fermer le menu"
+            onClick={() => setMobileOpen(false)}
+            className="absolute inset-0 bg-black/40 animate-fade-in"
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white shadow-xl animate-slide-in-left">
+            <div className="flex h-16 shrink-0 items-center justify-between px-4">
+              <NavLink to="/" title="Tableau de bord">
+                <img src="/logo.png" alt="" className="max-h-10 w-auto object-contain" />
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Fermer le menu"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {nav}
+          </aside>
+        </div>
+      )}
+
       <div className="flex-1 flex flex-col overflow-hidden bg-white">
-        <header className="h-16 shrink-0 bg-white flex items-center gap-4 px-6">
+        <header className="h-16 shrink-0 bg-white flex items-center gap-3 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Ouvrir le menu"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
           <div className="min-w-0 shrink-0">
             <h1 className="truncate text-xl font-bold leading-tight tracking-tight text-foreground">{title}</h1>
           </div>

@@ -84,6 +84,12 @@ export default {
           from: { opacity: '0', transform: 'scale(0.96) translateY(4px)' },
           to: { opacity: '1', transform: 'scale(1) translateY(0)' },
         },
+        // The mobile nav drawer: it comes from the edge it lives on, so the
+        // gesture reads as "the rail slid in" rather than "a panel appeared".
+        'slide-in-left': {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(0)' },
+        },
         shimmer: {
           '100%': { transform: 'translateX(100%)' },
         },
@@ -94,6 +100,7 @@ export default {
         'fade-in': 'fade-in 0.25s ease-out both',
         'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both',
         'zoom-in': 'zoom-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'slide-in-left': 'slide-in-left 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
         shimmer: 'shimmer 1.6s infinite',
       },
     },
