@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router';
 import {
   Wallet, ArrowLeft, FileText, Trash2, Users, Phone, Mail, ChevronRight, HandCoins,
@@ -102,7 +102,7 @@ export default function EncaissementsPage() {
         family={family}
         canWrite={canWrite}
         onBack={() => setQuery(null, null)}
-        onEncaisser={(dossiers) => setEncaissing({ dossiers })}
+        onEncaisser={(dossiers, inscription) => setEncaissing({ dossiers, inscription })}
         onGenerated={() => setStatus('validated')}
         dialog={
           encaissing && (
@@ -352,6 +352,21 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
     children.find((d) => d.facture && d.facture.paidAmount < d.facture.totalAmount) ??
     children[0];
 
+  /**
+   * PIN the resolved child.
+   *
+   * The default above answers "who needs attention" — and the moment the clerk
+   * settles that child, they stop needing attention and the derivation picks
+   * someone else. Encaisser oumaima's facture and the fiche jumped to the first
+   * sibling, mid-workflow, with the signature still to do.
+   *
+   * Resolving once and storing it makes the tab the clerk's, not the data's.
+   * Only fires while nothing is chosen, so it never fights a click.
+   */
+  useEffect(() => {
+    if (!openChild && active?.id) setOpenChild(active.id);
+  }, [openChild, active?.id]);
+
   if (!family) {
     return (
       <div className="space-y-4">
@@ -401,8 +416,11 @@ function ParentFiche({ family, canWrite, onBack, onEncaisser, onGenerated, dialo
               )}
             </div>
           </div>
+          {/* Ouvre sur l'enfant affiché : le clerc le regarde déjà, lui
+              redemander lequel dans une liste de quatre est une question dont
+              il a la réponse sous les yeux. */}
           {canWrite && billed.length > 0 && (
-            <Button className="ml-auto" onClick={() => onEncaisser(billed)}>
+            <Button className="ml-auto" onClick={() => onEncaisser(billed, active)}>
               <Wallet className="h-4 w-4" /> Encaisser
             </Button>
           )}
