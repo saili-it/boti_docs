@@ -16,6 +16,12 @@ import {
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 import { remiseService } from './remise.service.js';
 import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
+import { refreshFactureCaches, syncReceipt, stillOwed } from './caches.js';
+import { REGLEMENT_STATUS, initialStatus } from '../constants/reglement.js';
+
+// syncReceipt a déménagé dans caches.js, avec le reste de l'arithmétique de
+// solde. Ré-exporté ici : c'est par ce chemin que l'échéancier l'importait.
+export { syncReceipt };
 
 /**
  * The lines a facture is made of, and what it comes to.
@@ -119,7 +125,7 @@ export const billingService = {
    * first, with the facture number + the élève/candidat it belongs to. Optional
    * date-range and method filters. Also returns totals (global + per method).
    */
-  async listPayments(scope, { from, to, method, q } = {}) {
+  async listPayments(scope, { from, to, method, q, status, levelId, academicYearId } = {}) {
     // Search by student (inscription name) OR parent (contact snapshot or the
     // linked prospect's name/phone).
     const inscriptionFilter = inscriptionSearchFilter(q);
@@ -128,18 +134,34 @@ export const billingService = {
     // facture instalments (the inscription commande) and scolarité encaissements
     // (the échéancier). They are separate tables, merged here so the filters,
     // the total and the per-method breakdown all cover everything.
-    const INSCRIPTION_SELECT = INSCRIPTION_PARTY_SELECT;
+    const INSCRIPTION_SELECT = {
+      ...INSCRIPTION_PARTY_SELECT,
+      matricule: true,
+      // Pas de colonne « Massar » : le numéro national de l'élève n'existe nulle
+      // part dans le modèle (seuls le niveau et la classe portent un libellé
+      // Massar). Afficher une colonne vide serait pire que ne pas l'afficher.
+      level: { select: { id: true, labelFr: true } },
+      academicYear: { select: { id: true, label: true } },
+    };
     const dateFilter = paidAtRange(from, to);
+    // Le dossier : niveau et année, que l'écran propose en filtres.
+    const insWhere = {
+      ...(inscriptionFilter ?? {}),
+      ...(levelId ? { levelId } : {}),
+      ...(academicYearId ? { academicYearId } : {}),
+    };
+    const hasInsFilter = Object.keys(insWhere).length > 0;
 
     const [payments, encaissements] = await Promise.all([
       prisma.payment.findMany({
         where: {
           facture: {
             schoolId: scope,
-            ...(inscriptionFilter ? { inscription: inscriptionFilter } : {}),
+            ...(hasInsFilter ? { inscription: insWhere } : {}),
           },
           ...dateFilter,
           ...(method ? { method } : {}),
+          ...(status ? { status } : {}),
         },
         orderBy: { paidAt: 'desc' },
         include: {
@@ -149,9 +171,10 @@ export const billingService = {
       prisma.encaissement.findMany({
         where: {
           schoolId: scope,
-          ...(inscriptionFilter ? { inscription: inscriptionFilter } : {}),
+          ...(hasInsFilter ? { inscription: insWhere } : {}),
           ...dateFilter,
           ...(method ? { method } : {}),
+          ...(status ? { status } : {}),
         },
         orderBy: { paidAt: 'desc' },
         include: {
@@ -160,6 +183,26 @@ export const billingService = {
         },
       }),
     ]);
+
+    /** Ce qu'un dossier apporte à sa ligne de journal. */
+    const dossier = (ins) => ({
+      ...party(ins),
+      matricule: ins?.matricule ?? null,
+      level: ins?.level?.labelFr ?? null,
+      promotion: ins?.academicYear?.label ?? null,
+    });
+
+    /** Ce que le cycle de vie d'un règlement ajoute à sa ligne. */
+    const lifecycle = (r) => ({
+      status: r.status,
+      recordedAt: r.createdAt,
+      recordedByLabel: r.recordedByLabel ?? null,
+      validatedAt: r.validatedAt ?? null,
+      validatedByLabel: r.validatedByLabel ?? null,
+      cancelledAt: r.cancelledAt ?? null,
+      cancelledByLabel: r.cancelledByLabel ?? null,
+      cancelReason: r.cancelReason ?? null,
+    });
 
     const rows = [
       ...payments.map((p) => ({
@@ -174,7 +217,8 @@ export const billingService = {
         factureNumber: p.facture?.number ?? null,
         label: p.facture?.number ?? 'Facture',
         detail: "Frais d'inscription",
-        ...party(p.facture?.inscription),
+        ...dossier(p.facture?.inscription),
+        ...lifecycle(p),
       })),
       ...encaissements.map((e) => ({
         id: e.id,
@@ -191,15 +235,55 @@ export const billingService = {
           .map((a) => a.echeance?.label)
           .filter(Boolean)
           .join(' · ') || 'Scolarité',
-        ...party(e.inscription),
+        ...dossier(e.inscription),
+        ...lifecycle(e),
       })),
     ].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
 
-    const total = round2(rows.reduce((s, r) => s + r.amount, 0));
-    const byMethod = {};
-    for (const r of rows) byMethod[r.method] = round2((byMethod[r.method] ?? 0) + r.amount);
+    /**
+     * Les totaux, ventilés par état.
+     *
+     * Un règlement annulé reste au journal — c'est le sujet même de l'écran —
+     * mais il ne doit compter dans aucune recette. Il est donc porté en NÉGATIF
+     * dans sa propre colonne, à côté de ce qui est réellement encaissé et de ce
+     * qui attend encore d'être constaté en banque. Trois colonnes plutôt qu'un
+     * total unique : « 427 750 » ne dit pas si les 35 600 de chèques annulés
+     * sont dedans ou non, et c'est exactement la question qu'on pose au
+     * comptable en fin de mois.
+     */
+    const empty = () => ({ regle: 0, attente: 0, annule: 0, total: 0 });
+    const bucketOf = (r) =>
+      r.status === REGLEMENT_STATUS.CANCELLED
+        ? 'annule'
+        : r.status === REGLEMENT_STATUS.PENDING
+          ? 'attente'
+          : 'regle';
 
-    return { payments: rows, total, count: rows.length, byMethod };
+    const byMethod = {};
+    const totals = empty();
+    for (const r of rows) {
+      const bucket = bucketOf(r);
+      // Une annulation est comptée en négatif : c'est ce que le récapitulatif
+      // doit soustraire pour retomber sur l'argent réellement entré.
+      const signed = bucket === 'annule' ? -r.amount : r.amount;
+      byMethod[r.method] ??= empty();
+      byMethod[r.method][bucket] = round2(byMethod[r.method][bucket] + signed);
+      totals[bucket] = round2(totals[bucket] + signed);
+    }
+    // Le total d'une ligne = ce qui est acquis, annulations déduites. Les
+    // règlements en attente n'y figurent pas : ce n'est pas encore de l'argent.
+    for (const m of Object.values(byMethod)) m.total = round2(m.regle + m.annule);
+    totals.total = round2(totals.regle + totals.annule);
+
+    return {
+      payments: rows,
+      // `total` garde son sens historique — l'argent acquis — pour les écrans
+      // qui l'affichent déjà.
+      total: totals.total,
+      count: rows.length,
+      byMethod,
+      totals,
+    };
   },
 
   /** Fetch the facture for an inscription (the dossier's commande). */
@@ -442,7 +526,7 @@ export const billingService = {
    * Record one installment against a facture. Recomputes paidAmount and the
    * status (unpaid -> partial -> paid). Cannot pay a signed facture or overpay.
    */
-  async addPayment(scope, factureId, data) {
+  async addPayment(scope, factureId, data, actor = {}) {
     const facture = await this.getFacture(scope, factureId);
     // A signed facture may still receive payments: signing no longer requires
     // full payment (the élève is created whatever the parent has paid), so the
@@ -452,7 +536,10 @@ export const billingService = {
     const amount = round2(data.amount);
     if (amount <= 0) throw new BadRequestError('Le montant du paiement doit être positif');
 
-    const balance = round2(facture.totalAmount - facture.paidAmount - Number(facture.creditAmount ?? 0));
+    // Ce qui reste vraiment à réclamer déduit aussi les chèques en attente :
+    // une somme déjà réservée par un règlement non validé n'est pas encaissable
+    // une seconde fois.
+    const balance = stillOwed(facture);
     if (amount > balance + 0.001) {
       throw new BadRequestError(
         `Le paiement ${amount} dépasse le solde restant ${balance}`
@@ -464,17 +551,20 @@ export const billingService = {
       // so two payments racing would each see the same solde and both pass.
       const fresh = await tx.facture.findUnique({
         where: { id: factureId },
-        select: { totalAmount: true, paidAmount: true, creditAmount: true },
+        select: {
+          totalAmount: true, paidAmount: true, creditAmount: true, pendingAmount: true,
+        },
       });
-      const freshBalance = round2(
-        Number(fresh.totalAmount) - Number(fresh.paidAmount) - Number(fresh.creditAmount ?? 0)
-      );
+      const freshBalance = stillOwed(fresh);
       if (amount > freshBalance + 0.001) {
         throw new ConflictError(
           `La facture a été réglée entre-temps (il ne reste que ${freshBalance} DH). Rechargez.`
         );
       }
 
+      // Espèces et carte : acquises au comptoir. Chèque et virement :
+      // enregistrés, en attente que l'administration les constate en banque.
+      const status = initialStatus(data.method ?? 'cash');
       await tx.payment.create({
         data: {
           factureId,
@@ -483,31 +573,18 @@ export const billingService = {
           reference: data.reference ?? null,
           paidAt: data.paidAt ?? new Date(),
           note: data.note ?? null,
+          status,
+          validatedAt: status === REGLEMENT_STATUS.VALIDATED ? (data.paidAt ?? new Date()) : null,
+          recordedById: actor.userId ?? null,
+          recordedByLabel: actor.label ?? null,
         },
       });
 
-      const paidAmount = round2(Number(fresh.paidAmount) + amount);
-      // 'signed' is terminal — a late payment on a signed facture must not
-      // demote it back to paid/partial (the élève already exists).
-      // Ce qui SOLDE = argent reçu + crédit imputé. syncReceipt ne reçoit que
-      // paidAmount, plus bas : le reçu n'annonce que de l'argent réel.
-      const covered = round2(paidAmount + Number(fresh.creditAmount ?? 0));
-      let status = facture.status;
-      if (status !== FACTURE_STATUS.SIGNED) {
-        status =
-          covered >= round2(facture.totalAmount)
-            ? FACTURE_STATUS.PAID
-            : covered > 0
-              ? FACTURE_STATUS.PARTIAL
-              : FACTURE_STATUS.UNPAID;
-      }
-
-      await syncReceipt(tx, factureId, paidAmount);
-      return tx.facture.update({
-        where: { id: factureId },
-        data: { paidAmount, status },
-        include: FACTURE_INCLUDE,
-      });
+      // Les caches se recalculent depuis les lignes : c'est ce qui permet aux
+      // trois états de coexister sans qu'une transition oubliée laisse un solde
+      // faux, et ce qui garde le reçu aligné sur l'argent réellement encaissé.
+      await refreshFactureCaches(tx, factureId);
+      return tx.facture.findUnique({ where: { id: factureId }, include: FACTURE_INCLUDE });
     });
   },
 
@@ -536,44 +613,12 @@ export const billingService = {
 
     return prisma.$transaction(async (tx) => {
       await tx.payment.delete({ where: { id: paymentId } });
-      const paidAmount = round2(Number(payment.facture.paidAmount) - Number(payment.amount));
-      await syncReceipt(tx, payment.factureId, paidAmount);
-      // 'signed' is terminal in both directions: removing money never un-signs a
-      // facture whose élève already exists.
-      const covered = round2(paidAmount + Number(payment.facture.creditAmount ?? 0));
-      const status =
-        payment.facture.status === FACTURE_STATUS.SIGNED
-          ? FACTURE_STATUS.SIGNED
-          : covered >= round2(Number(payment.facture.totalAmount))
-            ? FACTURE_STATUS.PAID
-            : covered > 0
-              ? FACTURE_STATUS.PARTIAL
-              : FACTURE_STATUS.UNPAID;
-      return tx.facture.update({
-        where: { id: payment.factureId },
-        data: { paidAmount, status },
-        include: FACTURE_INCLUDE,
-      });
+      await refreshFactureCaches(tx, payment.factureId);
+      return tx.facture.findUnique({ where: { id: payment.factureId }, include: FACTURE_INCLUDE });
     });
   },
 
 };
-
-/**
- * Keep the reçu in step with what the école has actually received.
- *
- * The reçu is issued at signature for the amount received SO FAR. Since signing
- * no longer waits for full payment, that was routinely 0,00 DH — and the
- * document then never moved, so a facture paid in full still carried a reçu
- * claiming nothing had been collected. A reçu must state the truth, so every
- * payment that changes the facture's total re-states it.
- *
- * updateMany, not update: a facture that has not been signed has no reçu yet,
- * and that is not an error.
- */
-export async function syncReceipt(tx, factureId, paidAmount) {
-  await tx.receipt.updateMany({ where: { factureId }, data: { amount: round2(paidAmount) } });
-}
 
 /**
  * The scolarité months collected up front on the facture, one line each.

@@ -41,6 +41,13 @@ export { default as reportRoutes } from './routes/report.routes.js';
 export { reportService } from './services/report.service.js';
 export { default as avoirRoutes } from './routes/avoir.routes.js';
 export { avoirService, AVOIR_MOTIFS } from './services/avoir.service.js';
+
+// Validation et annulation des règlements — le chèque devient de l'argent ici.
+export { default as reglementRoutes } from './routes/reglement.routes.js';
+export { reglementService } from './services/reglement.service.js';
+export {
+  REGLEMENT_STATUS, REGLEMENT_STATUSES, initialStatus, needsValidation,
+} from './constants/reglement.js';
 export {
   RECOUVREMENT_ACTIONS,
   RECOUVREMENT_RESULTS,

@@ -1,4 +1,4 @@
-import { activeSchoolId } from '@boti/core';
+import { activeSchoolId, userContext } from '@boti/core';
 import {
   createPaymentSchema,
   paymentsJournalQuery,
@@ -85,7 +85,10 @@ export default async function billingRoutes(fastify) {
   // Record an installment.
   fastify.post('/factures/:id/payments', canWrite, async (r, reply) => {
     const body = createPaymentSchema.parse(r.body);
-    const facture = await billingService.addPayment(scope(r), r.params.id, body);
+    const facture = await billingService.addPayment(scope(r), r.params.id, body, {
+      userId: userContext(r).userId,
+      label: body.actorLabel ?? null,
+    });
     return reply.code(201).send({ facture });
   });
 
@@ -114,7 +117,12 @@ export default async function billingRoutes(fastify) {
   // child, all in a single transaction.
   fastify.post('/collect', canWrite, async (r, reply) => {
     const body = collectSchema.parse(r.body);
-    return reply.code(201).send(await echeancierService.collect(scope(r), body));
+    return reply.code(201).send(
+      await echeancierService.collect(scope(r), body, {
+        userId: userContext(r).userId,
+        label: body.actorLabel ?? null,
+      })
+    );
   });
 
   // Delete an encaissement (correction) — the months it settled go back to due.

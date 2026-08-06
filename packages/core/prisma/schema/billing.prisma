@@ -22,6 +22,16 @@ model Facture {
   // Somme des avoirs imputés. SÉPARÉE de paidAmount, qui reste de l'argent
   // réellement reçu — c'est ce que le reçu imprime. Solde = total − payé − crédit.
   creditAmount Decimal @default(0) @db.Decimal(10, 2)
+  // Somme des règlements REÇUS MAIS PAS ENCORE VALIDÉS — les chèques et les
+  // virements, tant que l'administration n'a pas constaté l'encaissement.
+  //
+  // Troisième caisse, pour la même raison que creditAmount est la deuxième : un
+  // chèque n'est pas de l'argent. Le compter dans paidAmount ferait imprimer un
+  // reçu affirmant un encaissement que la banque n'a pas confirmé, et un chèque
+  // sans provision effacerait une créance. Il ne réduit donc pas le solde ; il
+  // empêche seulement de réclamer DEUX FOIS la même somme entre le dépôt du
+  // chèque et sa validation.
+  pendingAmount Decimal @default(0) @db.Decimal(10, 2)
 
   // draft -> unpaid -> partial -> paid -> signed
   // (signed is the terminal state that triggers the Receipt + Student creation)
@@ -84,9 +94,32 @@ model Payment {
   note      String?
   createdAt DateTime @default(now())
 
+  // Espèces et carte : encaissés sur-le-champ. Chèque et virement : enregistrés
+  // puis validés quand l'administration constate l'encaissement.
+  // pending | validated | cancelled
+  status           String    @default("validated")
+  validatedAt      DateTime?
+  validatedById    String?
+  validatedByLabel String?
+
+  // Une annulation ne supprime pas la ligne : elle l'éteint et dit pourquoi.
+  // Effacer un règlement ferait disparaître un mouvement d'argent d'un journal
+  // comptable, et le motif — « erreur de date de paiement », « chèque sans
+  // provision » — est précisément ce qu'on vient y chercher six mois plus tard.
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelledByLabel String?
+  cancelReason     String?
+
+  // QUI a saisi. Libellé snapshoté : supprimer un utilisateur ne doit pas vider
+  // une ligne de journal (même motif que Expense.rubriqueLabel).
+  recordedById    String?
+  recordedByLabel String?
+
   facture Facture @relation(fields: [factureId], references: [id], onDelete: Cascade)
 
   @@index([factureId])
+  @@index([status])
   @@map("payments")
 }
 
@@ -122,6 +155,10 @@ model Echeance {
   // Somme des avoirs imputés sur ce mois — un mois exonéré, par exemple.
   // Séparée de paidAmount : personne n'a payé, la créance est effacée.
   creditAmount  Decimal  @default(0) @db.Decimal(10, 2)
+  // Somme des règlements reçus mais pas encore validés (chèques, virements).
+  // Voir Facture.pendingAmount : ce n'est pas de l'argent, ça ne réduit pas le
+  // solde, ça réserve seulement le mois le temps que la banque confirme.
+  pendingAmount Decimal  @default(0) @db.Decimal(10, 2)
   // pending | partial | paid | facture
   //   "facture" = this month was already paid up front on the inscription
   //   facture (the 1er/dernier mois). Shown for completeness, never re-charged.
@@ -183,12 +220,28 @@ model Encaissement {
   // ordinary single-élève payment.
   familyRef     String?
 
+  // Voir Payment : même cycle de vie, mêmes raisons.
+  // pending | validated | cancelled
+  status           String    @default("validated")
+  validatedAt      DateTime?
+  validatedById    String?
+  validatedByLabel String?
+  cancelledAt      DateTime?
+  cancelledById    String?
+  cancelledByLabel String?
+  cancelReason     String?
+  recordedById     String?
+  recordedByLabel  String?
+
   school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   inscription Inscription          @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
   allocations EcheanceAllocation[]
 
   @@unique([schoolId, number])
   @@index([schoolId, paidAt])
+  // « Quels chèques attendent d'être validés ? » est la question d'ouverture de
+  // l'écran de validation.
+  @@index([schoolId, status])
   @@index([inscriptionId])
   // "Show me the parts of this family payment."
   @@index([schoolId, familyRef])

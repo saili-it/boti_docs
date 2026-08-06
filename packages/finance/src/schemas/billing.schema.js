@@ -17,6 +17,10 @@ export const createPaymentSchema = z.object({
   reference: z.string().max(120).optional().nullable(),
   paidAt: z.coerce.date().optional().nullable(),
   note: z.string().max(500).optional().nullable(),
+  // QUI saisit, tel que l'écran l'affiche. Le jeton ne porte que l'identifiant,
+  // et une ligne de journal disant « saisi par cmsh9a… » n'aiderait personne.
+  // Snapshoté, comme le collaborateur d'une relance.
+  actorLabel: z.string().max(160).optional().nullable(),
 });
 
 /*
@@ -41,6 +45,7 @@ export const collectSchema = z.object({
   reference: z.string().max(120).optional().nullable(),
   paidAt: z.coerce.date().optional().nullable(),
   note: z.string().max(500).optional().nullable(),
+  actorLabel: z.string().max(160).optional().nullable(),
 });
 
 // Encaissements journal filters (across the école, most recent first).
@@ -67,6 +72,12 @@ export const paymentsJournalQuery = z.object({
   to: z.coerce.date().optional(),
   method: z.enum(PAYMENT_METHODS).optional(),
   q: z.string().max(120).optional(),
+  // L'état du règlement : encaissé, en attente de constatation en banque, ou
+  // annulé. Omis, le journal les montre TOUS — c'est un journal comptable, il
+  // doit porter les annulations, pas les cacher.
+  status: z.enum(['pending', 'validated', 'cancelled']).optional(),
+  levelId: z.string().min(1).optional(),
+  academicYearId: z.string().min(1).optional(),
 });
 
 /**
