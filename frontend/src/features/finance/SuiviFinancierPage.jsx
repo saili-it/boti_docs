@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ReceiptText } from 'lucide-react';
+import { ReceiptText, PhoneCall } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ReceiptsTab from './ReceiptsTab';
+import RecouvrementTab from './RecouvrementTab';
 
 /**
  * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
@@ -17,8 +18,15 @@ import ReceiptsTab from './ReceiptsTab';
  */
 const TABS = [
   { key: 'recus', label: 'Reçus', icon: ReceiptText, Page: ReceiptsTab },
-  // À venir : Recouvrement · Rapports financiers · Demandes de remises.
+  { key: 'recouvrement', label: 'Recouvrement', icon: PhoneCall, Page: RecouvrementTab },
+  // À venir : Rapports financiers · Demandes de remises.
 ];
+
+/** Ce que dit le sous-titre, selon l'onglet ouvert. */
+const SUBTITLE = {
+  recus: 'Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.',
+  recouvrement: 'Qui doit encore, depuis quand, et ce qui a déjà été tenté pour l\'obtenir.',
+};
 
 export default function SuiviFinancierPage() {
   const [active, setActive] = useState(TABS[0].key);
@@ -29,11 +37,9 @@ export default function SuiviFinancierPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold tracking-tight">
-          {TABS.length > 1 ? 'Suivi financier' : 'Reçus'}
+          {TABS.length > 1 ? 'Suivi financier' : current.label}
         </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.
-        </p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{SUBTITLE[current.key]}</p>
       </div>
 
       {TABS.length > 1 && (

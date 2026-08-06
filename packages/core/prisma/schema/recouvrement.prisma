@@ -1,0 +1,73 @@
+// ============================================================================
+// Recouvrement — chasing what families owe.
+//
+// Two halves that deliberately do not share a table:
+//
+//   - WHO IS LATE is COMPUTED, never stored. It is the rest on the inscription
+//     facture plus the échéances still settleable whose month has come. Storing
+//     it would mean a status to keep in sync with every payment, every avoir and
+//     every re-pricing — a second source of truth about money, which is exactly
+//     what the échéancier avoids.
+//
+//   - WHAT WAS DONE ABOUT IT is stored here: a flat log of calls, visits and
+//     letters. The reference platform's screen is a journal (ACTION · ÉLÈVE ·
+//     PARENT · COLLABORATEUR · RÉSULTAT · DATE · REMARQUE), so "where does this
+//     dossier stand" is the latest row plus the computed arrears — not a state
+//     machine nobody asked for.
+// ============================================================================
+
+model RecouvrementAction {
+  id            String @id @default(cuid())
+  schoolId      String
+  inscriptionId String
+
+  // What was done, and how it went. The vocabularies live in code —
+  // packages/finance/src/constants/recouvrement.js — so backend and frontend
+  // cannot drift, the same arrangement as the expense categories.
+  action String // appel | sms | whatsapp | email | courrier | convocation | visite | mise_en_demeure
+  result String @default("injoignable") // joint | injoignable | promesse | refus | litige | regle | sans_suite
+
+  // Is this relance still live? "open" until the promised payment arrives or the
+  // matter is dropped. The screen's `state` filter.
+  state String @default("open") // open | done | cancelled
+
+  // The month of arrears being chased (Echeance.period). Null when the relance
+  // is about the facture d'inscription, or about the dossier as a whole.
+  period DateTime?
+
+  // What was owed WHEN the action was taken. A snapshot: without it the log
+  // reads as nonsense once the family pays ("relancé pour 0 DH").
+  amountDue Decimal? @db.Decimal(10, 2)
+
+  actedAt DateTime @default(now())
+  remark  String?
+
+  // A promise to pay is the whole point of most calls, and the follow-up date is
+  // what makes the worklist a worklist rather than a list.
+  promisedAt     DateTime?
+  promisedAmount Decimal?  @db.Decimal(10, 2)
+  nextActionAt   DateTime?
+
+  // ÉLÈVE / PARENT / COLLABORATEUR, snapshotted. A user deleted or a prospect
+  // edited must not blank a line of the journal — same reasoning as
+  // Expense.rubriqueLabel and InscriptionDiscount.label.
+  studentLabel      String?
+  parentLabel       String?
+  parentPhone       String?
+  userId            String?
+  employeeId        String?
+  collaboratorLabel String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  inscription Inscription @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  user        User?       @relation("RecouvrementActor", fields: [userId], references: [id], onDelete: SetNull)
+  employee    Employee?   @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, actedAt])
+  @@index([schoolId, state])
+  @@index([inscriptionId, actedAt])
+  @@map("recouvrement_actions")
+}

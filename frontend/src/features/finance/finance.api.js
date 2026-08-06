@@ -159,6 +159,72 @@ export function useReceipt(kind, id) {
   });
 }
 
+/* ------------------------------------------------------ Recouvrement ----- */
+
+const qs = (params) => {
+  const s = new URLSearchParams(
+    Object.entries(params || {}).filter(([, v]) => v != null && v !== '')
+  ).toString();
+  return s ? `?${s}` : '';
+};
+
+/** Qui doit encore — calculé à chaque appel, jamais stocké. */
+export function useArrears(params) {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/impayes', params || {}],
+    queryFn: () => api.get(`/finance/recouvrement/impayes${qs(params)}`),
+  });
+}
+
+export function useArrearsSummary(params) {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/summary', params || {}],
+    queryFn: () => api.get(`/finance/recouvrement/summary${qs(params)}`),
+  });
+}
+
+/** Le journal des relances. */
+export function useRecouvrementActions(params) {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/actions', params || {}],
+    queryFn: () => api.get(`/finance/recouvrement/actions${qs(params)}`),
+  });
+}
+
+/** Les vocabulaires (action / résultat / état), pour ne pas les coder en dur. */
+export function useRecouvrementVocab() {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/vocabulaires'],
+    staleTime: Infinity, // a fixed business vocabulary, not data
+    queryFn: () => api.get('/finance/recouvrement/vocabulaires'),
+  });
+}
+
+/** Journaliser une relance. Le montant dû est calculé côté serveur. */
+export function useLogRecouvrement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.post('/finance/recouvrement/actions', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/actions'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/summary'] });
+    },
+  });
+}
+
+export function useRemoveRecouvrement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/finance/recouvrement/actions/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/actions'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/summary'] });
+    },
+  });
+}
+
 /* ----------------------------------------- Remises granted to a dossier --- */
 
 const REMISES_KEY = (id) => ['/billing/remises', id];

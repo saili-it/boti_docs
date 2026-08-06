@@ -75,8 +75,15 @@ export const ECHEANCE_STATUS = {
   FACTURE: 'facture',
 };
 
-/** The statuses an encaissement is allowed to settle. */
-const SETTLEABLE = new Set([ECHEANCE_STATUS.PENDING, ECHEANCE_STATUS.PARTIAL]);
+/**
+ * The statuses an encaissement is allowed to settle.
+ *
+ * Exported because the recouvrement worklist has to mean the same thing by
+ * "encore dû" as the collection engine does. Notably it excludes FACTURE — a
+ * month prepaid on the inscription facture is settled, and chasing a family for
+ * one would be a bill they have already paid.
+ */
+export const SETTLEABLE = new Set([ECHEANCE_STATUS.PENDING, ECHEANCE_STATUS.PARTIAL]);
 
 /**
  * The status of a month given how much of it is covered.

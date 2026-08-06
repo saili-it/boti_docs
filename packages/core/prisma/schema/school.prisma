@@ -51,6 +51,7 @@ model School {
   endOfYearDecisions EndOfYearDecision[]
   expenseRubriques ExpenseRubrique[]
   expenses         Expense[]
+  recouvrementActions RecouvrementAction[]
 
   @@index([groupId])
   @@map("schools")

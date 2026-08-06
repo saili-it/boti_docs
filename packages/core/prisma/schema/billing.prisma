@@ -130,6 +130,8 @@ model Echeance {
   // One échéance per (dossier, mois, nature) — makes generation idempotent.
   @@unique([inscriptionId, period, kind])
   @@index([schoolId, status])
+  // La worklist de recouvrement filtre sur (école, statut, mois échu).
+  @@index([schoolId, status, period])
   @@map("echeances")
 }
 

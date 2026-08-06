@@ -24,6 +24,7 @@ model User {
   // Role renames cascade; deleting a role in use is blocked (Restrict).
   roleRef     Role         @relation("UserRole", fields: [role], references: [name], onUpdate: Cascade)
   memberships UserSchool[]
+  recouvrementActions RecouvrementAction[] @relation("RecouvrementActor")
   parent      Parent?
 
   @@index([employeeId])

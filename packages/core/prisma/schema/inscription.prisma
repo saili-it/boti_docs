@@ -95,6 +95,8 @@ model Inscription {
   // in parallel to the facture and never blocks the signature.
   echeances     Echeance[]
   encaissements Encaissement[]
+  // Les relances effectuées sur ce dossier (journal de recouvrement).
+  recouvrementActions RecouvrementAction[]
   // Uploaded pièces (acte de naissance, photo…) collected on the dossier.
   documents     InscriptionDocument[]
   // The end-of-year decision that produced this (réinscription), if any.
