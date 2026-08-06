@@ -19,6 +19,8 @@ import {
   useSetRemises,
 } from './finance.api';
 
+const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+
 /** A target the picker can aim at, beyond the services of the dossier. */
 const WHOLE_BASE = '__base__';
 
@@ -86,6 +88,10 @@ export default function RemisesSection({ inscription, canWrite }) {
   // The working copy. Re-seeded whenever the server copy changes identity, so a
   // save (here or elsewhere) is reflected rather than silently overwritten.
   const [rows, setRows] = useState(null);
+  // Set when the server reports it could not re-price the facture: the document
+  // has been paid against or signed, so a remise aimed at it needs an avoir
+  // rather than a rewrite. The clerk has to be told, not left guessing.
+  const [factureLocked, setFactureLocked] = useState(null);
   useEffect(() => {
     if (granted) setRows(fromServer);
   }, [granted, fromServer]);
@@ -156,7 +162,22 @@ export default function RemisesSection({ inscription, canWrite }) {
         ),
       },
       {
-        onSuccess: () => toast.success('Remises enregistrées — échéances non réglées recalculées'),
+        onSuccess: (res) => {
+          // Say which documents actually moved. "Enregistré" alone was the
+          // problem: a remise scoped to an already-issued facture changed
+          // nothing, and the toast implied it had.
+          const f = res?.facture;
+          if (f?.repriced) {
+            toast.success(
+              `Remises enregistrées — facture recalculée (${money(f.before)} → ${money(f.after)}) et échéances non réglées mises à jour`
+            );
+          } else if (f?.reason === 'paid' || f?.reason === 'signed') {
+            setFactureLocked(f.reason);
+            toast.success('Remises enregistrées — échéances non réglées recalculées');
+          } else {
+            toast.success('Remises enregistrées — échéances non réglées recalculées');
+          }
+        },
         onError: (e) => toast.error(e.message || "Échec de l'enregistrement"),
       }
     );
@@ -255,9 +276,22 @@ export default function RemisesSection({ inscription, canWrite }) {
         )}
       </div>
 
+      {factureLocked && (
+        <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            La facture d'inscription n'a <strong>pas</strong> été recalculée : elle est déjà{' '}
+            {factureLocked === 'signed' ? 'signée' : 'partiellement réglée'}. Une remise visant la
+            facture à ce stade demande un <strong>avoir</strong> — les échéances non réglées, elles,
+            ont bien été mises à jour.
+          </span>
+        </p>
+      )}
+
       <p className="mt-1.5 text-xs text-muted-foreground">
-        L'enregistrement recalcule les <strong>échéances non réglées</strong>. Les mois déjà
-        encaissés et la facture d'inscription déjà émise ne sont pas modifiés.
+        L'enregistrement recalcule les <strong>échéances non réglées</strong> et la{' '}
+        <strong>facture d'inscription</strong> tant qu'elle n'a rien reçu. Les mois déjà encaissés
+        ne sont jamais modifiés.
       </p>
     </div>
   );

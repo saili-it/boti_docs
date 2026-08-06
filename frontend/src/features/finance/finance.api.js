@@ -191,6 +191,10 @@ export function useSetRemises() {
     onSuccess: (_d, { inscriptionId }) => {
       qc.invalidateQueries({ queryKey: REMISES_KEY(inscriptionId) });
       qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(inscriptionId) });
+      // The facture is re-priced too when it is still untouched, so the screen
+      // showing it has to refetch — otherwise the header keeps the old total
+      // while the toast says it changed.
+      qc.invalidateQueries({ queryKey: ['/billing', 'inscription', inscriptionId] });
     },
   });
 }

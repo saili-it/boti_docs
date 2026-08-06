@@ -76,7 +76,10 @@ const WORK_GROUPS = [
     items: [
       { to: '/prospects', label: 'Prospects', icon: Contact, perms: ['enrollment:read', 'finance:read'], end: true },
       { to: '/inscriptions', label: 'Inscriptions', icon: ClipboardList, perm: 'enrollment:read' },
-      { to: '/reinscription', label: 'Demandes de réinscription', icon: RefreshCw, perm: 'enrollment:write' },
+      // The page is the whole end-of-year board — Passe / Redouble / Départ,
+      // exit documents and archiving — not just réinscriptions. Labelled as the
+      // latter, the départ workflow was effectively unfindable.
+      { to: '/reinscription', label: "Fin d'année & réinscriptions", icon: RefreshCw, perm: 'enrollment:write' },
       { to: '/prospects/new', label: 'Nouveau prospect', icon: UserPlus, perm: 'enrollment:write' },
       { to: '/affectation', label: 'Affectation', icon: UserCheck, perm: 'enrollment:write' },
       { to: '/class-generation', label: 'Génération des classes', icon: Wand2, perm: 'class:write' },

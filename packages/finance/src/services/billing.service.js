@@ -17,6 +17,85 @@ import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 import { remiseService } from './remise.service.js';
 import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
 
+/**
+ * The lines a facture is made of, and what it comes to.
+ *
+ * Shared by generateFacture (first issue) and repriceFacture (a remise granted
+ * afterwards). Two copies of this would be two prices for the same dossier —
+ * the composition is exactly what a remise changes, so it has to be computed
+ * one way.
+ *
+ * `granted` is the dossier's remises, already resolved and persisted; this
+ * function never grants anything.
+ */
+async function composeFactureLines(scope, ins, { serviceIds = [], tuitionPeriods, tuitionMonths = 2, granted = [] }) {
+  const tarifs = await prisma.grilleTarif.findMany({
+    where: { schoolId: scope, levelId: ins.levelId },
+    include: {
+      service: { select: { id: true, name: true, discountPolicy: true, frequency: true } },
+    },
+  });
+  const chosen = new Set(serviceIds);
+  const retained = tarifs
+    .filter((t) => t.obligatoire || chosen.has(t.serviceId))
+    .map((t) => ({
+      serviceId: t.serviceId,
+      obligatoire: t.obligatoire,
+      name: t.service?.name ?? 'Service',
+      price: t.price ?? 0,
+      frequency: t.service?.frequency ?? 'mensuel',
+      discountPolicy: t.service?.discountPolicy ?? 'standard',
+    }));
+
+  const tuitionLines = await buildTuitionLines(
+    scope,
+    ins.levelId,
+    ins.academicYearId,
+    { periods: tuitionPeriods, tuitionMonths },
+    ins.entryDate
+  );
+
+  const lines = [];
+  // One-off services first, then the monthly ones billed as the first month's
+  // instalment, then the scolarité of each prepaid month — the order the
+  // facture reads in.
+  for (const r of retained.filter((s) => s.frequency !== 'mensuel')) {
+    lines.push({
+      serviceId: r.serviceId,
+      label: r.name,
+      amount: r.price,
+      obligatoire: r.obligatoire,
+      discountPolicy: r.discountPolicy,
+    });
+  }
+  for (const r of retained.filter((s) => s.frequency === 'mensuel')) {
+    lines.push({
+      serviceId: r.serviceId,
+      label: r.name,
+      amount: r.price,
+      obligatoire: r.obligatoire,
+      discountPolicy: r.discountPolicy,
+    });
+  }
+  lines.push(
+    ...tuitionLines.map((l) => ({
+      ...l,
+      discountPolicy: TUITION_DISCOUNT_POLICY,
+      monthlyScope: true,
+    }))
+  );
+
+  const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
+  const { remises } = computeRemises(lines, remiseService.toComputation(granted));
+  for (const r of remises) lines.push({ ...remiseLine(r), obligatoire: false });
+
+  return {
+    lines,
+    retained,
+    totalAmount: round2(servicesTotal - remises.reduce((s, r) => s + r.amount, 0)),
+  };
+}
+
 export const FACTURE_INCLUDE = {
   lines: true,
   payments: { orderBy: { paidAt: 'asc' } },
@@ -212,81 +291,6 @@ export const billingService = {
     if (existing) throw new ConflictError('Une facture existe déjà pour cette inscription');
     await assertYearWritable(ins.academicYearId, scope);
 
-    // Services: obligatoires (auto) + chosen optionnels, priced from the grille.
-    // discountPolicy travels with each line — it decides which remises are
-    // allowed to reduce it (see computeRemises).
-    const tarifs = await prisma.grilleTarif.findMany({
-      where: { schoolId: scope, levelId: ins.levelId },
-      include: {
-        // `frequency` decides whether a service is a one-off of the inscription
-        // or part of every month — see the two loops below.
-        service: { select: { id: true, name: true, discountPolicy: true, frequency: true } },
-      },
-    });
-    const chosen = new Set(serviceIds);
-    const retained = tarifs
-      .filter((t) => t.obligatoire || chosen.has(t.serviceId))
-      .map((t) => ({
-        serviceId: t.serviceId,
-        obligatoire: t.obligatoire,
-        name: t.service?.name ?? 'Service',
-        price: t.price ?? 0,
-        frequency: t.service?.frequency ?? 'mensuel',
-        discountPolicy: t.service?.discountPolicy ?? 'standard',
-      }));
-
-    // The months collected up front — the 1er + dernier mois by default, or
-    // whatever finance ticked.
-    const tuitionLines = await buildTuitionLines(
-      scope,
-      ins.levelId,
-      ins.academicYearId,
-      { periods: tuitionPeriods, tuitionMonths },
-      ins.entryDate
-    );
-    const lines = [];
-
-    // One-off services (frais d'inscription, an "annuel" service): billed once,
-    // they belong to the inscription rather than to a month.
-    for (const r of retained.filter((s) => s.frequency !== 'mensuel')) {
-      lines.push({
-        serviceId: r.serviceId,
-        label: r.name,
-        amount: r.price,
-        obligatoire: r.obligatoire,
-        discountPolicy: r.discountPolicy,
-      });
-    }
-
-    // Monthly services (transport, cantine): billed ONCE, as the first month's
-    // instalment.
-    //
-    // They are deliberately NOT folded into the months collected up front: the
-    // facture's "1er + dernier mois" is a scolarité arrangement, and a service
-    // stays its own thing so the clerk can always see what was paid for the
-    // schooling and what was paid for the services.
-    for (const r of retained.filter((s) => s.frequency === 'mensuel')) {
-      lines.push({
-        serviceId: r.serviceId,
-        label: r.name,
-        amount: r.price,
-        obligatoire: r.obligatoire,
-        discountPolicy: r.discountPolicy,
-      });
-    }
-
-    // Mandatory scolarité of each prepaid month, at the niveau's monthly tuition.
-    // Not a Service, so it carries no policy of its own — it behaves as standard.
-    lines.push(
-      ...tuitionLines.map((l) => ({
-        ...l,
-        discountPolicy: TUITION_DISCOUNT_POLICY,
-        monthlyScope: true,
-      }))
-    );
-
-    const servicesTotal = lines.reduce((sum, l) => sum + (l.amount || 0), 0);
-
     // The remises picked on this screen replace whatever the dossier carried;
     // sending nothing keeps what reception already granted, so a remise agreed
     // with the parent cannot silently vanish at facture time. Either way the
@@ -295,17 +299,16 @@ export const billingService = {
       ? await remiseService.set(scope, inscriptionId, discounts, { canDiscountAdmin })
       : await remiseService.list(inscriptionId);
 
-    // Each remise → its own NEGATIVE line (traçabilité), computed on the
-    // original base so the order they were granted in never changes the total.
-    // Every granted remise is passed in: a remise only reaches the lines its tier
-    // is allowed to touch, and — when it targets a service or recurs monthly —
-    // only the lines matching that. A "monthly" one lands on the 1er/dernier mois
-    // and nothing else. The finance screen grants them SERVICE BY SERVICE, so the
-    // ordinary case is one targeted remise per line rather than one on the total;
-    // the negative line names its service (see remiseLine).
-    const { remises } = computeRemises(lines, remiseService.toComputation(granted));
-    for (const r of remises) lines.push({ ...remiseLine(r), obligatoire: false });
-    const totalAmount = round2(servicesTotal - remises.reduce((s, r) => s + r.amount, 0));
+    // Services (obligatoires + chosen optionnels), the months collected up
+    // front, and one NEGATIVE line per remise — see composeFactureLines, which
+    // repriceFacture reuses so a re-priced facture cannot differ from the one
+    // that would have been issued with the same remises.
+    const { lines, retained, totalAmount } = await composeFactureLines(scope, ins, {
+      serviceIds,
+      tuitionPeriods,
+      tuitionMonths,
+      granted,
+    });
 
     return prisma.$transaction(async (tx) => {
       const number = await nextFactureNumber(tx, scope);
@@ -359,6 +362,77 @@ export const billingService = {
       });
       return facture;
     });
+  },
+
+  /**
+   * Re-price an ISSUED facture from the dossier's current remises.
+   *
+   * Why this exists: `PUT /inscription/:id/remises` re-prices the ÉCHÉANCIER
+   * (applyDiscounts) and nothing else, and `generateFacture` refuses to run
+   * twice. So a remise scoped to the facture, granted after validation, used to
+   * have NO effect at all — the clerk granted it, the screen listed it, and the
+   * amount owed did not move. The interface asserted something the system did
+   * not do, which on money is worse than a missing feature.
+   *
+   * Only an UNTOUCHED facture is re-priced: no payment received, no reçu issued,
+   * not signed. Past that point the document has been handed to a parent and
+   * partly settled, and rewriting it would move a balance finance has already
+   * collected against — the same reasoning that confines applyDiscounts to
+   * months carrying no money. That case needs an avoir, not a rewrite.
+   *
+   * @returns {{repriced: boolean, reason?: string, before?: number, after?: number}}
+   */
+  async repriceFacture(scope, inscriptionId) {
+    const facture = await prisma.facture.findUnique({
+      where: { inscriptionId },
+      include: { lines: true, receipt: true, inscription: { select: { academicYearId: true, levelId: true, entryDate: true, schoolId: true } } },
+    });
+    if (!facture) return { repriced: false, reason: 'no_facture' };
+    if (facture.schoolId !== scope) {
+      throw new ForbiddenError('Facture appartient à un autre établissement');
+    }
+    if (Number(facture.paidAmount) > 0.001) return { repriced: false, reason: 'paid' };
+    if (facture.receipt || facture.status === FACTURE_STATUS.SIGNED) {
+      return { repriced: false, reason: 'signed' };
+    }
+    await assertYearWritable(facture.inscription?.academicYearId, scope);
+
+    const ins = facture.inscription;
+    // What the dossier is billed for, as generateFacture attached it.
+    const chosen = await prisma.inscriptionService.findMany({
+      where: { inscriptionId },
+      select: { serviceId: true },
+    });
+    // Which months this facture prepaid — read off the lines that name one, so
+    // re-pricing never silently changes WHICH months were collected up front.
+    const periods = facture.lines.map((l) => l.period).filter(Boolean);
+
+    const { lines, totalAmount } = await composeFactureLines(scope, ins, {
+      serviceIds: chosen.map((c) => c.serviceId),
+      tuitionPeriods: periods.length ? periods : undefined,
+      granted: await remiseService.list(inscriptionId),
+    });
+
+    const before = Number(facture.totalAmount);
+    if (Math.abs(before - totalAmount) < 0.001) {
+      return { repriced: false, reason: 'unchanged', before, after: totalAmount };
+    }
+
+    await prisma.$transaction([
+      prisma.factureLine.deleteMany({ where: { factureId: facture.id } }),
+      prisma.facture.update({
+        where: { id: facture.id },
+        data: {
+          totalAmount,
+          // Nothing has been received, so the status returns to its opening
+          // state rather than being derived from a paidAmount of zero.
+          status: FACTURE_STATUS.UNPAID,
+          lines: { create: lines.map(({ discountPolicy, monthlyScope, ...l }) => l) },
+        },
+      }),
+    ]);
+
+    return { repriced: true, before, after: totalAmount };
   },
 
   /**

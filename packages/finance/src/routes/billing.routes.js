@@ -65,15 +65,21 @@ export default async function billingRoutes(fastify) {
     remises: await remiseService.list(r.params.inscriptionId),
   }));
 
-  // Replace them. The échéancier is re-priced afterwards, which only rewrites
-  // the months carrying no money — a remise never touches what is already paid.
+  // Replace them, then re-price BOTH documents a remise can reach:
+  //   - l'échéancier, which only rewrites months carrying no money;
+  //   - la facture d'inscription, but only while it is untouched (nothing
+  //     received, no reçu, not signed).
+  // The facture used to be left alone entirely, so a remise scoped to it and
+  // granted after validation did nothing at all — silently. `facture` says what
+  // actually happened, so the screen can stop claiming otherwise.
   fastify.put('/inscription/:inscriptionId/remises', canWrite, async (r) => {
     const { discounts } = setRemisesSchema.parse(r.body);
     const remises = await remiseService.set(scope(r), r.params.inscriptionId, discounts, {
       canDiscountAdmin: canDiscountAdmin(r),
     });
+    const facture = await billingService.repriceFacture(scope(r), r.params.inscriptionId);
     await echeancierService.applyDiscounts(scope(r), r.params.inscriptionId);
-    return { remises };
+    return { remises, facture };
   });
 
   // Record an installment.
