@@ -491,12 +491,12 @@ export default function NouveauPaiementPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
                     <h2 className="text-sm font-semibold">État de paiement</h2>
                     <div className="flex flex-wrap items-center gap-1">
-                      {p.months.length > 1 && (
+                      {p.duePeriods.length > 1 && (
                         <>
-                          <Quick onClick={() => p.pickLines(p.months.slice(0, 1).map((e) => e.id))}>
+                          <Quick onClick={() => p.pickMonths(1)}>
                             1 mois
                           </Quick>
-                          <Quick onClick={() => p.pickLines(p.months.slice(0, 3).map((e) => e.id))}>
+                          <Quick onClick={() => p.pickMonths(3)}>
                             3 mois
                           </Quick>
                         </>

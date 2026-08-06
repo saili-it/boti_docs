@@ -296,6 +296,33 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
   };
 
   /**
+   * Select the first N MONTHS — what "1 mois" and "3 mois" actually mean.
+   *
+   * They used to do `months.slice(0, n)`, but `months` is the list of ÉCHÉANCES,
+   * not of months. A month carries up to two of them (its scolarité and its
+   * services), and a family month carries that again per child — so "3 mois" on
+   * a family of four selected three rows of October, and even on a single élève
+   * it selected a month and a half.
+   *
+   * Distinct PERIODS are counted, then every échéance falling in them is taken.
+   */
+  const monthKeyOf = (e) => (e.period ? new Date(e.period).getTime() : e.label);
+  /** The distinct months still due, oldest first. */
+  const duePeriods = useMemo(() => {
+    const seen = [];
+    for (const e of months) {
+      const k = monthKeyOf(e);
+      if (!seen.includes(k)) seen.push(k);
+    }
+    return seen;
+  }, [months]);
+
+  const pickMonths = (n) => {
+    const take = new Set(duePeriods.slice(0, n));
+    pickLines(months.filter((e) => take.has(monthKeyOf(e))).map((e) => e.id));
+  };
+
+  /**
    * Tick a GROUP of lines as one — a whole month, or one child's month.
    *
    * A month is up to two échéances (its scolarité and its services), and a
@@ -539,7 +566,7 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
     amount, setAmount: setAmountManually, value,
     method, setMethod: changeMethod,
     reference, setReference, note, setNote,
-    picked, toggleLine, toggleLines, pickLines,
+    picked, toggleLine, toggleLines, pickLines, pickMonths, duePeriods,
     // the write
     submit, pending, canSubmit, resetPayment,
     inscriptionId,

@@ -51,10 +51,10 @@ export default function EncaissementDialog({ inscription, dossiers, onClose }) {
     picking, pickedId, pick, chosen, search, setSearch, options, matches, loadingDossiers,
     canFamily, family, mode, setMode, siblings, siblingPlans,
     includedIds, excluded, toggleChild, splitByChild,
-    plan, isLoading, loadingFamily, due, months, settled,
+    plan, isLoading, loadingFamily, due, settled,
     balance, totals, coverage,
     amount, setAmount, value, method, setMethod, reference, setReference, note, setNote,
-    picked, toggleLine, pickLines,
+    picked, toggleLine, pickLines, pickMonths, duePeriods,
     submit, pending, canSubmit, inscriptionId,
   } = useCollectPlan({ inscription, dossiers, onDone: () => onClose?.() });
 
@@ -81,10 +81,13 @@ export default function EncaissementDialog({ inscription, dossiers, onClose }) {
             </span>
           </Label>
           <div className="flex flex-wrap items-center gap-1">
-            {months.length > 1 && (
+            {/* « 3 mois » compte des MOIS, pas des lignes : un mois porte deux
+                échéances (scolarité et services), et en famille il en porte deux
+                par enfant. */}
+            {duePeriods.length > 1 && (
               <>
-                <Quick onClick={() => pickLines(months.slice(0, 1).map((e) => e.id))}>1 mois</Quick>
-                <Quick onClick={() => pickLines(months.slice(0, 3).map((e) => e.id))}>3 mois</Quick>
+                <Quick onClick={() => pickMonths(1)}>1 mois</Quick>
+                <Quick onClick={() => pickMonths(3)}>3 mois</Quick>
               </>
             )}
             <Quick onClick={() => pickLines(due.map((e) => e.id))}>Tout</Quick>
