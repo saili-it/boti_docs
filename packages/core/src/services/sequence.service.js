@@ -25,6 +25,9 @@ export const SEQUENCE_PREFIX = Object.freeze({
   MATRICULE: 'MAT',
   ENCAISSEMENT: 'ENC',
   FAMILY: 'FAM',
+  // Note de crédit. Numérotée comme les autres documents remis à un parent :
+  // un avoir efface une créance et doit être référençable par écrit.
+  AVOIR: 'AVO',
 });
 
 /**

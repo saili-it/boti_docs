@@ -52,6 +52,7 @@ model School {
   expenseRubriques ExpenseRubrique[]
   expenses         Expense[]
   recouvrementActions RecouvrementAction[]
+  avoirs              Avoir[]
 
   @@index([groupId])
   @@map("schools")

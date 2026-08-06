@@ -86,12 +86,18 @@ export const ECHEANCE_STATUS = {
 export const SETTLEABLE = new Set([ECHEANCE_STATUS.PENDING, ECHEANCE_STATUS.PARTIAL]);
 
 /**
- * The status of a month given how much of it is covered.
+ * The status of a month given how much of it is COVERED.
+ *
+ * Covered, not paid: since avoirs exist, a month can be settled by cash, by a
+ * credit note, or by both. Every caller passes `paidAmount + creditAmount` —
+ * the parameter is named `covered` to stop the next reader assuming it is cash.
+ *
  * `fromFacture` marks the 1er/dernier mois settled up front on the inscription
  * facture — fully covered, they read "sur facture" rather than "payé", so the
  * clerk can tell prepaid months from ones collected here.
  */
-function statusFor(paid, total, fromFacture = false) {
+function statusFor(covered, total, fromFacture = false) {
+  const paid = covered;
   if (paid >= total - 0.001) {
     return fromFacture ? ECHEANCE_STATUS.FACTURE : ECHEANCE_STATUS.PAID;
   }
@@ -140,13 +146,17 @@ export const echeancierService = {
     const due = echeances.filter((e) => SETTLEABLE.has(e.status));
     const total = round2(echeances.reduce((s, e) => s + Number(e.amount), 0));
     const paid = round2(echeances.reduce((s, e) => s + Number(e.paidAmount), 0));
+    const credit = round2(echeances.reduce((s, e) => s + Number(e.creditAmount), 0));
 
     return {
       inscriptionId,
       echeances,
       total,
       paid,
-      balance: round2(due.reduce((s, e) => s + (Number(e.amount) - Number(e.paidAmount)), 0)),
+      credit,
+      balance: round2(
+        due.reduce((s, e) => s + (Number(e.amount) - Number(e.paidAmount) - Number(e.creditAmount)), 0)
+      ),
       // The next month a payment would land on (FIFO).
       nextDue: due[0] ?? null,
       // Rows still to collect. A month carries up to TWO of them (its scolarité
@@ -268,7 +278,10 @@ export const echeancierService = {
     const { template, remises } = plan;
 
     const untouched = await prisma.echeance.findMany({
-      where: { inscriptionId, paidAmount: 0 },
+      // creditAmount aussi : un mois soldé par un avoir a toujours paidAmount
+      // à 0. Sans cette condition il serait re-tarifé au prochain changement de
+      // remise, déplaçant un solde que la comptabilité a déjà passé en perte.
+      where: { inscriptionId, paidAmount: 0, creditAmount: 0 },
       select: { id: true, period: true, kind: true },
     });
 
@@ -350,7 +363,7 @@ export const echeancierService = {
         kind: 'facture',
         id: f.id,
         inscriptionId: f.inscriptionId,
-        rest: round2(Number(f.totalAmount) - Number(f.paidAmount)),
+        rest: round2(Number(f.totalAmount) - Number(f.paidAmount) - Number(f.creditAmount)),
         row: f,
       }))
       .filter((t) => t.rest > 0.001)
@@ -375,7 +388,7 @@ export const echeancierService = {
         kind: 'mois',
         id: e.id,
         inscriptionId: e.inscriptionId,
-        rest: round2(Number(e.amount) - Number(e.paidAmount)),
+        rest: round2(Number(e.amount) - Number(e.paidAmount) - Number(e.creditAmount)),
         row: e,
       }))
       .filter((t) => t.rest > 0.001);
@@ -430,14 +443,18 @@ export const echeancierService = {
           },
         });
         const paidAmount = round2(Number(f.row.paidAmount) + f.put);
+        // Ce qui SOLDE la facture = argent reçu + crédit imputé. Le statut suit
+        // le solde ; syncReceipt, lui, ne reçoit que paidAmount — le reçu ne
+        // doit jamais annoncer un encaissement qui n'a pas eu lieu.
+        const covered = round2(paidAmount + Number(f.row.creditAmount ?? 0));
         // 'signed' is terminal — a late payment must not demote a facture whose
         // élève already exists (see billing.addPayment).
         const status =
           f.row.status === FACTURE_STATUS.SIGNED
             ? FACTURE_STATUS.SIGNED
-            : paidAmount >= round2(Number(f.row.totalAmount))
+            : covered >= round2(Number(f.row.totalAmount))
               ? FACTURE_STATUS.PAID
-              : paidAmount > 0
+              : covered > 0
                 ? FACTURE_STATUS.PARTIAL
                 : FACTURE_STATUS.UNPAID;
         await tx.facture.update({ where: { id: f.id }, data: { paidAmount, status } });
@@ -472,7 +489,10 @@ export const echeancierService = {
           const newPaid = round2(Number(p.row.paidAmount) + p.put);
           await tx.echeance.update({
             where: { id: p.id },
-            data: { paidAmount: newPaid, status: statusFor(newPaid, Number(p.row.amount)) },
+            data: {
+              paidAmount: newPaid,
+              status: statusFor(newPaid + Number(p.row.creditAmount), Number(p.row.amount)),
+            },
           });
         }
         encaissements.push(
@@ -514,7 +534,10 @@ export const echeancierService = {
         const newPaid = round2(Math.max(0, Number(e.paidAmount) - Number(a.amount)));
         await tx.echeance.update({
           where: { id: e.id },
-          data: { paidAmount: newPaid, status: statusFor(newPaid, Number(e.amount)) },
+          data: {
+            paidAmount: newPaid,
+            status: statusFor(newPaid + Number(e.creditAmount), Number(e.amount)),
+          },
         });
       }
       // Allocations cascade with the encaissement.
@@ -704,7 +727,9 @@ async function buildPlan(scope, ins) {
  * parent pays, quietly retracting the remise month by month.
  */
 async function anchorRemises(inscriptionId, remises, existing, first) {
-  const unpaid = existing.find((e) => Number(e.paidAmount) === 0);
+  const unpaid = existing.find(
+    (e) => Number(e.paidAmount) === 0 && Number(e.creditAmount ?? 0) === 0
+  );
   const anchor = unpaid ? monthStart(new Date(unpaid.period)) : first;
 
   const pending = remises.filter((r) => !r.startPeriod);
@@ -731,6 +756,11 @@ async function anchorRemises(inscriptionId, remises, existing, first) {
  * confirming each still owes what we intend to put on it closes that window —
  * the loser gets a clear error instead of silently corrupting a balance.
  *
+ * Since avoirs exist, an AVOIR imputed between the two reads takes money off
+ * the document just as a payment would. `creditAmount` is therefore part of
+ * what is still owed — without it, a payment and a credit note landing at the
+ * same moment would together exceed the document.
+ *
  * @param {Array<{kind:string,id:string,put:number}>} allocated
  */
 async function assertStillOwed(tx, allocated) {
@@ -739,16 +769,18 @@ async function assertStillOwed(tx, allocated) {
       a.kind === 'facture'
         ? await tx.facture.findUnique({
             where: { id: a.id },
-            select: { number: true, totalAmount: true, paidAmount: true },
+            select: { number: true, totalAmount: true, paidAmount: true, creditAmount: true },
           })
         : await tx.echeance.findUnique({
             where: { id: a.id },
-            select: { label: true, amount: true, paidAmount: true },
+            select: { label: true, amount: true, paidAmount: true, creditAmount: true },
           });
     if (!row) {
       throw new ConflictError('Un élément à régler a disparu — recommencez.');
     }
-    const stillOwed = round2(Number(row.totalAmount ?? row.amount) - Number(row.paidAmount));
+    const stillOwed = round2(
+      Number(row.totalAmount ?? row.amount) - Number(row.paidAmount) - Number(row.creditAmount ?? 0)
+    );
     if (a.put > stillOwed + 0.001) {
       throw new ConflictError(
         `« ${row.number ?? row.label} » a été réglé entre-temps (il ne reste que ${stillOwed} DH). ` +

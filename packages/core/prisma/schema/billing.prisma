@@ -19,6 +19,9 @@ model Facture {
 
   totalAmount Decimal @default(0) @db.Decimal(10, 2) // sum of lines (cached for convenience)
   paidAmount  Decimal @default(0) @db.Decimal(10, 2) // sum of payments (recomputed on each payment)
+  // Somme des avoirs imputés. SÉPARÉE de paidAmount, qui reste de l'argent
+  // réellement reçu — c'est ce que le reçu imprime. Solde = total − payé − crédit.
+  creditAmount Decimal @default(0) @db.Decimal(10, 2)
 
   // draft -> unpaid -> partial -> paid -> signed
   // (signed is the terminal state that triggers the Receipt + Student creation)
@@ -34,6 +37,7 @@ model Facture {
   lines       FactureLine[]
   payments    Payment[]
   receipt     Receipt?
+  avoirAllocations AvoirAllocation[]
 
   // Numbers are sequenced per école (see sequence.service), so uniqueness is
   // per (école, number) — a global unique would collide across écoles.
@@ -115,6 +119,9 @@ model Echeance {
   label         String   // "septembre 2026"
   amount        Decimal  @default(0) @db.Decimal(10, 2) // sum of its lines
   paidAmount    Decimal  @default(0) @db.Decimal(10, 2) // sum of its allocations
+  // Somme des avoirs imputés sur ce mois — un mois exonéré, par exemple.
+  // Séparée de paidAmount : personne n'a payé, la créance est effacée.
+  creditAmount  Decimal  @default(0) @db.Decimal(10, 2)
   // pending | partial | paid | facture
   //   "facture" = this month was already paid up front on the inscription
   //   facture (the 1er/dernier mois). Shown for completeness, never re-charged.
@@ -126,6 +133,7 @@ model Echeance {
   inscription Inscription          @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
   lines       EcheanceLine[]
   allocations EcheanceAllocation[]
+  avoirAllocations AvoirAllocation[]
 
   // One échéance per (dossier, mois, nature) — makes generation idempotent.
   @@unique([inscriptionId, period, kind])

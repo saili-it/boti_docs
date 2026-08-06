@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ReceiptText, PhoneCall, BarChart3 } from 'lucide-react';
+import { ReceiptText, PhoneCall, BarChart3, FileMinus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ReceiptsTab from './ReceiptsTab';
 import RecouvrementTab from './RecouvrementTab';
 import RapportsTab from './RapportsTab';
+import AvoirsTab from './AvoirsTab';
 
 /**
  * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
@@ -21,6 +22,7 @@ const TABS = [
   { key: 'recus', label: 'Reçus', icon: ReceiptText, Page: ReceiptsTab },
   { key: 'recouvrement', label: 'Recouvrement', icon: PhoneCall, Page: RecouvrementTab },
   { key: 'rapports', label: 'Rapports', icon: BarChart3, Page: RapportsTab },
+  { key: 'avoirs', label: 'Avoirs', icon: FileMinus, Page: AvoirsTab },
   // À venir : Demandes de remises.
 ];
 
@@ -29,6 +31,7 @@ const SUBTITLE = {
   recus: 'Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.',
   recouvrement: 'Qui doit encore, depuis quand, et ce qui a déjà été tenté pour l\'obtenir.',
   rapports: 'Ce qui est entré, ce qui est sorti, et ce qui reste à recouvrer.',
+  avoirs: 'Effacer une créance sans encaissement : annulation, exonération, erreur.',
 };
 
 export default function SuiviFinancierPage() {

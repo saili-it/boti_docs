@@ -39,6 +39,8 @@ export { default as recouvrementRoutes } from './routes/recouvrement.routes.js';
 export { recouvrementService } from './services/recouvrement.service.js';
 export { default as reportRoutes } from './routes/report.routes.js';
 export { reportService } from './services/report.service.js';
+export { default as avoirRoutes } from './routes/avoir.routes.js';
+export { avoirService, AVOIR_MOTIFS } from './services/avoir.service.js';
 export {
   RECOUVREMENT_ACTIONS,
   RECOUVREMENT_RESULTS,

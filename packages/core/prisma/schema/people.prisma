@@ -25,6 +25,7 @@ model User {
   roleRef     Role         @relation("UserRole", fields: [role], references: [name], onUpdate: Cascade)
   memberships UserSchool[]
   recouvrementActions RecouvrementAction[] @relation("RecouvrementActor")
+  avoirsCreated       Avoir[]              @relation("AvoirCreatedBy")
   parent      Parent?
 
   @@index([employeeId])

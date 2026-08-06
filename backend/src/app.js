@@ -25,6 +25,7 @@ import {
   receiptRoutes,
   recouvrementRoutes,
   reportRoutes,
+  avoirRoutes,
 } from '@boti/finance';
 import {
   classRoutes,
@@ -139,6 +140,7 @@ export async function buildApp(opts = {}) {
   await app.register(receiptRoutes, { prefix: '/api/billing' });
   await app.register(recouvrementRoutes, { prefix: '/api/finance' });
   await app.register(reportRoutes, { prefix: '/api/finance' });
+  await app.register(avoirRoutes, { prefix: '/api/finance' });
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.

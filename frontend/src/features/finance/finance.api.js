@@ -225,6 +225,62 @@ export function useRemoveRecouvrement() {
   });
 }
 
+/* ------------------------------------------------------------- Avoirs ---- */
+
+/** Les notes de crédit émises. */
+export function useAvoirs(params) {
+  return useQuery({
+    queryKey: ['/finance/avoirs', params || {}],
+    queryFn: () => api.get(`/finance/avoirs${qs(params)}`),
+  });
+}
+
+export function useAvoirMotifs() {
+  return useQuery({
+    queryKey: ['/finance/avoirs/motifs'],
+    staleTime: Infinity, // vocabulaire métier fixe
+    queryFn: () => api.get('/finance/avoirs/motifs'),
+  });
+}
+
+/** Ce qu'un avoir pourrait effacer sur un dossier — pour proposer les mois. */
+export function useAvoirTargets(inscriptionId) {
+  return useQuery({
+    queryKey: ['/finance/avoir-cibles', inscriptionId],
+    enabled: Boolean(inscriptionId),
+    queryFn: async () =>
+      (await api.get(`/finance/inscription/${inscriptionId}/avoir-cibles`)).targets,
+  });
+}
+
+/** Émettre. Le crédit est imputé dans la foulée sur les cibles choisies. */
+export function useCreateAvoir() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.post('/finance/avoirs', body),
+    onSuccess: (_d, { inscriptionId }) => {
+      qc.invalidateQueries({ queryKey: ['/finance/avoirs'] });
+      qc.invalidateQueries({ queryKey: ['/finance/avoir-cibles', inscriptionId] });
+      qc.invalidateQueries({ queryKey: ECHEANCIER_KEY(inscriptionId) });
+      qc.invalidateQueries({ queryKey: ['/billing', 'inscription', inscriptionId] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
+    },
+  });
+}
+
+/** Annuler : le crédit est repris, l'avoir reste tracé. */
+export function useCancelAvoir() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.del(`/finance/avoirs/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/finance/avoirs'] });
+      qc.invalidateQueries({ queryKey: ['/billing/echeancier'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
+    },
+  });
+}
+
 /* ------------------------------------------------ Rapports financiers ---- */
 
 /** Ce qui est entré (base caisse), groupé par mois / service / niveau. */

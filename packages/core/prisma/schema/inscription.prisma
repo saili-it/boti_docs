@@ -97,6 +97,8 @@ model Inscription {
   encaissements Encaissement[]
   // Les relances effectuées sur ce dossier (journal de recouvrement).
   recouvrementActions RecouvrementAction[]
+  // Les notes de crédit émises sur ce dossier.
+  avoirs              Avoir[]
   // Uploaded pièces (acte de naissance, photo…) collected on the dossier.
   documents     InscriptionDocument[]
   // The end-of-year decision that produced this (réinscription), if any.

@@ -1,0 +1,92 @@
+// ============================================================================
+// Avoirs — notes de crédit en faveur de la famille.
+//
+// De l'argent que la famille DOIT mais ne PAIERA pas : un service annulé en
+// cours d'année, un mois d'absence exonéré, une erreur de facturation, une
+// remise accordée après l'émission d'une facture déjà réglée.
+//
+// LA DÉCISION QUI STRUCTURE TOUT : un avoir n'est PAS un paiement.
+//
+// La tentation est de l'écrire comme un Payment avec un drapeau — tous les
+// calculs de statut restent alors intacts. Mais syncReceipt recopie paidAmount
+// sur le reçu (billing.service), qui affirmerait donc un encaissement que
+// l'école n'a jamais reçu ; et les rapports compteraient de l'argent effacé
+// comme du chiffre d'affaires.
+//
+// Le crédit vit donc dans sa propre colonne. `paidAmount` garde son sens — de
+// l'argent réel — et le solde devient `total − payé − crédit`. Facture.
+// creditAmount et Echeance.creditAmount mettent en cache les AvoirAllocation
+// exactement comme paidAmount met en cache les Payment.
+// ============================================================================
+
+model Avoir {
+  id            String @id @default(cuid())
+  schoolId      String
+  inscriptionId String
+  number        String // "AVO-2026-0001", séquencé par école
+
+  // POURQUOI il est émis. Le trop-perçu n'y figure pas : collect() et
+  // addPayment refusent tout montant supérieur au reste dû, donc il ne peut
+  // pas se produire.
+  //   annulation          — service ou scolarité annulés en cours d'année
+  //   absence             — mois exonéré (élève absent, école fermée)
+  //   erreur              — erreur de facturation
+  //   geste               — geste commercial
+  //   remise_retroactive  — remise accordée après une facture déjà réglée
+  motif String @default("annulation")
+  note  String?
+
+  amount     Decimal @db.Decimal(10, 2) // crédit accordé, positif
+  usedAmount Decimal @default(0) @db.Decimal(10, 2) // somme de ses imputations
+
+  // issued -> partial -> consumed | cancelled
+  status   String   @default("issued")
+  issuedAt DateTime @default(now())
+
+  // Qui l'a émis. Le libellé est snapshoté : supprimer un utilisateur ne doit
+  // pas effacer la trace de qui a effacé une créance.
+  createdByUserId String?
+  createdByLabel  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  inscription Inscription       @relation(fields: [inscriptionId], references: [id], onDelete: Cascade)
+  createdBy   User?             @relation("AvoirCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  allocations AvoirAllocation[]
+
+  @@unique([schoolId, number])
+  @@index([schoolId, issuedAt])
+  @@index([inscriptionId])
+  @@map("avoirs")
+}
+
+// Ce que le crédit a effacé. Calqué sur EcheanceAllocation : un avoir peut
+// couvrir plusieurs documents, et un document peut être couvert par plusieurs
+// avoirs.
+model AvoirAllocation {
+  id      String @id @default(cuid())
+  avoirId String
+
+  // "facture" | "echeance"
+  kind       String
+  factureId  String?
+  echeanceId String?
+
+  amount Decimal @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+
+  avoir    Avoir     @relation(fields: [avoirId], references: [id], onDelete: Cascade)
+  facture  Facture?  @relation(fields: [factureId], references: [id], onDelete: Cascade)
+  echeance Echeance? @relation(fields: [echeanceId], references: [id], onDelete: Cascade)
+
+  // Une imputation par (avoir, cible) — rend l'application idempotente, comme
+  // EcheanceAllocation l'est sur (encaissementId, echeanceId).
+  @@unique([avoirId, factureId])
+  @@unique([avoirId, echeanceId])
+  @@index([factureId])
+  @@index([echeanceId])
+  @@map("avoir_allocations")
+}

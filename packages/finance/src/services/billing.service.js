@@ -392,6 +392,9 @@ export const billingService = {
       throw new ForbiddenError('Facture appartient à un autre établissement');
     }
     if (Number(facture.paidAmount) > 0.001) return { repriced: false, reason: 'paid' };
+    // Un avoir déjà imputé compte autant qu'un paiement : re-tarifer effacerait
+    // une créance que la comptabilité a passée en perte sur l'ancien montant.
+    if (Number(facture.creditAmount ?? 0) > 0.001) return { repriced: false, reason: 'credited' };
     if (facture.receipt || facture.status === FACTURE_STATUS.SIGNED) {
       return { repriced: false, reason: 'signed' };
     }
@@ -449,7 +452,7 @@ export const billingService = {
     const amount = round2(data.amount);
     if (amount <= 0) throw new BadRequestError('Le montant du paiement doit être positif');
 
-    const balance = round2(facture.totalAmount - facture.paidAmount);
+    const balance = round2(facture.totalAmount - facture.paidAmount - Number(facture.creditAmount ?? 0));
     if (amount > balance + 0.001) {
       throw new BadRequestError(
         `Le paiement ${amount} dépasse le solde restant ${balance}`
@@ -461,9 +464,11 @@ export const billingService = {
       // so two payments racing would each see the same solde and both pass.
       const fresh = await tx.facture.findUnique({
         where: { id: factureId },
-        select: { totalAmount: true, paidAmount: true },
+        select: { totalAmount: true, paidAmount: true, creditAmount: true },
       });
-      const freshBalance = round2(Number(fresh.totalAmount) - Number(fresh.paidAmount));
+      const freshBalance = round2(
+        Number(fresh.totalAmount) - Number(fresh.paidAmount) - Number(fresh.creditAmount ?? 0)
+      );
       if (amount > freshBalance + 0.001) {
         throw new ConflictError(
           `La facture a été réglée entre-temps (il ne reste que ${freshBalance} DH). Rechargez.`
@@ -484,12 +489,15 @@ export const billingService = {
       const paidAmount = round2(Number(fresh.paidAmount) + amount);
       // 'signed' is terminal — a late payment on a signed facture must not
       // demote it back to paid/partial (the élève already exists).
+      // Ce qui SOLDE = argent reçu + crédit imputé. syncReceipt ne reçoit que
+      // paidAmount, plus bas : le reçu n'annonce que de l'argent réel.
+      const covered = round2(paidAmount + Number(fresh.creditAmount ?? 0));
       let status = facture.status;
       if (status !== FACTURE_STATUS.SIGNED) {
         status =
-          paidAmount >= round2(facture.totalAmount)
+          covered >= round2(facture.totalAmount)
             ? FACTURE_STATUS.PAID
-            : paidAmount > 0
+            : covered > 0
               ? FACTURE_STATUS.PARTIAL
               : FACTURE_STATUS.UNPAID;
       }
@@ -532,12 +540,13 @@ export const billingService = {
       await syncReceipt(tx, payment.factureId, paidAmount);
       // 'signed' is terminal in both directions: removing money never un-signs a
       // facture whose élève already exists.
+      const covered = round2(paidAmount + Number(payment.facture.creditAmount ?? 0));
       const status =
         payment.facture.status === FACTURE_STATUS.SIGNED
           ? FACTURE_STATUS.SIGNED
-          : paidAmount >= round2(Number(payment.facture.totalAmount))
+          : covered >= round2(Number(payment.facture.totalAmount))
             ? FACTURE_STATUS.PAID
-            : paidAmount > 0
+            : covered > 0
               ? FACTURE_STATUS.PARTIAL
               : FACTURE_STATUS.UNPAID;
       return tx.facture.update({
