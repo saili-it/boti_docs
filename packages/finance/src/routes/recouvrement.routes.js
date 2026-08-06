@@ -2,8 +2,10 @@ import { activeSchoolId, userContext } from '@boti/core';
 import {
   arrearsQuery,
   actionsQuery,
+  agendaQuery,
   createActionSchema,
   updateActionSchema,
+  recouvrementSettingsSchema,
 } from '../schemas/recouvrement.schema.js';
 import { recouvrementService } from '../services/recouvrement.service.js';
 import {
@@ -31,6 +33,17 @@ export default async function recouvrementRoutes(fastify) {
     results: RECOUVREMENT_RESULTS,
     states: RECOUVREMENT_STATES,
   }));
+
+  // La politique de relance de l'établissement — la tolérance de paiement.
+  fastify.get('/recouvrement/parametres', canRead, async (r) =>
+    recouvrementService.getSettings(scope(r)));
+
+  fastify.put('/recouvrement/parametres', canWrite, async (r) =>
+    recouvrementService.updateSettings(scope(r), recouvrementSettingsSchema.parse(r.body)));
+
+  // L'agenda du jour : rappels arrivés et promesses dépassées.
+  fastify.get('/recouvrement/agenda', canRead, async (r) =>
+    recouvrementService.agenda(scope(r), agendaQuery.parse(r.query)));
 
   // Qui doit encore — computed, oldest debt first, paginated.
   fastify.get('/recouvrement/impayes', canRead, async (r) =>

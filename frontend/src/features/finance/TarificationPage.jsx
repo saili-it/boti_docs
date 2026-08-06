@@ -1,20 +1,27 @@
 import { useState } from 'react';
-import { GraduationCap, ReceiptText, Tag, Info } from 'lucide-react';
+import { GraduationCap, ReceiptText, Tag, Info, CalendarClock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ServicesTab from './ServicesTab';
 import GrilleTab from './GrilleTab';
 import DiscountsTab from './DiscountsTab';
 import ReasonsTab from './ReasonsTab';
+import RecouvrementSettingsTab from './RecouvrementSettingsTab';
 
 /**
- * Tarification — financial configuration, 4 tabs (matches the design):
- * Services de l'école · Grille tarifaire · Remises · Motif des Remises.
+ * Tarification — la configuration financière : ce qu'on facture, à quel prix,
+ * avec quelles remises, et à partir de quand un mois non réglé est en retard.
+ *
+ * La tolérance de paiement a sa place ici et pas dans Paramétrage de
+ * l'établissement : c'est une règle d'argent, gardée par finance:write comme le
+ * reste de cet écran, alors que Paramétrage est un CRUD d'établissements réservé
+ * à l'administration.
  */
 const TABS = [
   { key: 'services', label: "Services de l'école", icon: GraduationCap, Page: ServicesTab },
   { key: 'grille', label: 'Grille tarifaire', icon: ReceiptText, Page: GrilleTab },
   { key: 'remises', label: 'Remises', icon: Tag, Page: DiscountsTab },
   { key: 'motifs', label: 'Motif des Remises', icon: Info, Page: ReasonsTab },
+  { key: 'recouvrement', label: 'Recouvrement', icon: CalendarClock, Page: RecouvrementSettingsTab },
 ];
 
 export default function TarificationPage() {
@@ -24,7 +31,7 @@ export default function TarificationPage() {
   return (
     <div className="space-y-6">
       {/* Tab cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}

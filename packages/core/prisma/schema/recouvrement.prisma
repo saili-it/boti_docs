@@ -69,5 +69,9 @@ model RecouvrementAction {
   @@index([schoolId, actedAt])
   @@index([schoolId, state])
   @@index([inscriptionId, actedAt])
+  // « Qui dois-je rappeler aujourd'hui ? » et « quelles promesses sont
+  // dépassées ? » se lisent par date, pas par dossier.
+  @@index([schoolId, nextActionAt])
+  @@index([schoolId, promisedAt])
   @@map("recouvrement_actions")
 }

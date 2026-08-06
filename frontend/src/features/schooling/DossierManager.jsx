@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/select';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
-import { formatDate as fmt } from '@/lib/utils';
+import { formatDate as fmt, cn } from '@/lib/utils';
 import {
   useFacture, useAddPayment, useRemovePayment, useSignFacture,
 } from './schooling.api';
@@ -20,6 +20,7 @@ import {
   useEncaissements,
   useRemoveEncaissement,
 } from '@/features/finance/finance.api';
+import { dueLabel, isOverdue } from '@/features/finance/echeance-due';
 import { toast } from '@/stores/toast.store';
 import { splitEcheance, groupByMonth, echeanceState } from '@/lib/echeance';
 
@@ -426,7 +427,24 @@ function EcheancierSection({ inscriptionId, inscription, factureLines, canWrite 
               const svc = m.services ? splitEcheance(m.services) : null;
               return (
                 <TableRow key={m.period} className={m.rest <= 0.001 ? 'opacity-55' : ''}>
-                  <TableCell className="whitespace-nowrap font-medium">{m.label}</TableCell>
+                  <TableCell className="whitespace-nowrap font-medium">
+                    {m.label}
+                    {/* La date limite qui découle de la tolérance de l'école —
+                        « septembre 2026 » ne dit pas quand payer. Masquée une
+                        fois le mois soldé : elle n'appelle plus rien. */}
+                    {m.rest > 0.001 && dueLabel(m.period, plan.paymentGraceDays) && (
+                      <div
+                        className={cn(
+                          'text-xs font-normal',
+                          isOverdue(m.period, plan.paymentGraceDays)
+                            ? 'text-amber-600'
+                            : 'text-muted-foreground'
+                        )}
+                      >
+                        {dueLabel(m.period, plan.paymentGraceDays)}
+                      </div>
+                    )}
+                  </TableCell>
 
                   {/* Each stream carries its OWN amount and state — that is what
                       makes "scolarité réglée, transport dû" readable instead of

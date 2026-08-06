@@ -13,6 +13,8 @@ import { Combobox } from '@/components/ui/combobox';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCollectPlan, money, round2, breakdown, METHODS } from './useCollectPlan';
+import { useRecouvrementSettings } from './finance.api';
+import { dueLabel, isOverdue } from './echeance-due';
 import ReceiptDocument from './ReceiptDocument';
 
 /** Where a line stands, as the clerk reads it out: 0 % … 100 %. */
@@ -47,6 +49,12 @@ export default function NouveauPaiementPage() {
     standaloneFamily: true,
     onDone: (_res, { receipt: r }) => r && setReceipt(r),
   });
+
+  // La tolérance de l'école, qui date les mois. Lue ici plutôt que sur le plan :
+  // en mode famille il n'y a pas un plan mais un par enfant, et ils portent tous
+  // la même règle.
+  const { data: settings } = useRecouvrementSettings();
+  const graceDays = settings?.paymentGraceDays ?? 0;
 
   // The années present among the collectable dossiers — a real desk works one
   // année at a time, and the élève list is unusable across three of them.
@@ -546,6 +554,8 @@ export default function NouveauPaiementPage() {
                             paid={g.paid}
                             rest={g.rest}
                             isMonth
+                            due={g.rest > 0.001 ? dueLabel(g.period, graceDays) : null}
+                            overdue={isOverdue(g.period, graceDays)}
                             payable={canWrite && payableIds.length > 0}
                             selected={groupOn}
                             onToggle={() => p.toggleLines(payableIds)}
@@ -741,7 +751,7 @@ export default function NouveauPaiementPage() {
  * be ticked.
  */
 function StatementRow({
-  label, sub, amount, paid, rest, payable, selected, cover, onToggle,
+  label, sub, amount, paid, rest, payable, selected, cover, onToggle, due, overdue = false,
   isFacture = false, isMonth = false, nested = false, deep = false, prepaid = false,
 }) {
   const done = rest <= 0.001;
@@ -789,6 +799,9 @@ function StatementRow({
             {label}
           </span>
           {prepaid && <Badge variant="secondary">sur facture</Badge>}
+          {/* La date limite du mois : c'est la question que le parent pose au
+              comptoir, et « septembre 2026 » n'y répond pas. */}
+          {due && <Badge variant={overdue ? 'warning' : 'muted'}>{due}</Badge>}
           {cover && (
             <Badge variant={cover === 'full' ? 'success' : 'warning'}>
               {cover === 'full' ? 'couvert' : 'partiel'}

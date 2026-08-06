@@ -6,10 +6,14 @@ import {
 } from '../constants/recouvrement.js';
 
 /**
- * Qui relancer. `asOf` + `graceDays` decide what "late" means: a month counts
- * from the first day of its own month, minus the grace. Both are parameters
- * rather than a school setting because nobody has asked for a per-école policy
- * yet, and a query parameter is the cheapest thing to promote later.
+ * Qui relancer. `asOf` + `graceDays` disent ce que « en retard » veut dire : un
+ * mois compte à partir du 1er de son propre mois, moins la tolérance.
+ *
+ * `graceDays` est désormais FACULTATIF au sens fort : omis, le service prend la
+ * politique de l'établissement (`School.paymentGraceDays`). Il reste accepté
+ * pour permettre un « et sans tolérance, ça donne quoi ? » ponctuel, mais ce
+ * n'est plus lui qui définit la règle — sinon deux postes affichent deux
+ * chiffres d'impayés le même jour.
  */
 export const arrearsQuery = z.object({
   q: z.string().max(120).optional(),
@@ -20,6 +24,19 @@ export const arrearsQuery = z.object({
   minAmount: z.coerce.number().min(0).optional(),
   take: z.coerce.number().int().min(1).max(500).optional(),
   skip: z.coerce.number().int().min(0).optional(),
+});
+
+/** L'agenda du jour : rappels arrivés à échéance et promesses dépassées. */
+export const agendaQuery = z.object({
+  asOf: z.coerce.date().optional(),
+  take: z.coerce.number().int().min(1).max(500).optional(),
+});
+
+/** La politique de relance de l'établissement. */
+export const recouvrementSettingsSchema = z.object({
+  // 0 = exigible dès le 1er du mois. Plafonné à 60 : au-delà, ce n'est plus une
+  // tolérance, c'est un mois d'échéance décalé, et il faudrait le dire ainsi.
+  paymentGraceDays: z.coerce.number().int().min(0).max(60),
 });
 
 /** Le journal des relances. */

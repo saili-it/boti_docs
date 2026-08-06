@@ -37,7 +37,97 @@ function dueBefore({ asOf, graceDays = 0 } = {}) {
   return monthStart(base);
 }
 
+/**
+ * La tolérance de l'école, en jours.
+ *
+ * `graceDays` reste acceptée en paramètre pour qu'un clerc puisse regarder « et
+ * sans tolérance, ça donne quoi ? », mais l'absence de paramètre ne veut plus
+ * dire zéro : elle veut dire « la politique de l'établissement ». Sans cela le
+ * chiffre d'impayés dépendait de ce que chacun avait laissé dans un menu
+ * déroulant, et aucun rapport n'était reproductible d'un poste à l'autre.
+ */
+async function resolveGrace(scope, graceDays) {
+  if (graceDays !== undefined && graceDays !== null && graceDays !== '') {
+    return Number(graceDays) || 0;
+  }
+  const school = await prisma.school.findUnique({
+    where: { id: scope },
+    select: { paymentGraceDays: true },
+  });
+  return school?.paymentGraceDays ?? 0;
+}
+
+/**
+ * Ce que doivent, à l'instant, quelques dossiers nommés.
+ *
+ * Même arithmétique que `arrears` — reste facture plus mois échus, avoirs
+ * déduits — mais ciblée sur une poignée d'identifiants. `arrears` balaie
+ * l'école entière ; s'en servir pour un dossier (ce que faisait `restFor`)
+ * revenait à lire toute la base pour une ligne.
+ */
+async function restByInscription(scope, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const cutoff = dueBefore({ graceDays: await resolveGrace(scope) });
+
+  const [factures, echeances] = await Promise.all([
+    prisma.facture.findMany({
+      where: { schoolId: scope, inscriptionId: { in: ids } },
+      select: { inscriptionId: true, totalAmount: true, paidAmount: true, creditAmount: true },
+    }),
+    prisma.echeance.findMany({
+      where: {
+        schoolId: scope,
+        inscriptionId: { in: ids },
+        status: { in: [...SETTLEABLE] },
+        period: { lte: cutoff },
+      },
+      select: { inscriptionId: true, amount: true, paidAmount: true, creditAmount: true },
+    }),
+  ]);
+
+  const add = (id, n) => {
+    if (n > 0.01) out.set(id, round2((out.get(id) ?? 0) + n));
+  };
+  for (const f of factures) {
+    add(f.inscriptionId, round2(Number(f.totalAmount) - Number(f.paidAmount) - Number(f.creditAmount ?? 0)));
+  }
+  for (const e of echeances) {
+    add(e.inscriptionId, round2(Number(e.amount) - Number(e.paidAmount) - Number(e.creditAmount ?? 0)));
+  }
+  return out;
+}
+
+/** Le début et la fin du jour considéré — l'agenda raisonne en journées. */
+function dayBounds(asOf) {
+  const d = asOf ? new Date(asOf) : new Date();
+  const start = new Date(d);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(d);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
 export const recouvrementService = {
+  /** La politique de relance de l'établissement. */
+  async getSettings(scope) {
+    const school = await prisma.school.findUnique({
+      where: { id: scope },
+      select: { paymentGraceDays: true },
+    });
+    if (!school) throw new NotFoundError('Établissement introuvable');
+    return { paymentGraceDays: school.paymentGraceDays ?? 0 };
+  },
+
+  async updateSettings(scope, { paymentGraceDays }) {
+    const school = await prisma.school.update({
+      where: { id: scope },
+      data: { paymentGraceDays },
+      select: { paymentGraceDays: true },
+    });
+    return { paymentGraceDays: school.paymentGraceDays };
+  },
+
   /**
    * Who owes, oldest debt first.
    *
@@ -45,8 +135,9 @@ export const recouvrementService = {
    * uses. Paginated from the first day: this is the only finance screen that
    * scans the whole école.
    */
-  async arrears(scope, { q, levelId, academicYearId, asOf, graceDays = 0, minAmount, take = 50, skip = 0 } = {}) {
-    const cutoff = dueBefore({ asOf, graceDays });
+  async arrears(scope, { q, levelId, academicYearId, asOf, graceDays, minAmount, take = 50, skip = 0 } = {}) {
+    const grace = await resolveGrace(scope, graceDays);
+    const cutoff = dueBefore({ asOf, graceDays: grace });
     const inscriptionFilter = inscriptionSearchFilter(q);
     const insWhere = {
       schoolId: scope,
@@ -63,7 +154,16 @@ export const recouvrementService = {
       // full payment.
       prisma.facture.findMany({
         where: { schoolId: scope, inscription: insWhere },
-        select: { inscriptionId: true, totalAmount: true, paidAmount: true, number: true },
+        select: {
+          inscriptionId: true,
+          totalAmount: true,
+          paidAmount: true,
+          // Un avoir efface une créance sans encaissement. Sans lui, une famille
+          // exonérée restait dans la liste et se faisait relancer pour une somme
+          // que l'école a elle-même annulée.
+          creditAmount: true,
+          number: true,
+        },
       }),
       // The months. `SETTLEABLE` excludes those prepaid on the facture — chasing
       // one would bill a family for something they have already paid.
@@ -74,7 +174,13 @@ export const recouvrementService = {
           period: { lte: cutoff },
           inscription: insWhere,
         },
-        select: { inscriptionId: true, period: true, amount: true, paidAmount: true },
+        select: {
+          inscriptionId: true,
+          period: true,
+          amount: true,
+          paidAmount: true,
+          creditAmount: true,
+        },
         orderBy: { period: 'asc' },
       }),
     ]);
@@ -93,15 +199,22 @@ export const recouvrementService = {
       return byDossier.get(id);
     };
 
+    // Ce qui reste dû = total − encaissé − crédité. Même échelle que
+    // billing.service : un avoir n'est pas un paiement, mais il éteint la
+    // créance tout autant.
     for (const f of factures) {
-      const rest = round2(Number(f.totalAmount) - Number(f.paidAmount));
+      const rest = round2(
+        Number(f.totalAmount) - Number(f.paidAmount) - Number(f.creditAmount ?? 0)
+      );
       if (rest <= 0.01) continue;
       const row = touch(f.inscriptionId);
       row.factureRest = round2(row.factureRest + rest);
       row.factureNumber = f.number;
     }
     for (const e of echeances) {
-      const rest = round2(Number(e.amount) - Number(e.paidAmount));
+      const rest = round2(
+        Number(e.amount) - Number(e.paidAmount) - Number(e.creditAmount ?? 0)
+      );
       if (rest <= 0.01) continue;
       const row = touch(e.inscriptionId);
       row.echeanceRest = round2(row.echeanceRest + rest);
@@ -183,13 +296,97 @@ export const recouvrementService = {
       count,
       totalDue,
       asOf: cutoff,
+      // La tolérance réellement appliquée, pour que l'écran dise sur quelle
+      // règle il compte plutôt que de laisser deviner.
+      graceDays: grace,
     };
   },
 
   /** What one dossier still owes — the figure a relance snapshots. */
-  async restFor(scope, inscriptionId, opts = {}) {
-    const one = await this.arrears(scope, { ...opts, take: 1000 });
-    return one.arrears.find((a) => a.inscriptionId === inscriptionId) ?? null;
+  async restFor(scope, inscriptionId) {
+    const map = await restByInscription(scope, [inscriptionId]);
+    return map.get(inscriptionId) ?? 0;
+  },
+
+  /**
+   * L'agenda du jour : ce qu'on s'est engagé à faire, et ce qu'on nous avait
+   * promis.
+   *
+   * `nextActionAt` et `promisedAt` étaient écrits par le clerc à chaque appel et
+   * relus par personne — le 12, aucun écran ne rappelait « tu devais rappeler
+   * les Bennani aujourd'hui ». Deux listes suffisent à les rendre vivants :
+   *
+   *   - À RAPPELER : les relances ouvertes dont la date de rappel est arrivée.
+   *     Y compris celles d'hier et d'avant : une relance oubliée ne doit pas
+   *     disparaître le lendemain, sinon l'agenda ment par omission.
+   *   - PROMESSES NON TENUES : la date promise est passée et le dossier doit
+   *     toujours quelque chose.
+   *
+   * Chaque ligne porte le reste dû AUJOURD'HUI, pas le montant snapshoté à
+   * l'appel : une famille qui a payé entre-temps s'affiche « réglé », et le
+   * geste offert devient « clôturer », pas « relancer ».
+   */
+  async agenda(scope, { asOf, take = 200 } = {}) {
+    const { start, end } = dayBounds(asOf);
+    const include = {
+      inscription: {
+        select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
+      },
+    };
+
+    const [scheduled, promised] = await Promise.all([
+      prisma.recouvrementAction.findMany({
+        where: { schoolId: scope, state: 'open', nextActionAt: { not: null, lte: end } },
+        orderBy: { nextActionAt: 'asc' },
+        take: Number(take),
+        include,
+      }),
+      prisma.recouvrementAction.findMany({
+        where: {
+          schoolId: scope,
+          state: 'open',
+          result: 'promesse',
+          // Strictement avant aujourd'hui : une promesse pour ce soir n'est pas
+          // encore rompue.
+          promisedAt: { not: null, lt: start },
+        },
+        orderBy: { promisedAt: 'asc' },
+        take: Number(take),
+        include,
+      }),
+    ]);
+
+    // Le reste dû maintenant, pour les dossiers concernés seulement.
+    const ids = [...new Set([...scheduled, ...promised].map((a) => a.inscriptionId))];
+    const restById = await restByInscription(scope, ids);
+
+    const decorate = (a) => ({
+      ...a,
+      amountDue: a.amountDue == null ? null : Number(a.amountDue),
+      promisedAmount: a.promisedAmount == null ? null : Number(a.promisedAmount),
+      studentLabel: a.studentLabel ?? party(a.inscription).student,
+      parentLabel: a.parentLabel ?? party(a.inscription).parentName,
+      parentPhone: a.parentPhone ?? party(a.inscription).parentPhone,
+      level: a.inscription?.level?.labelFr ?? null,
+      // Ce qui reste dû à l'instant, 0 si la famille a réglé depuis.
+      totalRest: restById.get(a.inscriptionId) ?? 0,
+      inscription: undefined,
+    });
+
+    // Une promesse tenue n'est pas une promesse rompue : la famille a payé.
+    const broken = promised.map(decorate).filter((a) => a.totalRest > 0.01);
+
+    // Une promesse rompue est plus urgente qu'un rappel programmé, et une même
+    // relance porte souvent les deux dates : elle n'apparaît qu'une fois, du
+    // côté urgent. Le dédoublonnage se fait sur les promesses RETENUES — sinon
+    // une promesse tenue disparaissait des deux listes à la fois, emportant
+    // avec elle le rappel que le clerc s'était fixé et qu'il reste à clôturer.
+    const brokenIds = new Set(broken.map((a) => a.id));
+    return {
+      scheduled: scheduled.filter((a) => !brokenIds.has(a.id)).map(decorate),
+      broken,
+      asOf: start,
+    };
   },
 
   /** The journal, most recent first. */
@@ -274,7 +471,7 @@ export const recouvrementService = {
         result: data.result ?? 'injoignable',
         state: data.state ?? 'open',
         period: data.period ?? null,
-        amountDue: rest?.totalRest ?? null,
+        amountDue: rest,
         actedAt: data.actedAt ?? new Date(),
         remark: data.remark ?? null,
         promisedAt: data.promisedAt ?? null,

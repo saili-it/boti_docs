@@ -134,11 +134,20 @@ export const echeancierService = {
     const ins = await assertInscription(scope, inscriptionId);
     await this.ensure(scope, ins);
 
-    const echeances = await prisma.echeance.findMany({
-      where: { inscriptionId },
-      orderBy: ECHEANCE_ORDER,
-      include: ECHEANCE_INCLUDE,
-    });
+    const [echeances, school] = await Promise.all([
+      prisma.echeance.findMany({
+        where: { inscriptionId },
+        orderBy: ECHEANCE_ORDER,
+        include: ECHEANCE_INCLUDE,
+      }),
+      // La tolérance de l'école : un mois ne porte pas de date d'exigibilité, il
+      // porte son 1er. C'est elle qui transforme « septembre 2026 » en une date
+      // que le parent peut lire.
+      prisma.school.findUnique({
+        where: { id: scope },
+        select: { paymentGraceDays: true },
+      }),
+    ]);
 
     // Every month of the année is listed, including those prepaid on the
     // facture — the clerk needs to see the whole year. Only the settleable ones
@@ -151,6 +160,10 @@ export const echeancierService = {
     return {
       inscriptionId,
       echeances,
+      // Jours de tolérance après le 1er du mois. Le dernier jour toléré est donc
+      // le `paymentGraceDays` du mois ; la relance part le lendemain. Envoyé
+      // avec le plan pour que l'écran affiche une date au lieu d'un mois.
+      paymentGraceDays: school?.paymentGraceDays ?? 0,
       total,
       paid,
       credit,

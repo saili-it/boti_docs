@@ -15,6 +15,15 @@ model School {
   yearStartMonth Int @default(9)
   yearEndDay     Int @default(30)
   yearEndMonth   Int @default(6)
+  // Jusqu'à quel jour du mois une échéance peut être réglée sans être relancée.
+  // 0 = exigible dès le 1er ; 10 = « payable avant le 10 ».
+  //
+  // Une échéance ne porte pas de date d'exigibilité : elle porte `period`, le
+  // 1er du mois couvert. La tolérance était jusqu'ici un filtre re-choisi à
+  // chaque consultation de l'écran de recouvrement, donc deux clercs voyaient
+  // deux listes d'impayés différentes le même jour. C'est une politique
+  // d'école, elle vit ici.
+  paymentGraceDays Int @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

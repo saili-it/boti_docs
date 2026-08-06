@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search, Phone, AlertTriangle, Clock, Users, Trash2, HandCoins, PhoneCall, X,
+  CalendarClock, Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,12 +19,14 @@ import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import {
   useArrears, useArrearsSummary, useRecouvrementActions, useRecouvrementVocab,
-  useLogRecouvrement, useRemoveRecouvrement,
+  useLogRecouvrement, useRemoveRecouvrement, useUpdateRecouvrement,
+  useRecouvrementAgenda, useRecouvrementSettings,
 } from './finance.api';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
 const VIEWS = [
+  { key: 'agenda', label: "Aujourd'hui" },
   { key: 'impayes', label: 'À relancer' },
   { key: 'journal', label: 'Historique' },
 ];
@@ -51,9 +54,16 @@ const RESULT_TONE = {
  * et ce que ça a donné.
  */
 export default function RecouvrementTab() {
-  const [view, setView] = useState('impayes');
+  // L'agenda ouvre l'écran : la première question du matin est « qui dois-je
+  // rappeler ? », pas « qui doit de l'argent ? ».
+  const [view, setView] = useState('agenda');
   const canWrite = useAuthStore((s) => s.can('finance:write'));
   const [relance, setRelance] = useState(null); // le dossier à relancer
+
+  // Le badge compte ce qui est en retard sur l'agenda, pas ce qu'il contient :
+  // un chiffre qui ne descend jamais à zéro cesse d'être lu.
+  const { data: agenda } = useRecouvrementAgenda();
+  const todo = (agenda?.scheduled?.length ?? 0) + (agenda?.broken?.length ?? 0);
 
   return (
     <div className="space-y-4">
@@ -64,24 +74,207 @@ export default function RecouvrementTab() {
             type="button"
             onClick={() => setView(v.key)}
             className={cn(
-              'rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+              'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
               view === v.key
                 ? 'bg-card text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
             {v.label}
+            {v.key === 'agenda' && todo > 0 && (
+              <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-700">
+                {todo}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      {view === 'impayes' ? (
-        <Impayes canWrite={canWrite} onRelance={setRelance} />
-      ) : (
-        <Journal canWrite={canWrite} />
-      )}
+      {view === 'agenda' && <Agenda canWrite={canWrite} onRelance={setRelance} />}
+      {view === 'impayes' && <Impayes canWrite={canWrite} onRelance={setRelance} />}
+      {view === 'journal' && <Journal canWrite={canWrite} />}
 
       {relance && <RelanceDialog dossier={relance} onClose={() => setRelance(null)} />}
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- agenda --- */
+
+/**
+ * Ce qu'on s'est engagé à faire aujourd'hui, et ce qu'on nous avait promis.
+ *
+ * Le clerc notait « je rappelle le 12 » et « le parent promet 2 000 DH le 15 » à
+ * chaque appel ; le 12 et le 15, rien ne le lui rappelait. Deux listes rendent
+ * ces deux dates vivantes. Les retards d'hier restent affichés : une relance
+ * oubliée ne doit pas s'effacer au changement de journée.
+ */
+function Agenda({ canWrite, onRelance }) {
+  const navigate = useNavigate();
+  const { data, isLoading } = useRecouvrementAgenda();
+  const update = useUpdateRecouvrement();
+
+  const scheduled = data?.scheduled ?? [];
+  const broken = data?.broken ?? [];
+
+  const close = (row) =>
+    update.mutate(
+      { id: row.id, state: 'done' },
+      {
+        onSuccess: () => toast.success('Relance clôturée'),
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
+
+  if (!scheduled.length && !broken.length) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          Rien à faire aujourd'hui — aucune relance programmée, aucune promesse dépassée.
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {broken.length > 0 && (
+        <AgendaList
+          title="Promesses non tenues"
+          hint="La date promise est passée et la famille doit toujours."
+          tone="warn"
+          rows={broken}
+          dateOf={(a) => a.promisedAt}
+          dateLabel="promis pour le"
+          canWrite={canWrite}
+          onRelance={onRelance}
+          onClose={close}
+          onCollect={() => navigate('/finance/nouveau-paiement')}
+        />
+      )}
+
+      {scheduled.length > 0 && (
+        <AgendaList
+          title="À rappeler"
+          hint="Les relances dont la date de rappel est arrivée, retards compris."
+          tone="neutral"
+          rows={scheduled}
+          dateOf={(a) => a.nextActionAt}
+          dateLabel="à rappeler le"
+          canWrite={canWrite}
+          onRelance={onRelance}
+          onClose={close}
+          onCollect={() => navigate('/finance/nouveau-paiement')}
+        />
+      )}
+    </div>
+  );
+}
+
+function AgendaList({
+  title, hint, tone, rows, dateOf, dateLabel, canWrite, onRelance, onClose, onCollect,
+}) {
+  const today = new Date().setHours(0, 0, 0, 0);
+
+  return (
+    <div className="space-y-2">
+      <div>
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <span
+            className={cn(
+              'flex h-6 w-6 items-center justify-center rounded-md',
+              tone === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-primary/10 text-primary'
+            )}
+          >
+            {tone === 'warn' ? <AlertTriangle className="h-3.5 w-3.5" /> : <CalendarClock className="h-3.5 w-3.5" />}
+          </span>
+          {title}
+          <span className="font-normal text-muted-foreground">{rows.length}</span>
+        </h3>
+        <p className="ml-8 text-xs text-muted-foreground">{hint}</p>
+      </div>
+
+      <Card className="overflow-hidden">
+        <CardContent className="divide-y divide-border/50 p-0">
+          {rows.map((a) => {
+            const when = dateOf(a);
+            const late = when && new Date(when).setHours(0, 0, 0, 0) < today;
+            const settled = a.totalRest <= 0.01;
+            return (
+              <div key={a.id} className="flex flex-wrap items-center gap-3 p-3">
+                <div className="min-w-44 flex-1">
+                  <div className="font-semibold">{a.studentLabel ?? '—'}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {a.parentLabel ?? '—'}
+                    {a.parentPhone && (
+                      <>
+                        {' · '}
+                        <a href={`tel:${a.parentPhone}`} className="hover:text-primary">
+                          {a.parentPhone}
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-xs">
+                  <Badge variant={late ? 'warning' : 'muted'}>
+                    {dateLabel} {fmt(when)}
+                  </Badge>
+                  {a.promisedAmount != null && (
+                    <div className="mt-0.5 text-muted-foreground tabular-nums">
+                      promis {money(a.promisedAmount)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="w-28 text-right">
+                  {settled ? (
+                    <Badge variant="success">Réglé</Badge>
+                  ) : (
+                    <span className="font-semibold tabular-nums text-amber-600">
+                      {money(a.totalRest)}
+                    </span>
+                  )}
+                </div>
+
+                {canWrite && (
+                  <div className="flex gap-1.5">
+                    {/* Une ligne réglée n'appelle pas une relance, elle appelle
+                        sa clôture — sinon elle reste sur l'agenda pour toujours. */}
+                    {settled ? (
+                      <Button size="sm" variant="outline" onClick={() => onClose(a)}>
+                        <Check className="h-3.5 w-3.5" /> Clôturer
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onRelance({
+                            inscriptionId: a.inscriptionId,
+                            student: a.studentLabel,
+                            parentName: a.parentLabel,
+                            parentPhone: a.parentPhone,
+                            totalRest: a.totalRest,
+                          })}
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" /> Relancer
+                        </Button>
+                        <Button size="sm" onClick={onCollect} title="Encaisser">
+                          <HandCoins className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -97,7 +290,13 @@ function Impayes({ canWrite, onRelance }) {
   const params = { q, graceDays, minAmount };
   const { data, isLoading } = useArrears(params);
   const { data: summary } = useArrearsSummary(params);
+  const { data: settings } = useRecouvrementSettings();
   const rows = data?.arrears ?? [];
+
+  // La tolérance réellement appliquée par le serveur, et si c'est la politique
+  // de l'école ou une vue ponctuelle.
+  const applied = data?.graceDays ?? settings?.paymentGraceDays ?? 0;
+  const overridden = graceDays !== '';
 
   return (
     <div className="space-y-4">
@@ -123,9 +322,15 @@ function Impayes({ canWrite, onRelance }) {
             </div>
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Délai de grâce</Label>
-            <Select className="w-auto min-w-32" value={graceDays} onChange={(e) => setGraceDays(e.target.value)}>
-              <option value="">Aucun</option>
+            <Label className="text-xs">Tolérance</Label>
+            {/* La valeur vide n'est plus « aucune tolérance » mais « celle de
+                l'école » : c'est la règle, les autres options ne sont qu'un
+                coup d'œil ponctuel. */}
+            <Select className="w-auto min-w-44" value={graceDays} onChange={(e) => setGraceDays(e.target.value)}>
+              <option value="">
+                Règle de l'école ({settings?.paymentGraceDays ?? 0} j)
+              </option>
+              <option value="0">Aucune (dès le 1er)</option>
               <option value="5">5 jours</option>
               <option value="10">10 jours</option>
               <option value="15">15 jours</option>
@@ -234,8 +439,16 @@ function Impayes({ canWrite, onRelance }) {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Un mois compte comme en retard dès que son mois a commencé. L'échéancier est généré pour
-        toute l'année d'avance — sans ce seuil, toute l'école apparaîtrait en impayé dès septembre.
+        {applied > 0 ? (
+          <>Un mois compte comme en retard à partir du {applied + 1} de son propre mois.</>
+        ) : (
+          <>Un mois compte comme en retard dès le 1er de son propre mois.</>
+        )}{' '}
+        {overridden
+          ? "Vue ponctuelle : la règle de l'établissement n'est pas modifiée."
+          : "Réglable dans Tarification › Recouvrement."}{' '}
+        L'échéancier est généré pour toute l'année d'avance — sans ce seuil, toute l'école
+        apparaîtrait en impayé dès septembre.
       </p>
     </div>
   );
@@ -377,6 +590,7 @@ function RelanceDialog({ dossier, onClose }) {
   const [remark, setRemark] = useState('');
   const [promisedAmount, setPromisedAmount] = useState('');
   const [promisedAt, setPromisedAt] = useState('');
+  const [nextActionAt, setNextActionAt] = useState('');
   const [collaboratorLabel, setCollaboratorLabel] = useState('');
 
   const submit = () =>
@@ -388,6 +602,7 @@ function RelanceDialog({ dossier, onClose }) {
         remark: remark || null,
         promisedAmount: promisedAmount ? Number(promisedAmount) : null,
         promisedAt: promisedAt || null,
+        nextActionAt: nextActionAt || null,
         collaboratorLabel: collaboratorLabel || null,
       },
       {
@@ -417,10 +632,14 @@ function RelanceDialog({ dossier, onClose }) {
               </a>
             </div>
           )}
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Retard</span>
-            <span className="font-medium">{dossier.monthsLate} mois</span>
-          </div>
+          {/* Absent quand la relance est ouverte depuis l'agenda, où la ligne
+              porte une date de rappel plutôt qu'un nombre de mois. */}
+          {dossier.monthsLate != null && (
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Retard</span>
+              <span className="font-medium">{dossier.monthsLate} mois</span>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -456,6 +675,17 @@ function RelanceDialog({ dossier, onClose }) {
             </div>
           </div>
         )}
+
+        {/* La date de rappel est ce qui fait revenir le dossier tout seul :
+            elle alimente l'agenda du jour. Sans elle, la relance disparaît dans
+            l'historique et c'est à quelqu'un de se souvenir. */}
+        <div className="space-y-1">
+          <Label className="text-xs">Rappeler le</Label>
+          <Input type="date" value={nextActionAt} onChange={(e) => setNextActionAt(e.target.value)} />
+          <p className="text-xs text-muted-foreground">
+            Le dossier réapparaîtra dans « Aujourd'hui » à cette date.
+          </p>
+        </div>
 
         <div className="space-y-1">
           <Label className="text-xs">Collaborateur</Label>

@@ -168,6 +168,16 @@ const qs = (params) => {
   return s ? `?${s}` : '';
 };
 
+/**
+ * Tout ce qu'une relance déplace : le journal, la liste des impayés, les
+ * totaux et l'agenda. Quatre clés qu'on oubliait une par une.
+ */
+const invalidateRecouvrement = (qc) => {
+  for (const key of ['actions', 'impayes', 'summary', 'agenda']) {
+    qc.invalidateQueries({ queryKey: [`/finance/recouvrement/${key}`] });
+  }
+};
+
 /** Qui doit encore — calculé à chaque appel, jamais stocké. */
 export function useArrears(params) {
   return useQuery({
@@ -205,11 +215,7 @@ export function useLogRecouvrement() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body) => api.post('/finance/recouvrement/actions', body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/actions'] });
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/summary'] });
-    },
+    onSuccess: () => invalidateRecouvrement(qc),
   });
 }
 
@@ -217,10 +223,57 @@ export function useRemoveRecouvrement() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => api.del(`/finance/recouvrement/actions/${id}`),
+    onSuccess: () => invalidateRecouvrement(qc),
+  });
+}
+
+/**
+ * Corriger une relance — l'issue, la remarque, sa clôture.
+ *
+ * C'est ce qui fait de l'agenda autre chose qu'une liste : une ligne réglée se
+ * clôture depuis l'écran où on la lit, sinon elle y reste jusqu'à ce que
+ * quelqu'un aille la chercher dans le journal.
+ */
+export function useUpdateRecouvrement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...patch }) => api.put(`/finance/recouvrement/actions/${id}`, patch),
+    onSuccess: () => invalidateRecouvrement(qc),
+  });
+}
+
+/**
+ * L'agenda du jour : les rappels arrivés à échéance et les promesses dépassées.
+ *
+ * `nextActionAt` et `promisedAt` étaient enregistrés à chaque appel et relus par
+ * personne. Rafraîchi à l'ouverture de l'onglet, parce qu'il change quand
+ * quelqu'un d'autre encaisse.
+ */
+export function useRecouvrementAgenda(params) {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/agenda', params || {}],
+    queryFn: () => api.get(`/finance/recouvrement/agenda${qs(params)}`),
+  });
+}
+
+/** La tolérance de paiement de l'établissement. */
+export function useRecouvrementSettings() {
+  return useQuery({
+    queryKey: ['/finance/recouvrement/parametres'],
+    queryFn: () => api.get('/finance/recouvrement/parametres'),
+  });
+}
+
+export function useUpdateRecouvrementSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.put('/finance/recouvrement/parametres', body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/actions'] });
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/impayes'] });
-      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/summary'] });
+      qc.invalidateQueries({ queryKey: ['/finance/recouvrement/parametres'] });
+      // La tolérance décide qui est en retard : toute la liste change, et
+      // l'échéancier affiche la date limite qui en découle.
+      invalidateRecouvrement(qc);
+      qc.invalidateQueries({ queryKey: ['/billing/echeancier'] });
     },
   });
 }
