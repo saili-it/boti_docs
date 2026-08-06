@@ -9,6 +9,7 @@ import TarificationPage from '@/features/finance/TarificationPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
 import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
+import SuiviFinancierPage from '@/features/finance/SuiviFinancierPage';
 import PaymentsJournalPage from '@/features/finance/PaymentsJournalPage';
 import DepensesPage from '@/features/finance/DepensesPage';
 import PlanificationPage from '@/features/structure/PlanificationPage';
@@ -88,6 +89,7 @@ function App() {
         <Route path="/affectation" element={<AffectationPage />} />
         <Route path="/finance/nouveau-paiement" element={<NouveauPaiementPage />} />
         <Route path="/finance/encaissements" element={<EncaissementsPage />} />
+        <Route path="/finance/recus" element={<SuiviFinancierPage />} />
         <Route path="/finance/journal" element={<PaymentsJournalPage />} />
         <Route path="/finance/depenses" element={<DepensesPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />

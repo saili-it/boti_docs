@@ -4,13 +4,13 @@ services:
     container_name: boti_postgres
     environment:
       POSTGRES_USER: boti_user
-      POSTGRES_PASSWORD: boti_password
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-boti_password}
       POSTGRES_DB: boti_dev
     ports:
       # Host 5433 → container 5432: a native Windows Postgres service occupies
       # localhost:5432 on this machine and would intercept connections meant
       # for this container. Inside the docker network it stays postgres:5432.
-      - "5433:5432"
+      - "${DB_BIND:-0.0.0.0}:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -28,11 +28,11 @@ services:
     container_name: boti_minio
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: ${MINIO_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-minioadmin}
     ports:
-      - "9002:9000"
-      - "9003:9001"
+      - "${MINIO_BIND:-0.0.0.0}:9002:9000"
+      - "${MINIO_BIND:-0.0.0.0}:9003:9001"
     volumes:
       - minio_data:/data
     healthcheck:
@@ -57,27 +57,27 @@ services:
       NODE_ENV: production
       PORT: "3003"
       HOST: "0.0.0.0"
-      DATABASE_URL: "postgresql://boti_user:boti_password@postgres:5432/boti_dev?schema=public"
-      JWT_SECRET: "demo_jwt_secret_change_me_for_real_deployments"
+      DATABASE_URL: "postgresql://boti_user:${DB_PASSWORD:-boti_password}@postgres:5432/boti_dev?schema=public"
+      JWT_SECRET: "${JWT_SECRET:-demo_jwt_secret_change_me_for_real_deployments}"
       # Guards POST /auth/register (internal provisioning). Change for real use.
-      INTERNAL_API_TOKEN: "demo_internal_token_change_me_1234"
-      CORS_ORIGIN: "http://localhost:8081"
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-demo_internal_token_change_me_1234}"
+      CORS_ORIGIN: "${CORS_ORIGIN:-http://localhost:8081}"
       # MinIO (object storage)
       MINIO_ENDPOINT: minio
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin
+      MINIO_ACCESS_KEY: ${MINIO_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_PASSWORD:-minioadmin}
       MINIO_BUCKET: boti
       # Demo admin login (printed in logs on first boot).
-      ADMIN_EMAIL: "admin@boti.test"
-      ADMIN_PASSWORD: "admin123"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@boti.test}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123}"
       # Used by the entrypoint's pg_isready wait.
       PGHOST: postgres
       PGPORT: "5432"
       PGUSER: boti_user
     ports:
-      - "3003:3003"
+      - "${API_BIND:-0.0.0.0}:3003:3003"
 
   # Vite production build served by nginx; proxies /api → backend.
   frontend:
@@ -90,7 +90,7 @@ services:
     ports:
       # Host 8081: another local dev server (a Go app) occupies localhost:8080
       # on this machine.
-      - "8081:80"
+      - "${WEB_PORT:-8081}:80"
 
 volumes:
   postgres_data:

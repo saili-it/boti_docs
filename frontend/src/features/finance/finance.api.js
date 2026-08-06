@@ -133,6 +133,32 @@ export function useRemoveEncaissement() {
   });
 }
 
+/* ------------------------------------------------------------- Reçus ----- */
+
+/**
+ * The école's reçus, both streams merged: REC- (facture d'inscription) and
+ * ENC-/FAM- (scolarité). `q` matches the number as well as the names — a clerk
+ * holding a paper reçu has the number and nothing else.
+ */
+export function useReceipts(params) {
+  const qs = new URLSearchParams(
+    Object.entries(params || {}).filter(([, v]) => v != null && v !== '')
+  ).toString();
+  return useQuery({
+    queryKey: ['/billing/receipts', params || {}],
+    queryFn: () => api.get(`/billing/receipts${qs ? `?${qs}` : ''}`),
+  });
+}
+
+/** One reçu, with everything needed to print it. */
+export function useReceipt(kind, id) {
+  return useQuery({
+    queryKey: ['/billing/receipts', kind, id],
+    enabled: Boolean(kind && id),
+    queryFn: async () => (await api.get(`/billing/receipts/${kind}/${id}`)).receipt,
+  });
+}
+
 /* ----------------------------------------- Remises granted to a dossier --- */
 
 const REMISES_KEY = (id) => ['/billing/remises', id];

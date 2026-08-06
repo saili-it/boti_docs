@@ -1,5 +1,5 @@
 /**
- * Tiny fetch wrapper for the Boti API.
+ * Tiny fetch wrapper for the API.
  *
  * - Prefixes requests with VITE_API_BASE_URL (e.g. http://localhost:3003/api).
  * - Attaches the Bearer token from the auth store, if present.

@@ -18,6 +18,21 @@ export const rest = (e) => round2(Number(e.amount) - Number(e.paidAmount));
 export const breakdown = (echeance) =>
   (echeance?.lines || []).map((l) => `${l.label} ${money(l.amount)}`).join(' · ');
 
+/**
+ * Which document to hand the parent, from what `POST /collect` wrote.
+ *
+ * A collection can touch both streams at once — a Payment on the facture and an
+ * Encaissement per child. The ENCAISSEMENT is the reçu: it is numbered per
+ * école, immutable, and names the months it settled. The facture's Receipt is a
+ * running statement that only exists after signature, so it is the fallback,
+ * not the first choice.
+ */
+export function receiptOf(res) {
+  const enc = res?.encaissements?.[0];
+  if (enc?.id) return { kind: 'scolarite', id: enc.id };
+  return null;
+}
+
 export const METHODS = [
   { value: 'cash', label: 'Espèces' },
   { value: 'cheque', label: 'Chèque', ref: 'N° du chèque' },
@@ -470,7 +485,12 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
           // screen invites recording it twice. The modal is about to close, the
           // page stays open on a cleared form.
           resetPayment();
-          onDone?.(res, { amount: value });
+          // The reçu the parent is standing there waiting for. `collect` returns
+          // the rows it wrote, so the document can be opened without a second
+          // lookup — a family payment writes one Encaissement per child and the
+          // first one carries the shared familyRef, which is what makes the
+          // printed sheet cover the whole family.
+          onDone?.(res, { amount: value, receipt: receiptOf(res) });
         },
         onError: (e) => toast.error(e.message || "Échec de l'encaissement"),
       }

@@ -33,6 +33,11 @@ export {
 // imports schooling.
 export { default as billingRoutes } from './routes/billing.routes.js';
 export { billingService, FACTURE_INCLUDE } from './services/billing.service.js';
+export { default as receiptRoutes } from './routes/receipt.routes.js';
+export { receiptService } from './services/receipt.service.js';
+// WHO a financial document concerns — shared by every finance list that names a
+// parent, so they cannot drift on the prospect-vs-contact-snapshot rule.
+export { party, INSCRIPTION_PARTY_SELECT, inscriptionSearchFilter } from './services/party.js';
 export { echeancierService, ECHEANCE_STATUS } from './services/echeancier.service.js';
 export {
   FACTURE_STATUS,

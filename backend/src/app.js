@@ -22,6 +22,7 @@ import {
   expenseRoutes,
   bankAccountRoutes,
   billingRoutes,
+  receiptRoutes,
 } from '@boti/finance';
 import {
   classRoutes,
@@ -109,7 +110,7 @@ export async function buildApp(opts = {}) {
   }));
   app.get('/api/v1', async () => ({
     version: '1.0.0',
-    name: 'Boti School Management API',
+    name: 'School Management API',
   }));
 
   // Metier modules
@@ -133,6 +134,7 @@ export async function buildApp(opts = {}) {
   await app.register(expenseRoutes, { prefix: '/api/finance' });
   await app.register(bankAccountRoutes, { prefix: '/api/bank-accounts' });
   await app.register(billingRoutes, { prefix: '/api/billing' });
+  await app.register(receiptRoutes, { prefix: '/api/billing' });
 
   // Schooling: admissions (préinscription -> inscription -> validation), then
   // students, enrollments, classes, class generation.

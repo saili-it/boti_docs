@@ -13,6 +13,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCollectPlan, money, breakdown, METHODS } from './useCollectPlan';
+import ReceiptDocument from './ReceiptDocument';
 
 /** Where a line stands, as the clerk reads it out: 0 % … 100 %. */
 const pctOf = (paid, total) =>
@@ -36,9 +37,16 @@ export default function NouveauPaiementPage() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [year, setYear] = useState('');
 
+  // The reçu just written, opened straight away — the parent is still at the
+  // desk, and going to look it up afterwards is the step nobody takes.
+  const [receipt, setReceipt] = useState(null);
+
   // standaloneFamily: at a counter the clerk says what KIND of payment this is
   // before looking anyone up, and that decides who gets searched.
-  const p = useCollectPlan({ standaloneFamily: true });
+  const p = useCollectPlan({
+    standaloneFamily: true,
+    onDone: (_res, { receipt: r }) => r && setReceipt(r),
+  });
 
   // The années present among the collectable dossiers — a real desk works one
   // année at a time, and the élève list is unusable across three of them.
@@ -569,6 +577,11 @@ export default function NouveauPaiementPage() {
             </div>
           )}
         </>
+      )}
+
+      {/* Le reçu, ouvert dès que l'argent est enregistré. */}
+      {receipt && (
+        <ReceiptDocument kind={receipt.kind} id={receipt.id} onClose={() => setReceipt(null)} />
       )}
     </div>
   );

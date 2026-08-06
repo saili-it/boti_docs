@@ -93,6 +93,39 @@
     @apply bg-background text-foreground font-sans;
   }
 
+  /*
+   * Printing a reçu.
+   *
+   * The document is inside a modal, which is inside the app shell. Printing the
+   * page as-is would produce the sidebar, the header and the dialog chrome
+   * around a small slip. So: hide everything, then bring back only
+   * #receipt-print, promoted out of its stacking context to fill the sheet.
+   * `visibility` rather than `display` — collapsing the ancestors would take the
+   * receipt down with them.
+   */
+  @media print {
+    body * {
+      visibility: hidden;
+    }
+    #receipt-print,
+    #receipt-print * {
+      visibility: visible;
+    }
+    #receipt-print {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      border: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      background: #fff !important;
+      color: #000 !important;
+    }
+    @page {
+      margin: 16mm;
+    }
+  }
+
   /* Respect users who prefer reduced motion — disable all our animations. */
   @media (prefers-reduced-motion: reduce) {
     *,

@@ -52,6 +52,14 @@ export const encaissementsQuery = z.object({
   q: z.string().max(120).optional(),
 });
 
+/**
+ * Reçus — the same filters, plus the stream. `q` also matches the NUMBER: a
+ * clerk holding a paper reçu has the number and nothing else.
+ */
+export const receiptsQuery = encaissementsQuery.extend({
+  kind: z.enum(['facture', 'scolarite']).optional(),
+});
+
 // Payments journal filters (all across the école, most recent first). `q`
 // searches by student name OR parent name/phone.
 export const paymentsJournalQuery = z.object({

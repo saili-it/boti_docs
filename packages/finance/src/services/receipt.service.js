@@ -1,0 +1,283 @@
+import { prisma, NotFoundError, ForbiddenError, round2 } from '@boti/core';
+import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
+
+/**
+ * Les reçus — the documents a parent walks away with.
+ *
+ * The school issues money-received documents on TWO streams, and a parent does
+ * not distinguish them:
+ *   - `Receipt` ("REC-…") — raised at signature against the inscription facture
+ *     (billing.service.syncReceipt). It is a RUNNING statement: its amount is
+ *     re-stated on every instalment, so it always says what the facture has
+ *     received in total, not what one payment brought.
+ *   - `Encaissement` ("ENC-…" / a shared "FAM-…" for a family payment) — one row
+ *     per scolarité collection. THIS is the reçu for the échéancier stream:
+ *     it is numbered per école, immutable once written, and names the months it
+ *     settled through its allocations.
+ *
+ * Both are merged into one list here for the same reason the payments journal
+ * merges them: "retrouve-moi le reçu de la famille Saili" is one question. The
+ * merge deliberately mirrors billingService.listPayments — same party()
+ * resolution, same search filter, same date handling — so the two screens can
+ * never disagree about who paid what.
+ *
+ * Nothing in this file writes. A reçu is produced by the collection, never by
+ * looking at it.
+ */
+
+const RECEIPT_KIND = { FACTURE: 'facture', SCOLARITE: 'scolarite' };
+
+/** The école's identity block, printed at the top of every reçu. */
+const SCHOOL_HEADER = {
+  id: true,
+  name: true,
+  nAutorisation: true,
+  address: true,
+  ville: true,
+  phone: true,
+  email: true,
+  logo: true,
+};
+
+export const receiptService = {
+  /**
+   * Every reçu of the école, most recent first, both streams merged.
+   *
+   * `kind` narrows to one stream. `q` searches the élève or the parent, and the
+   * NUMBER — a clerk holding a paper reçu has the number and nothing else,
+   * which is the whole point of this screen.
+   */
+  async list(scope, { from, to, method, q, kind, inscriptionId } = {}) {
+    const inscriptionFilter = inscriptionSearchFilter(q);
+    const dateFilter = paidAtRange(from, to);
+    const search = q?.trim();
+    // The date range applies to `issuedAt` on a Receipt and to `paidAt` on an
+    // Encaissement — the same idea under two column names.
+    const issuedFilter = dateFilter.paidAt ? { issuedAt: dateFilter.paidAt } : {};
+
+    const wantFacture = !kind || kind === RECEIPT_KIND.FACTURE;
+    const wantScolarite = !kind || kind === RECEIPT_KIND.SCOLARITE;
+
+    const [receipts, encaissements] = await Promise.all([
+      wantFacture
+        ? prisma.receipt.findMany({
+            where: {
+              schoolId: scope,
+              ...issuedFilter,
+              // A REC has no method of its own — it covers every instalment of
+              // the facture — so a method filter excludes this stream entirely.
+              ...(method ? { id: '__none__' } : {}),
+              ...(search || inscriptionId
+                ? {
+                    OR: [
+                      ...(search ? [{ number: { contains: search, mode: 'insensitive' } }] : []),
+                      {
+                        facture: {
+                          inscription: {
+                            ...(inscriptionId ? { id: inscriptionId } : {}),
+                            ...(inscriptionFilter && !inscriptionId ? inscriptionFilter : {}),
+                          },
+                        },
+                      },
+                    ],
+                  }
+                : {}),
+            },
+            orderBy: { issuedAt: 'desc' },
+            include: {
+              facture: {
+                select: {
+                  id: true,
+                  number: true,
+                  totalAmount: true,
+                  paidAmount: true,
+                  inscription: { select: INSCRIPTION_PARTY_SELECT },
+                },
+              },
+            },
+          })
+        : [],
+      wantScolarite
+        ? prisma.encaissement.findMany({
+            where: {
+              schoolId: scope,
+              ...dateFilter,
+              ...(method ? { method } : {}),
+              ...(inscriptionId ? { inscriptionId } : {}),
+              ...(search && !inscriptionId
+                ? {
+                    OR: [
+                      { number: { contains: search, mode: 'insensitive' } },
+                      { familyRef: { contains: search, mode: 'insensitive' } },
+                      ...(inscriptionFilter ? [{ inscription: inscriptionFilter }] : []),
+                    ],
+                  }
+                : {}),
+            },
+            orderBy: { paidAt: 'desc' },
+            include: {
+              inscription: { select: INSCRIPTION_PARTY_SELECT },
+              allocations: { include: { echeance: { select: { label: true } } } },
+            },
+          })
+        : [],
+    ]);
+
+    const rows = [
+      ...receipts.map((r) => ({
+        id: r.id,
+        kind: RECEIPT_KIND.FACTURE,
+        number: r.number,
+        issuedAt: r.issuedAt,
+        amount: Number(r.amount),
+        method: null,
+        reference: null,
+        familyRef: null,
+        detail: `Facture ${r.facture?.number ?? ''}`.trim(),
+        ...party(r.facture?.inscription),
+      })),
+      ...encaissements.map((e) => ({
+        id: e.id,
+        kind: RECEIPT_KIND.SCOLARITE,
+        number: e.number,
+        issuedAt: e.paidAt,
+        amount: Number(e.amount),
+        method: e.method,
+        reference: e.reference,
+        familyRef: e.familyRef,
+        detail:
+          (e.allocations ?? [])
+            .map((a) => a.echeance?.label)
+            .filter(Boolean)
+            .join(' · ') || 'Scolarité',
+        ...party(e.inscription),
+      })),
+    ].sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt));
+
+    return {
+      receipts: rows,
+      count: rows.length,
+      total: round2(rows.reduce((s, r) => s + r.amount, 0)),
+    };
+  },
+
+  /**
+   * One reçu, with everything needed to print it.
+   *
+   * A FAMILY payment returns every sibling row under the same `familyRef`: the
+   * parent handed over one sum at the desk, so they get one document listing
+   * each child — not one slip per child, which is what the storage happens to
+   * look like (see Encaissement.familyRef).
+   */
+  async getForPrint(scope, kind, id) {
+    const school = await prisma.school.findUnique({ where: { id: scope }, select: SCHOOL_HEADER });
+
+    if (kind === RECEIPT_KIND.FACTURE) {
+      const r = await prisma.receipt.findUnique({
+        where: { id },
+        include: {
+          facture: {
+            select: {
+              id: true,
+              number: true,
+              totalAmount: true,
+              paidAmount: true,
+              lines: { select: { label: true, amount: true } },
+              payments: { orderBy: { paidAt: 'asc' } },
+              inscription: {
+                select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
+              },
+            },
+          },
+        },
+      });
+      if (!r) throw new NotFoundError('Reçu introuvable');
+      if (r.schoolId !== scope) throw new ForbiddenError('Reçu appartient à un autre établissement');
+
+      const ins = r.facture?.inscription;
+      return {
+        kind,
+        school,
+        number: r.number,
+        issuedAt: r.issuedAt,
+        amount: Number(r.amount),
+        ...party(ins),
+        level: ins?.level?.labelFr ?? null,
+        title: "Reçu — frais d'inscription",
+        factureNumber: r.facture?.number ?? null,
+        // The reçu re-states the whole facture, so it prints its lines and the
+        // instalments received against it.
+        lines: (r.facture?.lines ?? []).map((l) => ({
+          label: l.label,
+          amount: Number(l.amount),
+        })),
+        payments: (r.facture?.payments ?? []).map((p) => ({
+          paidAt: p.paidAt,
+          amount: Number(p.amount),
+          method: p.method,
+          reference: p.reference,
+        })),
+        factureTotal: Number(r.facture?.totalAmount ?? 0),
+        facturePaid: Number(r.facture?.paidAmount ?? 0),
+        children: [],
+      };
+    }
+
+    const enc = await prisma.encaissement.findUnique({
+      where: { id },
+      include: {
+        inscription: {
+          select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
+        },
+        allocations: { include: { echeance: { select: { label: true, period: true } } } },
+      },
+    });
+    if (!enc) throw new NotFoundError('Reçu introuvable');
+    if (enc.schoolId !== scope) throw new ForbiddenError('Reçu appartient à un autre établissement');
+
+    // One desk payment, however many children it was split across.
+    const siblings = enc.familyRef
+      ? await prisma.encaissement.findMany({
+          where: { schoolId: scope, familyRef: enc.familyRef },
+          orderBy: { number: 'asc' },
+          include: {
+            inscription: {
+              select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
+            },
+            allocations: { include: { echeance: { select: { label: true } } } },
+          },
+        })
+      : [enc];
+
+    const children = siblings.map((s) => ({
+      ...party(s.inscription),
+      level: s.inscription?.level?.labelFr ?? null,
+      number: s.number,
+      amount: Number(s.amount),
+      months: (s.allocations ?? [])
+        .map((a) => ({ label: a.echeance?.label, amount: Number(a.amount) }))
+        .filter((m) => m.label),
+    }));
+
+    return {
+      kind,
+      school,
+      number: enc.familyRef ?? enc.number,
+      issuedAt: enc.paidAt,
+      // A family reçu is worth what the parent actually handed over.
+      amount: round2(children.reduce((s, c) => s + c.amount, 0)),
+      ...party(enc.inscription),
+      level: enc.inscription?.level?.labelFr ?? null,
+      title: enc.familyRef ? 'Reçu — scolarité (famille)' : 'Reçu — scolarité',
+      method: enc.method,
+      reference: enc.reference,
+      note: enc.note,
+      familyRef: enc.familyRef,
+      children,
+      lines: [],
+      payments: [],
+    };
+  },
+};
+
+export { RECEIPT_KIND };

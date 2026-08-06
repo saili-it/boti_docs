@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { ReceiptText } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import ReceiptsTab from './ReceiptsTab';
+
+/**
+ * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
+ *
+ * Encaisser a its own entries (Nouveau paiement, Encaissements, Dépenses). This
+ * page groups what the finance team LOOKS UP: les reçus today, and — as the
+ * module is completed — le recouvrement, les rapports et les demandes de
+ * remises. They live as tabs rather than four more sidebar entries: the finance
+ * group would otherwise reach nine, on a menu we have just finished thinning.
+ *
+ * The tab strip only appears once there is more than one tab, so this reads as
+ * a page rather than a shell wrapped around a single thing.
+ */
+const TABS = [
+  { key: 'recus', label: 'Reçus', icon: ReceiptText, Page: ReceiptsTab },
+  // À venir : Recouvrement · Rapports financiers · Demandes de remises.
+];
+
+export default function SuiviFinancierPage() {
+  const [active, setActive] = useState(TABS[0].key);
+  const current = TABS.find((t) => t.key === active) ?? TABS[0];
+  const ActivePage = current.Page;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight">
+          {TABS.length > 1 ? 'Suivi financier' : 'Reçus'}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.
+        </p>
+      </div>
+
+      {TABS.length > 1 && (
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
+          {TABS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActive(key)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+                active === key
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <ActivePage />
+    </div>
+  );
+}

@@ -15,6 +15,7 @@ import {
 } from '@boti/core';
 import { FACTURE_STATUS } from '../schemas/billing.schema.js';
 import { remiseService } from './remise.service.js';
+import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
 
 export const FACTURE_INCLUDE = {
   lines: true,
@@ -40,45 +41,16 @@ export const billingService = {
    * date-range and method filters. Also returns totals (global + per method).
    */
   async listPayments(scope, { from, to, method, q } = {}) {
-    const paidAt = {};
-    if (from) paidAt.gte = from;
-    if (to) {
-      // Make `to` inclusive of the whole day.
-      const end = new Date(to);
-      end.setHours(23, 59, 59, 999);
-      paidAt.lte = end;
-    }
-
     // Search by student (inscription name) OR parent (contact snapshot or the
     // linked prospect's name/phone).
-    const search = q?.trim();
-    const inscriptionFilter = search
-      ? {
-          OR: [
-            { firstName: { contains: search, mode: 'insensitive' } },
-            { lastName: { contains: search, mode: 'insensitive' } },
-            { contactName: { contains: search, mode: 'insensitive' } },
-            { contactPhone: { contains: search, mode: 'insensitive' } },
-            { prospect: { firstName: { contains: search, mode: 'insensitive' } } },
-            { prospect: { lastName: { contains: search, mode: 'insensitive' } } },
-            { prospect: { phone: { contains: search, mode: 'insensitive' } } },
-          ],
-        }
-      : undefined;
+    const inscriptionFilter = inscriptionSearchFilter(q);
 
     // The journal answers "what money came in?", so it covers BOTH streams:
     // facture instalments (the inscription commande) and scolarité encaissements
     // (the échéancier). They are separate tables, merged here so the filters,
     // the total and the per-method breakdown all cover everything.
-    const INSCRIPTION_SELECT = {
-      id: true,
-      firstName: true,
-      lastName: true,
-      contactName: true,
-      contactPhone: true,
-      prospect: { select: { id: true, firstName: true, lastName: true, phone: true } },
-    };
-    const dateFilter = Object.keys(paidAt).length ? { paidAt } : {};
+    const INSCRIPTION_SELECT = INSCRIPTION_PARTY_SELECT;
+    const dateFilter = paidAtRange(from, to);
 
     const [payments, encaissements] = await Promise.all([
       prisma.payment.findMany({
@@ -109,18 +81,6 @@ export const billingService = {
         },
       }),
     ]);
-
-    /** Parent = the prospect when linked, else the contact snapshot. */
-    const party = (ins) => {
-      const pr = ins?.prospect;
-      return {
-        inscriptionId: ins?.id ?? null,
-        student: ins ? `${ins.lastName} ${ins.firstName}`.trim() : null,
-        parentId: pr?.id ?? null,
-        parentName: pr ? `${pr.lastName} ${pr.firstName}`.trim() : ins?.contactName || null,
-        parentPhone: pr?.phone ?? ins?.contactPhone ?? null,
-      };
-    };
 
     const rows = [
       ...payments.map((p) => ({
