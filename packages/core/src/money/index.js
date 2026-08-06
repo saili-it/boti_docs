@@ -250,6 +250,73 @@ export function computeRemises(lines, remises) {
   return { remises: scaled, total: ceiling, clamped: true };
 }
 
+/**
+ * Attribute a payment across the lines of the document it settled.
+ *
+ * "Combien le transport a-t-il rapporté ce mois-ci ?" cannot be read off the
+ * data: a Payment settles a FACTURE and an EcheanceAllocation settles a MONTH —
+ * neither names a service. Only the lines do. So the received amount is spread
+ * over them.
+ *
+ * PRO-RATA, not FIFO. A payment of 500 against a month worth 1 000 (scolarité
+ * 700 + transport 300) is attributed 350 / 150, not "700 of scolarité settled
+ * first". Two reasons:
+ *   - it is order-independent, the same property computeRemises was built
+ *     around: the figure a school quotes must not depend on the order lines
+ *     happen to sit in;
+ *   - a partial payment does not mean the parent chose to pay the scolarité and
+ *     not the transport. They handed over what they had.
+ *
+ * Negative lines (a remise) reduce the base rather than forming a bucket: the
+ * revenue of a service is what it actually brought in, net of what was granted
+ * on it. The last positive line takes the rounding remainder, so the parts
+ * always add back to `amount` exactly.
+ *
+ * @param {number} amount received against the document
+ * @param {Array<{serviceId?: string|null, label?: string, amount: number}>} lines
+ * @returns {Array<{serviceId: string|null, label: string, amount: number}>}
+ *   one entry per positive line, in input order; empty when there is nothing
+ *   to attribute to.
+ */
+export function spreadOverLines(amount, lines) {
+  const value = Number(amount) || 0;
+  const rows = (lines || []).filter((l) => Number(l.amount) > 0);
+  if (value <= 0 || !rows.length) return [];
+
+  // A remise on a service comes off that service; an untargeted one comes off
+  // the whole base. Either way the base is what the parent was actually billed.
+  const credits = (lines || []).filter((l) => Number(l.amount) < 0);
+  const byService = new Map();
+  let general = 0;
+  for (const c of credits) {
+    const v = -Number(c.amount);
+    if (c.serviceId) byService.set(c.serviceId, (byService.get(c.serviceId) ?? 0) + v);
+    else general += v;
+  }
+
+  const base = rows.map((l) => {
+    const own = byService.get(l.serviceId ?? null) ?? 0;
+    return Math.max(0, round2(Number(l.amount) - own));
+  });
+  let total = round2(base.reduce((s, b) => s + b, 0) - general);
+  // Everything was written off; there is no base to attribute against, so fall
+  // back to the gross lines rather than dividing by zero.
+  if (total <= 0) total = round2(base.reduce((s, b) => s + b, 0));
+  if (total <= 0) return [];
+
+  let left = round2(value);
+  return rows.map((l, i) => {
+    const share =
+      i === rows.length - 1 ? round2(left) : round2((value * base[i]) / total);
+    left = round2(left - share);
+    return {
+      serviceId: l.serviceId ?? null,
+      label: l.label ?? 'Ligne',
+      amount: share,
+    };
+  });
+}
+
 /** Human label for a remise, e.g. "20 %" or "500 DH". */
 export function remiseLabel(value, type) {
   const v = Number(value) || 0;

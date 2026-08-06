@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ReceiptText, PhoneCall } from 'lucide-react';
+import { ReceiptText, PhoneCall, BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ReceiptsTab from './ReceiptsTab';
 import RecouvrementTab from './RecouvrementTab';
+import RapportsTab from './RapportsTab';
 
 /**
  * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
@@ -19,13 +20,15 @@ import RecouvrementTab from './RecouvrementTab';
 const TABS = [
   { key: 'recus', label: 'Reçus', icon: ReceiptText, Page: ReceiptsTab },
   { key: 'recouvrement', label: 'Recouvrement', icon: PhoneCall, Page: RecouvrementTab },
-  // À venir : Rapports financiers · Demandes de remises.
+  { key: 'rapports', label: 'Rapports', icon: BarChart3, Page: RapportsTab },
+  // À venir : Demandes de remises.
 ];
 
 /** Ce que dit le sous-titre, selon l'onglet ouvert. */
 const SUBTITLE = {
   recus: 'Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.',
   recouvrement: 'Qui doit encore, depuis quand, et ce qui a déjà été tenté pour l\'obtenir.',
+  rapports: 'Ce qui est entré, ce qui est sorti, et ce qui reste à recouvrer.',
 };
 
 export default function SuiviFinancierPage() {

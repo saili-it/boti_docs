@@ -225,6 +225,32 @@ export function useRemoveRecouvrement() {
   });
 }
 
+/* ------------------------------------------------ Rapports financiers ---- */
+
+/** Ce qui est entré (base caisse), groupé par mois / service / niveau. */
+export function useRevenue(params) {
+  return useQuery({
+    queryKey: ['/finance/reports/revenue', params || {}],
+    queryFn: () => api.get(`/finance/reports/revenue${qs(params)}`),
+  });
+}
+
+/** Droits constatés — ce qui a été facturé, par document. */
+export function useFacturation(params) {
+  return useQuery({
+    queryKey: ['/finance/reports/facturation', params || {}],
+    queryFn: () => api.get(`/finance/reports/facturation${qs(params)}`),
+  });
+}
+
+/** Recettes contre dépenses. */
+export function useResultat(params) {
+  return useQuery({
+    queryKey: ['/finance/reports/resultat', params || {}],
+    queryFn: () => api.get(`/finance/reports/resultat${qs(params)}`),
+  });
+}
+
 /* ----------------------------------------- Remises granted to a dossier --- */
 
 const REMISES_KEY = (id) => ['/billing/remises', id];

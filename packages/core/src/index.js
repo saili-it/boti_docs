@@ -52,6 +52,7 @@ export {
   DISCOUNT_POLICIES,
   DISCOUNT_RECURRENCES,
   TUITION_DISCOUNT_POLICY,
+  spreadOverLines,
 } from './money/index.js';
 
 // Per-request user-state revalidation (deactivation / revocation take effect

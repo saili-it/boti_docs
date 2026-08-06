@@ -37,6 +37,8 @@ export { default as receiptRoutes } from './routes/receipt.routes.js';
 export { receiptService } from './services/receipt.service.js';
 export { default as recouvrementRoutes } from './routes/recouvrement.routes.js';
 export { recouvrementService } from './services/recouvrement.service.js';
+export { default as reportRoutes } from './routes/report.routes.js';
+export { reportService } from './services/report.service.js';
 export {
   RECOUVREMENT_ACTIONS,
   RECOUVREMENT_RESULTS,

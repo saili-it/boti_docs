@@ -19,6 +19,7 @@ import {
   discountableBase,
   isLineDiscountable,
   appliesToMonthly,
+  spreadOverLines,
 } from '../src/money/index.js';
 
 const service = (id, amount, discountPolicy = 'standard') => ({
@@ -254,4 +255,88 @@ test('remiseLine names the motif and the service it reduced', () => {
     remiseLine({ label: 'Fratrie', serviceLabel: 'Transport', amount: 50 }).label,
     'Remise — Fratrie (Transport)'
   );
+});
+
+/* ------------------------------------------------------ spreadOverLines --- */
+/*
+ * Attributing a payment to the services it settled. A Payment names a facture
+ * and an allocation names a month — neither names a service — so the revenue
+ * reports have to spread the money over the lines. These pin the two properties
+ * the reports depend on: the parts add back to the amount exactly, and the
+ * result does not depend on the order of the lines.
+ */
+
+test('a full payment is attributed to each line in proportion', () => {
+  const lines = [
+    { serviceId: null, label: 'Scolarité', amount: 700 },
+    { serviceId: 'tr', label: 'Transport', amount: 300 },
+  ];
+  const out = spreadOverLines(1000, lines);
+  assert.deepEqual(
+    out.map((o) => [o.label, o.amount]),
+    [['Scolarité', 700], ['Transport', 300]]
+  );
+});
+
+test('a partial payment is spread pro-rata, not oldest-line-first', () => {
+  const lines = [
+    { serviceId: null, label: 'Scolarité', amount: 700 },
+    { serviceId: 'tr', label: 'Transport', amount: 300 },
+  ];
+  const out = spreadOverLines(500, lines);
+  assert.deepEqual(out.map((o) => o.amount), [350, 150]);
+});
+
+test('the parts always add back to the amount received', () => {
+  // 1000/3 does not divide evenly: the last line takes the remainder so the
+  // report can never total to something other than what came in.
+  const lines = [
+    { serviceId: 'a', label: 'A', amount: 100 },
+    { serviceId: 'b', label: 'B', amount: 100 },
+    { serviceId: 'c', label: 'C', amount: 100 },
+  ];
+  const out = spreadOverLines(100, lines);
+  assert.equal(round2(out.reduce((s, o) => s + o.amount, 0)), 100);
+});
+
+test('order of the lines does not change what each service is credited', () => {
+  const a = [
+    { serviceId: null, label: 'Scolarité', amount: 700 },
+    { serviceId: 'tr', label: 'Transport', amount: 300 },
+  ];
+  const b = [a[1], a[0]];
+  const byService = (rows) =>
+    Object.fromEntries(spreadOverLines(500, rows).map((o) => [o.label, o.amount]));
+  assert.deepEqual(byService(a), byService(b));
+});
+
+test('a targeted remise reduces its own service, not the others', () => {
+  // Transport 300 with a 100 remise on it: the parent paid 900, of which
+  // transport is worth 200 and scolarité 700.
+  const lines = [
+    { serviceId: null, label: 'Scolarité', amount: 700 },
+    { serviceId: 'tr', label: 'Transport', amount: 300 },
+    { serviceId: 'tr', label: 'Remise — Fratrie (Transport)', amount: -100 },
+  ];
+  const out = spreadOverLines(900, lines);
+  assert.deepEqual(
+    out.map((o) => [o.label, o.amount]),
+    [['Scolarité', 700], ['Transport', 200]]
+  );
+});
+
+test('negative lines never become a bucket of their own', () => {
+  const out = spreadOverLines(900, [
+    { serviceId: null, label: 'Scolarité', amount: 1000 },
+    { serviceId: null, label: 'Remise — Famille', amount: -100 },
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].label, 'Scolarité');
+  assert.equal(out[0].amount, 900);
+});
+
+test('nothing to attribute is an empty result, never a divide by zero', () => {
+  assert.deepEqual(spreadOverLines(0, [{ label: 'A', amount: 100 }]), []);
+  assert.deepEqual(spreadOverLines(100, []), []);
+  assert.deepEqual(spreadOverLines(100, [{ label: 'R', amount: -50 }]), []);
 });
