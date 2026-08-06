@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search, Phone, AlertTriangle, Clock, Users, Trash2, HandCoins, PhoneCall, X,
-  CalendarClock, Check,
+  CalendarClock, Check, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -24,6 +24,17 @@ import {
 } from './finance.api';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
+
+/**
+ * Combien de lignes par page.
+ *
+ * Le recouvrement est le seul écran finance qui balaie toute l'école : une
+ * école de 400 élèves en retard de deux mois, ce sont 400 lignes. Le serveur
+ * en renvoyait 50 et l'écran les affichait sans rien dire, pendant que la
+ * tuile annonçait le vrai total — le clerc travaillait une liste qu'il croyait
+ * complète.
+ */
+const PAGE = 50;
 
 const VIEWS = [
   { key: 'agenda', label: "Aujourd'hui" },
@@ -146,6 +157,7 @@ function Agenda({ canWrite, onRelance }) {
           hint="La date promise est passée et la famille doit toujours."
           tone="warn"
           rows={broken}
+          hidden={data?.hiddenBroken ?? 0}
           dateOf={(a) => a.promisedAt}
           dateLabel="promis pour le"
           canWrite={canWrite}
@@ -161,6 +173,7 @@ function Agenda({ canWrite, onRelance }) {
           hint="Les relances dont la date de rappel est arrivée, retards compris."
           tone="neutral"
           rows={scheduled}
+          hidden={data?.hiddenScheduled ?? 0}
           dateOf={(a) => a.nextActionAt}
           dateLabel="à rappeler le"
           canWrite={canWrite}
@@ -174,7 +187,7 @@ function Agenda({ canWrite, onRelance }) {
 }
 
 function AgendaList({
-  title, hint, tone, rows, dateOf, dateLabel, canWrite, onRelance, onClose, onCollect,
+  title, hint, tone, rows, hidden = 0, dateOf, dateLabel, canWrite, onRelance, onClose, onCollect,
 }) {
   const today = new Date().setHours(0, 0, 0, 0);
 
@@ -273,6 +286,13 @@ function AgendaList({
               </div>
             );
           })}
+          {/* Ce que la page ne montre pas. Le traiter en silence donnerait le
+              sentiment d'avoir fini la journée. */}
+          {hidden > 0 && (
+            <p className="px-3 py-2.5 text-xs text-muted-foreground">
+              et {hidden} de plus — traitez celles-ci pour voir la suite.
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -286,10 +306,18 @@ function Impayes({ canWrite, onRelance }) {
   const [q, setQ] = useState('');
   const [graceDays, setGraceDays] = useState('');
   const [minAmount, setMinAmount] = useState('');
+  const [skip, setSkip] = useState(0);
 
-  const params = { q, graceDays, minAmount };
+  // Changer un filtre change la liste : rester à la page 4 y afficherait du
+  // vide, ou pire, une page 4 qui n'a plus rien à voir avec la question posée.
+  useEffect(() => setSkip(0), [q, graceDays, minAmount]);
+
+  const filters = { q, graceDays, minAmount };
+  const params = { ...filters, take: PAGE, skip };
   const { data, isLoading } = useArrears(params);
-  const { data: summary } = useArrearsSummary(params);
+  // Les totaux portent sur TOUTE la liste, pas sur la page : ils n'ont pas à
+  // bouger quand on tourne une page.
+  const { data: summary } = useArrearsSummary(filters);
   const { data: settings } = useRecouvrementSettings();
   const rows = data?.arrears ?? [];
 
@@ -434,6 +462,13 @@ function Impayes({ canWrite, onRelance }) {
                 ))}
               </TableBody>
             </Table>
+            <Pager
+              skip={skip}
+              count={data?.count ?? rows.length}
+              shown={rows.length}
+              onSkip={setSkip}
+              noun="dossier"
+            />
           </CardContent>
         </Card>
       )}
@@ -460,8 +495,11 @@ function Journal({ canWrite }) {
   const [q, setQ] = useState('');
   const [action, setAction] = useState('');
   const [state, setState] = useState('');
+  const [skip, setSkip] = useState(0);
+  useEffect(() => setSkip(0), [q, action, state]);
+
   const { data: vocab } = useRecouvrementVocab();
-  const { data, isLoading } = useRecouvrementActions({ q, action, state });
+  const { data, isLoading } = useRecouvrementActions({ q, action, state, take: PAGE, skip });
   const remove = useRemoveRecouvrement();
   const rows = data?.actions ?? [];
 
@@ -573,6 +611,13 @@ function Journal({ canWrite }) {
                 ))}
               </TableBody>
             </Table>
+            <Pager
+              skip={skip}
+              count={data?.count ?? rows.length}
+              shown={rows.length}
+              onSkip={setSkip}
+              noun="relance"
+            />
           </CardContent>
         </Card>
       )}
@@ -718,6 +763,38 @@ function RelanceDialog({ dossier, onClose }) {
         </Button>
       </DialogFooter>
     </Dialog>
+  );
+}
+
+/**
+ * « 51–100 sur 213 », et de quoi avancer.
+ *
+ * Affiché même sur une page unique : « 12 sur 12 » est l'information qui manque
+ * le plus quand on doute d'avoir tout vu. Les boutons, eux, disparaissent
+ * quand il n'y a nulle part où aller.
+ */
+function Pager({ skip, count, shown, onSkip, noun }) {
+  const from = count === 0 ? 0 : skip + 1;
+  const to = skip + shown;
+  const more = to < count;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+      <span className="tabular-nums">
+        {from}–{to} sur {count} {noun}
+        {count > 1 ? 's' : ''}
+      </span>
+      {(skip > 0 || more) && (
+        <div className="flex gap-1.5">
+          <Button size="sm" variant="outline" disabled={skip === 0} onClick={() => onSkip(Math.max(0, skip - PAGE))}>
+            <ChevronLeft className="h-3.5 w-3.5" /> Précédent
+          </Button>
+          <Button size="sm" variant="outline" disabled={!more} onClick={() => onSkip(skip + PAGE)}>
+            Suivant <ChevronRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -315,26 +315,35 @@ export const recouvrementService = {
       },
     };
 
-    const [scheduled, promised] = await Promise.all([
+    const scheduledWhere = {
+      schoolId: scope, state: 'open', nextActionAt: { not: null, lte: end },
+    };
+    const promisedWhere = {
+      schoolId: scope,
+      state: 'open',
+      result: 'promesse',
+      // Strictement avant aujourd'hui : une promesse pour ce soir n'est pas
+      // encore rompue.
+      promisedAt: { not: null, lt: start },
+    };
+
+    // Les totaux accompagnent les lignes. Un agenda tronqué en silence est pire
+    // qu'un agenda vide : il donne le sentiment d'avoir fini.
+    const [scheduled, promised, scheduledTotal, promisedTotal] = await Promise.all([
       prisma.recouvrementAction.findMany({
-        where: { schoolId: scope, state: 'open', nextActionAt: { not: null, lte: end } },
+        where: scheduledWhere,
         orderBy: { nextActionAt: 'asc' },
         take: Number(take),
         include,
       }),
       prisma.recouvrementAction.findMany({
-        where: {
-          schoolId: scope,
-          state: 'open',
-          result: 'promesse',
-          // Strictement avant aujourd'hui : une promesse pour ce soir n'est pas
-          // encore rompue.
-          promisedAt: { not: null, lt: start },
-        },
+        where: promisedWhere,
         orderBy: { promisedAt: 'asc' },
         take: Number(take),
         include,
       }),
+      prisma.recouvrementAction.count({ where: scheduledWhere }),
+      prisma.recouvrementAction.count({ where: promisedWhere }),
     ]);
 
     // Le reste dû maintenant, pour les dossiers concernés seulement.
@@ -363,9 +372,15 @@ export const recouvrementService = {
     // une promesse tenue disparaissait des deux listes à la fois, emportant
     // avec elle le rappel que le clerc s'était fixé et qu'il reste à clôturer.
     const brokenIds = new Set(broken.map((a) => a.id));
+    const rest = scheduled.filter((a) => !brokenIds.has(a.id)).map(decorate);
     return {
-      scheduled: scheduled.filter((a) => !brokenIds.has(a.id)).map(decorate),
+      scheduled: rest,
       broken,
+      // Ce que la page ne montre pas. `promisedTotal` compte AVANT le filtre des
+      // promesses tenues, donc il majore : l'écran ne s'en sert que pour dire
+      // « et d'autres au-delà », jamais pour afficher un nombre exact.
+      hiddenScheduled: Math.max(0, scheduledTotal - scheduled.length),
+      hiddenBroken: Math.max(0, promisedTotal - promised.length),
       asOf: start,
     };
   },
