@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Check, X, ArrowRight, RotateCw, LogOut } from 'lucide-react';
+import { Check, X, ArrowRight, RotateCw, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -82,7 +82,10 @@ function BoardSection({ levels, years, canWrite }) {
   const startDepart = useEoyStartDepart();
   const reset = useEoyReset();
 
-  const rows = boardQ.data?.rows ?? [];
+  // Mémoïsé pour le `useEffect` plus bas : `?? []` fabrique un tableau neuf à
+  // chaque rendu tant que la requête n'a rien retourné, ce qui relançait
+  // l'effet en boucle pendant le chargement.
+  const rows = useMemo(() => boardQ.data?.rows ?? [], [boardQ.data]);
   const summary = boardQ.data?.summary;
 
   // Seed target levels (passed → suggested next) once the board loads.

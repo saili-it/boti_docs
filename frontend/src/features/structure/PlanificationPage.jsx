@@ -69,7 +69,6 @@ export default function PlanificationPage() {
 
   const generateRow = (levelId) => {
     if (!data?.nextYear) return toast.error('Aucune année à planifier');
-    const target = effectif(levelId);
     if (!Number(draft[levelId]?.classes)) return toast.error('Définissez « Classes ciblées » d’abord');
     setGenId(levelId);
     generate.mutate(

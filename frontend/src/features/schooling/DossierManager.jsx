@@ -20,7 +20,7 @@ import {
   useEncaissements,
   useRemoveEncaissement,
 } from '@/features/finance/finance.api';
-import { dueLabel, isOverdue } from '@/features/finance/echeance-due';
+import { dueLabel, isOverdue } from '@boti/core/echeance';
 import { toast } from '@/stores/toast.store';
 import { splitEcheance, groupByMonth, echeanceState } from '@/lib/echeance';
 

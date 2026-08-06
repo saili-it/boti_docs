@@ -1,4 +1,6 @@
-import { prisma, NotFoundError, ForbiddenError, BadRequestError, round2 } from '@boti/core';
+import {
+  prisma, NotFoundError, ForbiddenError, BadRequestError, round2, dueBefore,
+} from '@boti/core';
 import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter } from './party.js';
 import { SETTLEABLE } from './echeancier.service.js';
 
@@ -15,27 +17,6 @@ import { SETTLEABLE } from './echeancier.service.js';
  * The log, on the other hand, is real data: what a human did, when, and how it
  * went. Nothing derives it.
  */
-
-/**
- * The first day of the month `asOf` falls in, UTC-pinned.
- *
- * The cut-off matters more than it looks: `echeancierService.ensure` generates
- * EVERY month of the année up front, so without it the entire école is in
- * arrears from the first day of September for the whole year to come.
- */
-function monthStart(d) {
-  const x = new Date(d);
-  return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1));
-}
-
-/** A month is late once its own month has started, plus an optional grace. */
-function dueBefore({ asOf, graceDays = 0 } = {}) {
-  const base = asOf ? new Date(asOf) : new Date();
-  // The grace is applied to TODAY, not to the month: "5 days into the month"
-  // means we only start chasing on the 6th.
-  base.setDate(base.getDate() - Number(graceDays || 0));
-  return monthStart(base);
-}
 
 /**
  * La tolérance de l'école, en jours.

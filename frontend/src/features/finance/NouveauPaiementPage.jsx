@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCollectPlan, money, round2, breakdown, METHODS } from './useCollectPlan';
 import { useRecouvrementSettings } from './finance.api';
-import { dueLabel, isOverdue } from './echeance-due';
+import { dueLabel, isOverdue } from '@boti/core/echeance';
 import ReceiptDocument from './ReceiptDocument';
 
 /** Where a line stands, as the clerk reads it out: 0 % … 100 %. */

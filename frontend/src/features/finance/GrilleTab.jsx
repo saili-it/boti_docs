@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save, GraduationCap, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,11 +20,6 @@ export default function GrilleTab() {
     if (!rows) return;
     setDraft(Object.fromEntries(rows.map((r) => [r.levelId, r.monthlyTuition])));
   }, [rows]);
-
-  const total = useMemo(
-    () => Object.values(draft).reduce((s, v) => s + (Number(v) || 0), 0),
-    [draft]
-  );
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
 

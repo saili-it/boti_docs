@@ -60,8 +60,10 @@ export default function RapportsTab() {
     const body = groups
       .map((g) => `${prettyKey(g.key, groupBy)};${g.amount};${g.share}%`)
       .join('\n');
-    // BOM so Excel opens the accented labels correctly.
-    const blob = new Blob([`﻿${head}\n${body}`], { type: 'text/csv;charset=utf-8' });
+    // BOM so Excel opens the accented labels correctly. Écrit en séquence
+    // d'échappement plutôt qu'en caractère littéral : invisible dans l'éditeur,
+    // il passait pour une coquille et le linter le refusait.
+    const blob = new Blob([`\uFEFF${head}\n${body}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

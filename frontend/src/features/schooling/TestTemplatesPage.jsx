@@ -9,7 +9,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogHeader } from '@/components/ui/dialog';
 import { levelsResource, testTemplatesResource } from '@/lib/resources';
 import { toast } from '@/stores/toast.store';
-import { cn } from '@/lib/utils';
 
 const emptyOption = () => ({ text: '', isCorrect: false });
 const emptyQuestion = () => ({ text: '', note: '', points: 1, options: [emptyOption(), emptyOption()] });

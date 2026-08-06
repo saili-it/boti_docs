@@ -72,8 +72,19 @@ export const createActionSchema = z.object({
   collaboratorLabel: z.string().max(160).optional().nullable(),
 });
 
-/** Corriger une relance : la remarque, l'issue, sa clôture. Jamais le montant. */
+/**
+ * Corriger une relance : la remarque, l'issue, sa clôture. Jamais le montant.
+ *
+ * `.strict()` n'est pas décoratif. Le service refuse explicitement un
+ * `amountDue` reçu du client — mais Zod, par défaut, SUPPRIME les clés
+ * inconnues : la clé disparaissait avant d'atteindre ce refus, qui n'a donc
+ * jamais pu s'exécuter. Le montant n'était pas falsifiable pour autant, il
+ * était simplement ignoré en silence, et l'appelant croyait avoir réussi ce
+ * qu'on voulait justement lui interdire. En strict, il reçoit un 400 qui le
+ * dit, et le garde-fou du service redevient atteignable.
+ */
 export const updateActionSchema = createActionSchema
   .omit({ inscriptionId: true, action: true })
   .partial()
-  .extend({ action: z.enum(RECOUVREMENT_ACTION_CODES).optional() });
+  .extend({ action: z.enum(RECOUVREMENT_ACTION_CODES).optional() })
+  .strict();

@@ -55,6 +55,18 @@ export {
   spreadOverLines,
 } from './money/index.js';
 
+// Quand un mois d'échéancier devient exigible. Partagé avec l'écran via le
+// sous-chemin @boti/core/echeance — le service décide qui est en retard,
+// l'écran affiche la date que la même règle produit.
+export {
+  monthStart,
+  chaseDay,
+  dueBefore,
+  dueDate,
+  dueLabel,
+  isOverdue,
+} from './echeance/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

@@ -223,7 +223,6 @@ export default function StudentFormPage() {
             <h2 className="mb-4 text-base font-semibold text-foreground">Parent / Tuteur</h2>
             <ParentPicker
               parent={parent}
-              newParent={newParent}
               onPick={(p) => { setParent(p); setNewParent(null); }}
               onClear={() => setParent(null)}
               onNew={(np) => { setNewParent(np); setParent(null); }}
@@ -277,7 +276,7 @@ function PhotoDrop({ preview, onFile, onClear }) {
 }
 
 /** Pick an existing parent (search) or fill in a new one. */
-function ParentPicker({ parent, newParent, onPick, onClear, onNew }) {
+function ParentPicker({ parent, onPick, onClear, onNew }) {
   const [q, setQ] = useState('');
   const [mode, setMode] = useState('search'); // 'search' | 'new'
   const { data: results } = useQuery({
