@@ -265,6 +265,14 @@ export default function RolesPage() {
                                   title={canWrite ? 'Tout activer/désactiver pour ce module' : undefined}
                                 >
                                   <span className="font-medium text-gray-800">{group.label}</span>
+                                  {/* Le module n'existe pas encore : cocher ces
+                                      cases n'ouvre aucun écran. Le dire évite
+                                      d'accorder un accès qu'on croit donner. */}
+                                  {group.reserved && (
+                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
+                                      module à venir
+                                    </span>
+                                  )}
                                   <span className="text-xs text-muted-foreground">
                                     {onCount}/{perms.length}
                                   </span>
