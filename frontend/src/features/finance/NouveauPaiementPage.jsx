@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
-import { useCollectPlan, money, breakdown, METHODS } from './useCollectPlan';
+import { useCollectPlan, money, round2, breakdown, METHODS } from './useCollectPlan';
 import ReceiptDocument from './ReceiptDocument';
 
 /** Where a line stands, as the clerk reads it out: 0 % … 100 %. */
@@ -134,30 +134,100 @@ export default function NouveauPaiementPage() {
    * something are tickable; the rest are there to be read.
    */
   const dueIds = useMemo(() => new Set(p.due.map((e) => e.id)), [p.due]);
-  const statement = useMemo(() => {
-    const rows = [];
-    if (facture) {
-      rows.push({
-        id: facture.id,
+
+  /**
+   * L'état de paiement, GROUPÉ PAR MOIS.
+   *
+   * Un mois porte deux échéances (scolarité et services), et en mode famille
+   * cela se répète par enfant : cinq enfants sur dix mois faisaient cent lignes
+   * qui se ressemblaient toutes — « août scolarité amine », « août transport
+   * amine », « août scolarité imane »… Le clerc pense « août », pas « les six
+   * lignes d'août ».
+   *
+   * Chaque mois devient donc un bloc, avec une ligne par enfant (ou une seule
+   * ligne en mode élève) qui fusionne scolarité et services. Le détail reste
+   * lisible en sous-titre, et cocher agit sur les échéances sous-jacentes —
+   * l'API continue de recevoir des identifiants d'échéance.
+   */
+  const facturePart = useMemo(() => {
+    if (p.family) {
+      const rows = p.due.filter((e) => e.kind === 'facture');
+      return rows.map((e) => ({
+        ids: [e.id],
         label: 'Frais & services',
-        sub: facture.number,
-        amount: Number(facture.totalAmount),
-        paid: Number(facture.paidAmount),
-        isFacture: true,
-      });
-    }
-    for (const e of p.plan?.echeances ?? []) {
-      rows.push({
-        id: e.id,
-        label: e.label,
-        sub: e.kind === 'services' ? breakdown(e) || 'Services' : breakdown(e) || 'Scolarité',
+        sub: [e.child ? `${e.child.firstName}` : null, e.number].filter(Boolean).join(' · '),
         amount: Number(e.amount),
         paid: Number(e.paidAmount),
-        prepaid: e.status === 'facture',
-      });
+        rest: Math.max(0, Number(e.amount) - Number(e.paidAmount)),
+        isFacture: true,
+      }));
     }
-    return rows;
-  }, [facture, p.plan]);
+    if (!facture) return [];
+    return [{
+      ids: [facture.id],
+      label: 'Frais & services',
+      sub: facture.number,
+      amount: Number(facture.totalAmount),
+      paid: Number(facture.paidAmount),
+      rest: Math.max(0, Number(facture.totalAmount) - Number(facture.paidAmount)),
+      isFacture: true,
+    }];
+  }, [p.family, p.due, facture]);
+
+  const monthGroups = useMemo(() => {
+    // Famille : uniquement ce qui est encore dû. Élève : toute l'année, pour
+    // que le parent puisse demander « et septembre ? ».
+    const source = p.family
+      ? p.due.filter((e) => e.kind !== 'facture')
+      : (p.plan?.echeances ?? []);
+
+    const byMonth = new Map();
+    for (const e of source) {
+      const key = e.period ? new Date(e.period).getTime() : e.label;
+      if (!byMonth.has(key)) {
+        byMonth.set(key, { key, label: e.label, period: e.period, children: new Map() });
+      }
+      const g = byMonth.get(key);
+      // En mode élève il n'y a qu'un « enfant » implicite.
+      const childKey = e.child?.id ?? '__solo__';
+      if (!g.children.has(childKey)) {
+        g.children.set(childKey, {
+          key: `${key}:${childKey}`,
+          name: e.child ? `${e.child.firstName}` : null,
+          ids: [],
+          amount: 0,
+          paid: 0,
+          parts: [],
+          prepaid: true,
+        });
+      }
+      const c = g.children.get(childKey);
+      c.ids.push(e.id);
+      c.amount = round2(c.amount + Number(e.amount));
+      c.paid = round2(c.paid + Number(e.paidAmount));
+      c.parts.push(breakdown(e) || (e.kind === 'services' ? 'Services' : 'Scolarité'));
+      // Le mois n'est "sur facture" que si TOUTES ses natures le sont.
+      if (e.status !== 'facture') c.prepaid = false;
+    }
+
+    return [...byMonth.values()]
+      .sort((a, b) => new Date(a.period ?? 0) - new Date(b.period ?? 0))
+      .map((g) => {
+        const children = [...g.children.values()].map((c) => ({
+          ...c,
+          rest: round2(Math.max(0, c.amount - c.paid)),
+          sub: c.parts.filter(Boolean).join(' · '),
+        }));
+        return {
+          ...g,
+          children,
+          ids: children.flatMap((c) => c.ids),
+          amount: round2(children.reduce((s, c) => s + c.amount, 0)),
+          paid: round2(children.reduce((s, c) => s + c.paid, 0)),
+          rest: round2(children.reduce((s, c) => s + c.rest, 0)),
+        };
+      });
+  }, [p.family, p.due, p.plan]);
 
   const methodMeta = METHODS.find((m) => m.value === p.method);
   const progress = pctOf(p.totals.paid, p.totals.total);
@@ -422,33 +492,69 @@ export default function NouveauPaiementPage() {
                   </div>
 
                   <div className="divide-y divide-border/50">
-                    {(p.family ? p.due : statement).map((row) => {
-                      // In famille mode the merged list is already the payable
-                      // one; solo shows the whole année, payable or not.
-                      const line = p.family
-                        ? {
-                            id: row.id,
-                            label: row.label,
-                            sub: breakdown(row) || 'Scolarité',
-                            amount: Number(row.amount),
-                            paid: Number(row.paidAmount),
-                            child: row.child,
-                            isFacture: row.kind === 'facture',
-                          }
-                        : row;
-                      const payable = dueIds.has(line.id);
-                      const on = p.picked.has(line.id);
-                      const pct = pctOf(line.paid, line.amount);
+                    {/* La facture d'inscription en premier — l'inscription
+                        précède l'année qu'elle ouvre, et c'est l'ordre dans
+                        lequel l'argent s'impute. */}
+                    {facturePart.map((f) => (
+                      <StatementRow
+                        key={f.ids.join()}
+                        label={f.label}
+                        sub={f.sub}
+                        amount={f.amount}
+                        paid={f.paid}
+                        rest={f.rest}
+                        isFacture
+                        payable={canWrite && f.ids.some((id) => dueIds.has(id))}
+                        selected={f.ids.every((id) => p.picked.has(id))}
+                        cover={p.coverage[f.ids[0]]}
+                        onToggle={() => p.toggleLines(f.ids)}
+                      />
+                    ))}
+
+                    {monthGroups.map((g) => {
+                      const payableIds = g.ids.filter((id) => dueIds.has(id));
+                      const groupOn = payableIds.length > 0 && payableIds.every((id) => p.picked.has(id));
                       return (
-                        <StatementRow
-                          key={line.id}
-                          line={line}
-                          pct={pct}
-                          payable={payable && canWrite}
-                          selected={on}
-                          cover={p.coverage[line.id]}
-                          onToggle={() => p.toggleLine(line.id)}
-                        />
+                        <div key={g.key}>
+                          {/* L'en-tête du mois : cocher ici prend le mois entier,
+                              tous enfants et toutes natures confondus. */}
+                          <StatementRow
+                            label={g.label}
+                            sub={
+                              g.children.length > 1
+                                ? `${g.children.length} enfants`
+                                : g.children[0]?.sub
+                            }
+                            amount={g.amount}
+                            paid={g.paid}
+                            rest={g.rest}
+                            isMonth
+                            payable={canWrite && payableIds.length > 0}
+                            selected={groupOn}
+                            onToggle={() => p.toggleLines(payableIds)}
+                          />
+                          {/* Le détail par enfant n'apparaît qu'en famille : en
+                              mode élève, l'en-tête EST la ligne. */}
+                          {g.children.length > 1 &&
+                            g.children.map((c) => {
+                              const cPayable = c.ids.filter((id) => dueIds.has(id));
+                              return (
+                                <StatementRow
+                                  key={c.key}
+                                  nested
+                                  label={c.name ?? g.label}
+                                  sub={c.sub}
+                                  amount={c.amount}
+                                  paid={c.paid}
+                                  rest={c.rest}
+                                  payable={canWrite && cPayable.length > 0}
+                                  selected={cPayable.length > 0 && cPayable.every((id) => p.picked.has(id))}
+                                  cover={p.coverage[c.ids[0]]}
+                                  onToggle={() => p.toggleLines(cPayable)}
+                                />
+                              );
+                            })}
+                        </div>
                       );
                     })}
                   </div>
@@ -593,9 +699,12 @@ export default function NouveauPaiementPage() {
  * parent asks "et septembre ?" and the answer must be on screen — but it cannot
  * be ticked.
  */
-function StatementRow({ line, pct, payable, selected, cover, onToggle }) {
-  const remaining = Math.max(0, line.amount - line.paid);
-  const done = remaining <= 0.001;
+function StatementRow({
+  label, sub, amount, paid, rest, payable, selected, cover, onToggle,
+  isFacture = false, isMonth = false, nested = false,
+}) {
+  const done = rest <= 0.001;
+  const pct = pctOf(paid, amount);
 
   return (
     <button
@@ -603,14 +712,17 @@ function StatementRow({ line, pct, payable, selected, cover, onToggle }) {
       onClick={payable ? onToggle : undefined}
       disabled={!payable}
       className={cn(
-        'flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
+        'flex w-full items-center gap-3 px-4 text-left transition-colors',
+        // Une ligne enfant est en retrait et plus discrète que son mois.
+        nested ? 'py-1.5 pl-11' : 'py-2.5',
         selected ? 'bg-primary/[0.07]' : payable ? 'hover:bg-muted/50' : 'cursor-default',
         done && 'opacity-60'
       )}
     >
       <span
         className={cn(
-          'flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-colors',
+          'flex shrink-0 items-center justify-center rounded-md border transition-colors',
+          nested ? 'h-4 w-4' : 'h-[18px] w-[18px]',
           selected
             ? 'border-primary bg-primary text-primary-foreground'
             : done
@@ -623,21 +735,25 @@ function StatementRow({ line, pct, payable, selected, cover, onToggle }) {
 
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          {line.isFacture && <Receipt className="h-3.5 w-3.5 shrink-0 text-sky-600" />}
-          <span className="truncate text-sm font-medium">{line.label}</span>
-          {line.child && (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-px text-[0.7rem] text-muted-foreground">
-              {line.child.firstName}
-            </span>
-          )}
-          {line.prepaid && <Badge variant="secondary">sur facture</Badge>}
+          {isFacture && <Receipt className="h-3.5 w-3.5 shrink-0 text-sky-600" />}
+          <span
+            className={cn(
+              'truncate text-sm',
+              nested ? 'font-normal' : 'font-semibold',
+              isMonth && 'capitalize'
+            )}
+          >
+            {label}
+          </span>
           {cover && (
             <Badge variant={cover === 'full' ? 'success' : 'warning'}>
               {cover === 'full' ? 'couvert' : 'partiel'}
             </Badge>
           )}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{line.sub}</span>
+        {sub && (
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{sub}</span>
+        )}
       </span>
 
       <span className="w-24 shrink-0 text-right">
@@ -650,7 +766,7 @@ function StatementRow({ line, pct, payable, selected, cover, onToggle }) {
           {pct} %
         </span>
         <span className="block text-xs text-muted-foreground tabular-nums">
-          {done ? money(line.amount) : `reste ${money(remaining)}`}
+          {done ? money(amount) : `reste ${money(rest)}`}
         </span>
       </span>
     </button>

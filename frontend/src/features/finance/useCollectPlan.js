@@ -294,6 +294,25 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
     setPicked(next);
     setAmount(next.size ? String(sumOf(next)) : '');
   };
+
+  /**
+   * Tick a GROUP of lines as one — a whole month, or one child's month.
+   *
+   * A month is up to two échéances (its scolarité and its services), and a
+   * family month is that again per child. The clerk thinks "septembre", not
+   * "les six lignes de septembre", so the screen groups them and this toggles
+   * the group: already all on → off, otherwise all on.
+   */
+  const toggleLines = (ids) => {
+    const next = new Set(picked);
+    const allOn = ids.length > 0 && ids.every((id) => next.has(id));
+    for (const id of ids) {
+      if (allOn) next.delete(id);
+      else next.add(id);
+    }
+    setPicked(next);
+    setAmount(next.size ? String(sumOf(next)) : '');
+  };
   const setAmountManually = (v) => {
     setAmount(v);
     // A free amount is spread oldest-first; keeping ticks would claim otherwise.
@@ -520,7 +539,7 @@ export function useCollectPlan({ inscription, dossiers, onDone, standaloneFamily
     amount, setAmount: setAmountManually, value,
     method, setMethod: changeMethod,
     reference, setReference, note, setNote,
-    picked, toggleLine, pickLines,
+    picked, toggleLine, toggleLines, pickLines,
     // the write
     submit, pending, canSubmit, resetPayment,
     inscriptionId,
