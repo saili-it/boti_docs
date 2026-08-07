@@ -6,7 +6,8 @@
   "type": "module",
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./reglement": "./src/constants/reglement.js"
   },
   "dependencies": {
     "@boti/core": "1.0.0",

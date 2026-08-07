@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { ReceiptText, PhoneCall, BarChart3, FileMinus } from 'lucide-react';
+import { ReceiptText, PhoneCall, BarChart3, FileMinus, Landmark } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ReceiptsTab from './ReceiptsTab';
 import RecouvrementTab from './RecouvrementTab';
 import RapportsTab from './RapportsTab';
 import AvoirsTab from './AvoirsTab';
+import ValidationTab from './ValidationTab';
+import { usePendingReglementsCount } from './finance.api';
 
 /**
  * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
@@ -19,6 +21,7 @@ import AvoirsTab from './AvoirsTab';
  * a page rather than a shell wrapped around a single thing.
  */
 const TABS = [
+  { key: 'validation', label: 'À valider', icon: Landmark, Page: ValidationTab },
   { key: 'recus', label: 'Reçus', icon: ReceiptText, Page: ReceiptsTab },
   { key: 'recouvrement', label: 'Recouvrement', icon: PhoneCall, Page: RecouvrementTab },
   { key: 'rapports', label: 'Rapports', icon: BarChart3, Page: RapportsTab },
@@ -28,6 +31,7 @@ const TABS = [
 
 /** Ce que dit le sous-titre, selon l'onglet ouvert. */
 const SUBTITLE = {
+  validation: "Les chèques et virements reçus, en attente d'être constatés en banque.",
   recus: 'Retrouvez un reçu par son numéro, par élève ou par parent, et réimprimez-le.',
   recouvrement: 'Qui doit encore, depuis quand, et ce qui a déjà été tenté pour l\'obtenir.',
   rapports: 'Ce qui est entré, ce qui est sorti, et ce qui reste à recouvrer.',
@@ -35,7 +39,13 @@ const SUBTITLE = {
 };
 
 export default function SuiviFinancierPage() {
-  const [active, setActive] = useState(TABS[0].key);
+  // Les reçus ouvrent l'écran, comme avant. « À valider » passe devant dès
+  // qu'un chèque attend : un papier oublié dans un tiroir ne se voit dans
+  // aucune liste de recettes, c'est tout l'objet de la pastille.
+  const { data: waiting } = usePendingReglementsCount();
+  const pending = waiting?.count ?? 0;
+
+  const [active, setActive] = useState('recus');
   const current = TABS.find((t) => t.key === active) ?? TABS[0];
   const ActivePage = current.Page;
 
@@ -64,6 +74,11 @@ export default function SuiviFinancierPage() {
             >
               <Icon className="h-4 w-4" />
               {label}
+              {key === 'validation' && pending > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-700">
+                  {pending}
+                </span>
+              )}
             </button>
           ))}
         </div>

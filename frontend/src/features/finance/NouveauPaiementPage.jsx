@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Wallet, Users, User, Receipt, Check, StickyNote, CreditCard, ArrowRight,
+  Clock, FileClock,
 } from 'lucide-react';
+import { needsValidation } from '@boti/finance/reglement';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -255,6 +257,9 @@ export default function NouveauPaiementPage() {
   }, [p.family, p.due, p.plan]);
 
   const methodMeta = METHODS.find((m) => m.value === p.method);
+  // Chèque et virement : la somme est enregistrée puis validée en banque. Le
+  // bouton, l'icône et le document remis au parent changent avec.
+  const deferred = needsValidation(p.method);
   const progress = pctOf(p.totals.paid, p.totals.total);
 
   return (
@@ -707,12 +712,31 @@ export default function NouveauPaiementPage() {
                       </div>
                     )}
 
+                    {/* Un chèque ou un virement n'est pas de l'argent : il est
+                        ENREGISTRÉ, et la créance de la famille ne bouge qu'une
+                        fois la banque constatée. Le dire avant le clic, pas
+                        après — le clerc annonce au parent ce qui va se passer. */}
+                    {deferred && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div>
+                          <p className="font-semibold">
+                            {methodMeta?.label} — enregistré, pas encaissé
+                          </p>
+                          <p className="mt-0.5">
+                            Le solde de la famille ne changera qu'une fois le règlement validé
+                            par l'administration. Le parent reçoit un récépissé, pas un reçu.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {canWrite ? (
                       <Button className="w-full" size="lg" onClick={p.submit} disabled={!p.canSubmit}>
-                        <Wallet className="h-4 w-4" />
+                        {deferred ? <FileClock className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
                         {p.pending
                           ? 'Enregistrement…'
-                          : `Encaisser${p.value > 0 ? ` ${money(p.value)}` : ''}`}
+                          : `${deferred ? 'Enregistrer' : 'Encaisser'}${p.value > 0 ? ` ${money(p.value)}` : ''}`}
                       </Button>
                     ) : (
                       <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">

@@ -32,7 +32,10 @@ export default function ReceiptDocument({ kind, id, onClose }) {
 
   return (
     <Dialog open onClose={onClose} className="max-w-3xl">
-      <DialogHeader title="Reçu" description={receipt?.number ?? 'Chargement…'} />
+      <DialogHeader
+        title={receipt?.status === 'pending' ? 'Récépissé' : 'Reçu'}
+        description={receipt?.number ?? 'Chargement…'}
+      />
 
       {isLoading ? (
         <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
@@ -58,13 +61,40 @@ export default function ReceiptDocument({ kind, id, onClose }) {
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xs uppercase tracking-wider text-black/50">Reçu n°</div>
+              <div className="text-xs uppercase tracking-wider text-black/50">
+                {receipt.status === 'pending' ? 'Récépissé n°' : 'Reçu n°'}
+              </div>
               <div className="text-xl font-bold tabular-nums">{receipt.number}</div>
               <div className="mt-1 text-xs text-black/60">{fmt(receipt.issuedAt)}</div>
             </div>
           </div>
 
           <h2 className="mt-5 text-base font-semibold">{receipt.title}</h2>
+
+          {/* La mention doit être SUR LE PAPIER, pas seulement à l'écran : c'est
+              la feuille que le parent emporte, et elle ne doit pas pouvoir se
+              faire passer pour la preuve d'un encaissement qui n'a pas eu lieu. */}
+          {receipt.status === 'pending' && (
+            <div className="mt-3 rounded-md border-2 border-black/25 bg-black/[0.04] p-3 text-sm">
+              <div className="font-bold uppercase tracking-wide">
+                Récépissé — encaissement non constaté
+              </div>
+              <div className="mt-1 text-black/70">
+                L'établissement accuse réception du règlement ci-dessous. Il ne vaut pas
+                quittance : le compte de la famille ne sera crédité qu'après encaissement
+                effectif auprès de la banque.
+              </div>
+            </div>
+          )}
+
+          {receipt.status === 'cancelled' && (
+            <div className="mt-3 rounded-md border-2 border-black/40 p-3 text-sm">
+              <div className="font-bold uppercase tracking-wide">Règlement annulé</div>
+              <div className="mt-1 text-black/70">
+                {receipt.cancelReason ? `Motif : ${receipt.cancelReason}` : 'Ce règlement a été annulé.'}
+              </div>
+            </div>
+          )}
 
           {/* Qui */}
           <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-2 text-sm">

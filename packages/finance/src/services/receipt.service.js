@@ -1,5 +1,6 @@
 import { prisma, NotFoundError, ForbiddenError, round2 } from '@boti/core';
 import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
+import { REGLEMENT_STATUS } from '../constants/reglement.js';
 
 /**
  * Les reçus — the documents a parent walks away with.
@@ -268,7 +269,16 @@ export const receiptService = {
       amount: round2(children.reduce((s, c) => s + c.amount, 0)),
       ...party(enc.inscription),
       level: enc.inscription?.level?.labelFr ?? null,
-      title: enc.familyRef ? 'Reçu — scolarité (famille)' : 'Reçu — scolarité',
+      // Un chèque en attente donne un RÉCÉPISSÉ, pas un reçu : l'école accuse
+      // réception d'un papier, elle ne certifie pas un encaissement. Le mot
+      // change, et le document porte la mention — remettre un « reçu » pour un
+      // chèque non présenté, c'est écrire noir sur blanc quelque chose de faux.
+      status: enc.status,
+      title:
+        enc.status === REGLEMENT_STATUS.PENDING
+          ? `Récépissé — scolarité${enc.familyRef ? ' (famille)' : ''}`
+          : `Reçu — scolarité${enc.familyRef ? ' (famille)' : ''}`,
+      cancelReason: enc.cancelReason ?? null,
       method: enc.method,
       reference: enc.reference,
       note: enc.note,

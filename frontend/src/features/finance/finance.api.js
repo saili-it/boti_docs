@@ -278,6 +278,81 @@ export function useUpdateRecouvrementSettings() {
   });
 }
 
+/* -------------------------------------------------------- Règlements ----- */
+
+/**
+ * Le journal des paiements.
+ *
+ * Vit ici plutôt que dans schooling.api : c'est un écran finance, et il a
+ * maintenant besoin des filtres et des totaux ventilés par état que
+ * `schooling.api.usePaymentsJournal` n'exposait pas.
+ */
+export function usePaymentsJournal(params) {
+  return useQuery({
+    queryKey: ['/billing/payments', params || {}],
+    queryFn: () => api.get(`/billing/payments${qs(params)}`),
+  });
+}
+
+/** Les chèques et virements qui attendent d'être constatés en banque. */
+export function usePendingReglements(params) {
+  return useQuery({
+    queryKey: ['/finance/reglements/en-attente', params || {}],
+    queryFn: () => api.get(`/finance/reglements/en-attente${qs(params)}`),
+  });
+}
+
+/** Combien en attente — pour la pastille du menu. */
+export function usePendingReglementsCount() {
+  return useQuery({
+    queryKey: ['/finance/reglements/en-attente/nombre'],
+    queryFn: () => api.get('/finance/reglements/en-attente/nombre'),
+  });
+}
+
+/**
+ * Tout ce qu'un changement d'état de règlement déplace.
+ *
+ * Valider un chèque change un solde : l'échéancier du dossier, la liste des
+ * impayés, les reçus et le journal disent tous quelque chose de faux tant
+ * qu'ils n'ont pas été rechargés.
+ */
+const invalidateReglements = (qc) => {
+  for (const key of [
+    '/finance/reglements/en-attente',
+    '/finance/reglements/en-attente/nombre',
+    '/billing/payments',
+    '/billing/echeancier',
+    '/billing/encaissements',
+    '/billing/receipts',
+    '/finance/recouvrement/impayes',
+    '/finance/recouvrement/summary',
+    '/inscriptions',
+  ]) {
+    qc.invalidateQueries({ queryKey: [key] });
+  }
+};
+
+/** Constater l'encaissement : le chèque est passé, l'argent est à l'école. */
+export function useValidateReglement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, id, actorLabel }) =>
+      api.put(`/finance/reglements/${kind}/${id}/valider`, { actorLabel }),
+    onSuccess: () => invalidateReglements(qc),
+  });
+}
+
+/** Annuler un règlement. Le motif est obligatoire côté serveur. */
+export function useCancelReglement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, id, reason, actorLabel }) =>
+      api.put(`/finance/reglements/${kind}/${id}/annuler`, { reason, actorLabel }),
+    onSuccess: () => invalidateReglements(qc),
+  });
+}
+
 /* ------------------------------------------------------------- Avoirs ---- */
 
 /** Les notes de crédit émises. */
