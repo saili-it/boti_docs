@@ -18,6 +18,7 @@ export default async function roleRoutes(fastify) {
     // Le vocabulaire des actions, pour que la grille dise « Valider un
     // règlement » plutôt que « validate ».
     actions: roleService.actions(),
+    sections: roleService.sections(),
   }));
 
   // List roles with their permissions in the active école.

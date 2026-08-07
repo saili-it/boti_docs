@@ -2,6 +2,7 @@ import {
   prisma,
   PERMISSION_CATALOG,
   PERMISSION_ACTIONS,
+  PERMISSION_SECTIONS,
   isValidPermission,
   refreshPermissions,
   BadRequestError,
@@ -47,6 +48,17 @@ export const roleService = {
    */
   actions() {
     return PERMISSION_ACTIONS;
+  },
+
+  /**
+   * Les grandes familles de modules.
+   *
+   * Dix-neuf modules à plat font un mur : celui qui attribue des droits cherche
+   * « le comptable peut-il valider un chèque ? », pas la quinzième ligne d'un
+   * tableau. Quatre blocs se parcourent, dix-neuf lignes se subissent.
+   */
+  sections() {
+    return PERMISSION_SECTIONS;
   },
 
   /** All roles with their permission sets IN THE ACTIVE ÉCOLE. */

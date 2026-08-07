@@ -62,28 +62,44 @@ export const PERMISSION_ACTIONS = Object.freeze({
  * Drives the admin UI grid and validates incoming permission writes.
  * `*` is intentionally NOT listed here — it's reserved for the admin role.
  */
+/**
+ * Les grandes familles de modules, dans l'ordre où on les lit.
+ *
+ * Dix-neuf modules alignés à plat font un mur : celui qui attribue des droits
+ * cherche « le comptable peut-il valider un chèque ? », pas la quinzième ligne
+ * d'un tableau. Quatre blocs se parcourent, dix-neuf lignes se subissent.
+ */
+export const PERMISSION_SECTIONS = Object.freeze([
+  { code: 'scolarite', label: 'Scolarité', hint: 'Élèves, classes, inscriptions.' },
+  { code: 'finance', label: 'Finance', hint: 'Facturation, encaissements, rapports.' },
+  { code: 'rh', label: 'Personnel', hint: "Les employés de l'établissement." },
+  { code: 'structure', label: 'Établissement', hint: 'Sites, niveaux, années scolaires.' },
+  { code: 'admin', label: 'Administration', hint: 'Comptes utilisateurs et droits.' },
+  { code: 'autres', label: 'Autres', hint: 'Modules complémentaires.' },
+]);
+
 export const PERMISSION_CATALOG = Object.freeze([
-  { resource: 'role', label: 'Rôles & accès', actions: ['read', 'write'] },
-  { resource: 'user', label: 'Utilisateurs', actions: ['read', 'write'] },
-  { resource: 'employee', label: 'Personnel', actions: ['read', 'write', 'delete'] },
-  { resource: 'group', label: 'Groupes scolaires', actions: ['read', 'write'] },
-  { resource: 'school', label: 'Établissements', actions: ['read', 'write'] },
-  { resource: 'site', label: 'Sites & bâtiments', actions: ['read', 'write'] },
-  { resource: 'room', label: 'Salles', actions: ['read', 'write'] },
-  { resource: 'bankAccount', label: 'Comptes bancaires', actions: ['read', 'write'] },
-  { resource: 'level', label: 'Niveaux', actions: ['read', 'write'] },
-  { resource: 'academicYear', label: 'Années scolaires & planification', actions: ['read', 'write'] },
-  { resource: 'student', label: 'Élèves', actions: ['read', 'write', 'delete'] },
-  { resource: 'class', label: 'Classes', actions: ['read', 'write', 'delete'] },
-  { resource: 'preinscription', label: 'Prospects & préinscriptions', actions: ['read', 'write'] },
-  { resource: 'enrollment', label: 'Inscriptions & affectations', actions: ['read', 'write', 'delete'] },
+  { section: 'admin', resource: 'role', label: 'Rôles & accès', actions: ['read', 'write'] },
+  { section: 'admin', resource: 'user', label: 'Utilisateurs', actions: ['read', 'write'] },
+  { section: 'rh', resource: 'employee', label: 'Personnel', actions: ['read', 'write', 'delete'] },
+  { section: 'structure', resource: 'group', label: 'Groupes scolaires', actions: ['read', 'write'] },
+  { section: 'structure', resource: 'school', label: 'Établissements', actions: ['read', 'write'] },
+  { section: 'structure', resource: 'site', label: 'Sites & bâtiments', actions: ['read', 'write'] },
+  { section: 'structure', resource: 'room', label: 'Salles', actions: ['read', 'write'] },
+  { section: 'finance', resource: 'bankAccount', label: 'Comptes bancaires', actions: ['read', 'write'] },
+  { section: 'structure', resource: 'level', label: 'Niveaux', actions: ['read', 'write'] },
+  { section: 'structure', resource: 'academicYear', label: 'Années scolaires & planification', actions: ['read', 'write'] },
+  { section: 'scolarite', resource: 'student', label: 'Élèves', actions: ['read', 'write', 'delete'] },
+  { section: 'scolarite', resource: 'class', label: 'Classes', actions: ['read', 'write', 'delete'] },
+  { section: 'scolarite', resource: 'preinscription', label: 'Prospects & préinscriptions', actions: ['read', 'write'] },
+  { section: 'scolarite', resource: 'enrollment', label: 'Inscriptions & affectations', actions: ['read', 'write', 'delete'] },
   // RÉSERVÉES — les modules Absences et Évaluations ne sont pas construits.
   // Elles restent au catalogue parce que les rôles teacher et encadrant sont
   // pré-configurés pour eux ; les retirer viderait ces rôles et il faudrait
   // tout ré-attribuer à la livraison des modules. `reserved` permet à l'écran
   // des rôles de le dire, au lieu de laisser croire qu'une case cochée agit.
-  { resource: 'attendance', label: 'Absences', actions: ['read', 'write'], reserved: true },
-  { resource: 'evaluation', label: 'Évaluations', actions: ['read', 'write'], reserved: true },
+  { section: 'scolarite', resource: 'attendance', label: 'Absences', actions: ['read', 'write'], reserved: true },
+  { section: 'scolarite', resource: 'evaluation', label: 'Évaluations', actions: ['read', 'write'], reserved: true },
   // discountAdmin: grant a remise marked "réservée à l'admin", and reduce the
   // services that only such a remise may touch. Deliberately NOT part of
   // finance:write — an ordinary accountant has write but not this.
@@ -97,18 +113,19 @@ export const PERMISSION_CATALOG = Object.freeze([
   // c'est aussi ce qui rend l'annulation traçable — un motif signé par
   // quelqu'un d'autre que le saisisseur.
   {
+    section: 'finance',
     resource: 'finance',
     label: 'Gestion financière',
     actions: ['read', 'write', 'discountAdmin', 'avoir', 'validate'],
   },
-  { resource: 'transport', label: 'Transport', actions: ['read', 'write'], reserved: true },
+  { section: 'autres', resource: 'transport', label: 'Transport', actions: ['read', 'write'], reserved: true },
   // `report:read` a été RETIRÉ : aucune route ne l'exigeait, il était détenu par
   // direction et accountant, et son nom laissait croire qu'il donnait accès aux
   // rapports. Les rapports financiers sont des données financières et sont
   // gardés par `finance:read`, comme la série de recettes du tableau de bord.
   // Une permission qui ne contrôle rien est pire qu'absente : on la coche en
   // croyant avoir accordé quelque chose.
-  { resource: 'self', label: 'Mon profil', actions: ['read'], reserved: true },
+  { section: 'autres', resource: 'self', label: 'Mon profil', actions: ['read'], reserved: true },
 ]);
 
 /** Flat list of all valid permission strings (excludes the "*" wildcard). */

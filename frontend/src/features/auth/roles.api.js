@@ -17,8 +17,8 @@ export function usePermissionCatalog() {
     // Le catalogue ne bouge qu'à une livraison : inutile de le redemander.
     staleTime: Infinity,
     queryFn: async () => {
-      const { catalog, actions } = await api.get('/admin/permissions');
-      return { catalog: catalog ?? [], actions: actions ?? {} };
+      const { catalog, actions, sections } = await api.get('/admin/permissions');
+      return { catalog: catalog ?? [], actions: actions ?? {}, sections: sections ?? [] };
     },
   });
 }

@@ -1,16 +1,59 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ShieldCheck, Check, Save, Crown, ChevronRight } from 'lucide-react';
+import { ShieldCheck, Save, Crown, Search, RotateCcw, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
-import {
-  usePermissionCatalog,
-  useRoles,
-  useSetRolePermissions,
-} from './roles.api';
+import { usePermissionCatalog, useRoles, useSetRolePermissions } from './roles.api';
+
+/**
+ * Rôles & accès.
+ *
+ * L'écran était une matrice : dix-neuf modules en lignes, six actions en
+ * colonnes, cent-neuf cases à composer soi-même. Il demandait à un directeur
+ * d'établissement de raisonner comme le code — et il rendait possible des états
+ * qui n'ont aucun sens, comme « Modifier sans Consulter », où l'on peut
+ * enregistrer dans un écran qu'on n'a pas le droit d'ouvrir.
+ *
+ * TROIS IDÉES LE REMPLACENT.
+ *
+ * 1. UN NIVEAU, PAS DES CASES. Consulter ⊂ Modifier ⊂ Supprimer est une
+ *    échelle, pas trois choix indépendants. Un sélecteur à quatre positions dit
+ *    la même chose que trois cases, en une décision au lieu de trois, et rend
+ *    l'état incohérent impossible à construire.
+ *
+ * 2. DES SECTIONS. « Le comptable peut-il valider un chèque ? » se cherche dans
+ *    Finance, pas à la quinzième ligne d'un tableau.
+ *
+ * 3. LES PRIVILÈGES À PART. Avoirs, remises réservées, validation d'un
+ *    règlement ne sont pas des degrés : ce sont des pouvoirs particuliers, qui
+ *    méritent leur phrase d'explication à côté de l'interrupteur.
+ */
+
+/** L'échelle, du moins au plus. Tout le reste est un privilège particulier. */
+const LADDER = ['read', 'write', 'delete'];
+
+const LEVELS = [
+  { code: 'none', label: 'Aucun', hint: "Le module n'apparaît pas." },
+  { code: 'read', label: 'Consulter', hint: 'Voir, sans rien changer.' },
+  { code: 'write', label: 'Modifier', hint: 'Créer et modifier.' },
+  { code: 'delete', label: 'Supprimer', hint: 'Modifier et supprimer.' },
+];
+
+/** Le niveau atteint par un module, d'après les permissions cochées. */
+function levelOf(group, draft) {
+  for (let i = LADDER.length - 1; i >= 0; i -= 1) {
+    const a = LADDER[i];
+    if (group.actions.includes(a) && draft.has(`${group.resource}:${a}`)) return a;
+  }
+  return 'none';
+}
+
+/** Les privilèges d'un module : tout ce qui n'est pas sur l'échelle. */
+const extrasOf = (group) => group.actions.filter((a) => !LADDER.includes(a));
 
 export default function RolesPage() {
   const can = useAuthStore((s) => s.can);
@@ -20,18 +63,22 @@ export default function RolesPage() {
   const activeSchool = memberships.find((m) => m.schoolId === activeSchoolId)?.school?.name;
 
   const { data: perms, isLoading: loadingCatalog } = usePermissionCatalog();
-  const catalog = perms?.catalog;
-  // Le sens de chaque colonne, servi par l'API plutôt que codé en dur ici :
-  // ajouter une permission au catalogue ne doit pas obliger à retoucher l'écran.
+  // Mémoïsés : `?? []` fabrique un tableau neuf à chaque rendu tant que la
+  // requête n'a rien retourné, ce qui relancerait le regroupement en boucle.
+  const catalog = useMemo(() => perms?.catalog ?? [], [perms]);
+  const sections = useMemo(() => perms?.sections ?? [], [perms]);
   const actionMeta = perms?.actions ?? {};
+
   const { data: roles, isLoading: loadingRoles } = useRoles();
   const save = useSetRolePermissions();
 
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(new Set());
+  const [q, setQ] = useState('');
 
   const selected = roles?.find((r) => r.id === selectedId) || null;
   const isWildcard = selected?.permissions?.includes('*');
+  const editable = canWrite && !isWildcard;
 
   useEffect(() => {
     if (!selectedId && roles?.length) setSelectedId(roles[0].id);
@@ -41,19 +88,17 @@ export default function RolesPage() {
     if (selected) setDraft(new Set(selected.permissions));
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Columns = the union of all actions across the catalog, in a stable order.
-  const actionColumns = useMemo(() => {
-    const order = ['read', 'write', 'switch'];
-    const set = new Set();
-    (catalog || []).forEach((g) => g.actions.forEach((a) => set.add(a)));
-    return [...set].sort((a, b) => {
-      const ia = order.indexOf(a), ib = order.indexOf(b);
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
-    });
-  }, [catalog]);
+  /** Les modules groupés par section, filtrés par la recherche. */
+  const grouped = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const match = (g) => !needle || g.label.toLowerCase().includes(needle);
+    return sections
+      .map((s) => ({ ...s, groups: catalog.filter((g) => g.section === s.code && match(g)) }))
+      .filter((s) => s.groups.length > 0);
+  }, [catalog, sections, q]);
 
   const totalPerms = useMemo(
-    () => (catalog || []).reduce((n, g) => n + g.actions.length, 0),
+    () => catalog.reduce((n, g) => n + g.actions.length, 0),
     [catalog]
   );
 
@@ -66,50 +111,64 @@ export default function RolesPage() {
     );
   }
 
-  const toggle = (perm) => {
-    if (!canWrite || isWildcard) return;
+  /**
+   * Placer un module à un niveau.
+   *
+   * Accorde tout ce qui est en dessous et retire tout ce qui est au-dessus —
+   * c'est ce qui rend « Modifier sans Consulter » impossible. « Aucun » retire
+   * aussi les privilèges particuliers : un droit d'émettre un avoir sur un
+   * module qu'on ne peut pas ouvrir ne veut rien dire.
+   */
+  const setLevel = (group, level) => {
+    if (!editable) return;
     setDraft((prev) => {
       const next = new Set(prev);
-      next.has(perm) ? next.delete(perm) : next.add(perm);
-      return next;
-    });
-  };
-
-  const toggleResource = (group, on) => {
-    if (!canWrite || isWildcard) return;
-    setDraft((prev) => {
-      const next = new Set(prev);
-      group.actions.forEach((a) => {
+      const upTo = level === 'none' ? -1 : LADDER.indexOf(level);
+      LADDER.forEach((a, i) => {
+        if (!group.actions.includes(a)) return;
         const p = `${group.resource}:${a}`;
-        on ? next.add(p) : next.delete(p);
+        if (i <= upTo) next.add(p);
+        else next.delete(p);
       });
+      if (level === 'none') {
+        for (const a of extrasOf(group)) next.delete(`${group.resource}:${a}`);
+      }
       return next;
     });
   };
 
-  const toggleColumn = (action, on) => {
-    if (!canWrite || isWildcard) return;
+  /**
+   * Un privilège particulier. L'accorder implique de pouvoir consulter le
+   * module : émettre un avoir sans voir la finance serait un droit en l'air.
+   */
+  const toggleExtra = (group, action) => {
+    if (!editable) return;
     setDraft((prev) => {
       const next = new Set(prev);
-      catalog.forEach((g) => {
-        if (g.actions.includes(action)) {
-          const p = `${g.resource}:${action}`;
-          on ? next.add(p) : next.delete(p);
-        }
-      });
+      const p = `${group.resource}:${action}`;
+      if (next.has(p)) next.delete(p);
+      else {
+        next.add(p);
+        if (group.actions.includes('read')) next.add(`${group.resource}:read`);
+      }
       return next;
     });
   };
 
-  const onSave = () => {
+  /** Une section entière au même niveau — le geste le plus fréquent. */
+  const setSectionLevel = (groups, level) => {
+    if (!editable) return;
+    groups.forEach((g) => setLevel(g, level));
+  };
+
+  const onSave = () =>
     save.mutate(
       { id: selectedId, permissions: [...draft] },
       {
-        onSuccess: () => toast.success(`Permissions enregistrées pour ${selected.label}`),
+        onSuccess: () => toast.success(`Accès enregistrés pour ${selected.label}`),
         onError: (e) => toast.error(e?.message || 'Échec de l’enregistrement'),
       }
     );
-  };
 
   const reset = () => selected && setDraft(new Set(selected.permissions));
 
@@ -118,232 +177,274 @@ export default function RolesPage() {
     (draft.size !== selected.permissions.length ||
       [...draft].some((p) => !selected.permissions.includes(p)));
 
-  const grantedCount = (r) =>
-    r.permissions.includes('*') ? totalPerms : r.permissions.length;
-
-  // column-level state for header toggles
-  const columnState = (action) => {
-    const perms = catalog
-      .filter((g) => g.actions.includes(action))
-      .map((g) => `${g.resource}:${action}`);
-    const on = perms.filter((p) => draft.has(p)).length;
-    return { total: perms.length, on, all: on === perms.length && perms.length > 0 };
+  /** Ce que le rôle peut faire, en une phrase — sans compter des cases. */
+  const summary = () => {
+    if (isWildcard) return 'Accès complet à tout le produit.';
+    const ouverts = catalog.filter((g) => levelOf(g, draft) !== 'none');
+    if (!ouverts.length) return "Ce rôle n'a accès à rien pour le moment.";
+    const modifiables = ouverts.filter((g) => levelOf(g, draft) !== 'read').length;
+    return `${ouverts.length} module${ouverts.length > 1 ? 's' : ''} accessible${ouverts.length > 1 ? 's' : ''}, dont ${modifiables} en modification.`;
   };
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-6">
-        <p className="text-sm text-muted-foreground">
-          Les permissions s'appliquent à{' '}
-          <span className="font-medium text-brand-dark">{activeSchool || 'l’établissement actuel'}</span>.
-          Changez d'établissement pour en gérer un autre.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">
+        Ces accès s'appliquent à{' '}
+        <span className="font-medium text-foreground">{activeSchool || 'l’établissement actuel'}</span>.
+        Changez d'établissement pour en régler un autre.
+      </p>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 items-start">
-        {/* Roles list */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_1fr]">
+        {/* Les rôles */}
         <div className="space-y-1.5">
           {roles.map((r) => {
             const active = r.id === selectedId;
             const wild = r.permissions.includes('*');
+            const ouverts = wild
+              ? catalog.length
+              : catalog.filter((g) => g.actions.some((a) => r.permissions.includes(`${g.resource}:${a}`))).length;
             return (
               <button
                 key={r.id}
                 onClick={() => setSelectedId(r.id)}
                 className={cn(
-                  'w-full text-left rounded-lg border px-3 py-2.5 transition-colors flex items-center gap-3',
+                  'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
                   active
                     ? 'border-brand bg-brand/5 ring-1 ring-brand/30'
-                    : 'border-transparent hover:bg-gray-50'
+                    : 'border-transparent hover:bg-muted/50'
                 )}
               >
-                <div
+                <span
                   className={cn(
                     'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
-                    active ? 'bg-brand text-white' : 'bg-gray-100 text-gray-500'
+                    active ? 'bg-brand text-white' : 'bg-muted text-muted-foreground'
                   )}
                 >
                   {wild ? <Crown className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-gray-900 truncate">{r.label}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {wild ? 'Toutes les permissions' : `${grantedCount(r)} / ${totalPerms} permissions`}
-                  </div>
-                </div>
-                <ChevronRight className={cn('h-4 w-4 shrink-0', active ? 'text-brand' : 'text-gray-300')} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{r.label}</span>
+                  {/* Un nombre de modules se comprend ; « 47 / 109 permissions »
+                      ne dit rien à personne. */}
+                  <span className="block text-xs text-muted-foreground">
+                    {wild ? 'Tout le produit' : `${ouverts} module${ouverts > 1 ? 's' : ''}`}
+                  </span>
+                </span>
               </button>
             );
           })}
         </div>
 
-        {/* Permission matrix */}
-        <div>
-          {!selected ? (
-            <Card>
-              <CardContent className="py-16 text-center text-sm text-muted-foreground">
-                Sélectionnez un rôle pour modifier ses permissions.
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              {/* Editor header */}
-              <div className="flex items-center justify-between border-b px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      'flex h-9 w-9 items-center justify-center rounded-md',
-                      isWildcard ? 'bg-brand-yellow/20 text-yellow-700' : 'bg-brand/10 text-brand'
-                    )}
-                  >
-                    {isWildcard ? <Crown className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
-                  </div>
+        {/* Les accès du rôle choisi */}
+        {!selected ? (
+          <Card>
+            <CardContent className="py-16 text-center text-sm text-muted-foreground">
+              Choisissez un rôle.
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+              <div className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    'flex h-9 w-9 items-center justify-center rounded-md',
+                    isWildcard ? 'bg-brand-yellow/20 text-yellow-700' : 'bg-brand/10 text-brand'
+                  )}
+                >
+                  {isWildcard ? <Crown className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
+                </span>
+                <div>
+                  <div className="font-semibold leading-tight">{selected.label}</div>
+                  <div className="text-xs text-muted-foreground">{summary()}</div>
+                </div>
+              </div>
+              {selected.isSystem && <Badge variant="muted">rôle système</Badge>}
+            </div>
+
+            {isWildcard ? (
+              <CardContent className="p-5">
+                <div className="flex items-start gap-3 rounded-xl bg-brand-yellow/10 p-4 text-sm">
+                  <Crown className="mt-0.5 h-5 w-5 shrink-0 text-yellow-600" />
                   <div>
-                    <div className="font-semibold text-gray-900 leading-tight">{selected.label}</div>
-                    <div className="text-xs text-muted-foreground">
-                      <code>{selected.name}</code>
-                      {selected.isSystem && <Badge variant="muted" className="ml-2">système</Badge>}
-                    </div>
+                    <span className="font-medium">Accès complet.</span> Ce rôle détient tout et ne
+                    se restreint pas ici — c'est ce qui garantit qu'un établissement ne peut pas se
+                    verrouiller lui-même dehors.
                   </div>
                 </div>
-                {!isWildcard && (
-                  <Badge variant="secondary">
-                    {draft.size} / {totalPerms} sélectionnées
-                  </Badge>
-                )}
-              </div>
-
-              {isWildcard ? (
-                <CardContent className="p-5">
-                  <div className="flex items-start gap-3 rounded-md bg-brand-yellow/10 p-4">
-                    <Crown className="mt-0.5 h-5 w-5 text-yellow-600 shrink-0" />
-                    <div className="text-sm text-gray-700">
-                      <span className="font-medium">Accès complet.</span> Ce rôle détient toutes les
-                      permissions (super admin) et ne peut pas être restreint ici.
-                    </div>
+              </CardContent>
+            ) : (
+              <>
+                <div className="border-b px-5 py-3">
+                  <div className="relative max-w-xs">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      className="pl-9"
+                      placeholder="Chercher un module…"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
                   </div>
-                </CardContent>
-              ) : (
-                <CardContent className="p-0">
-                  {/* Matrix: resources (rows) × actions (columns) */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-muted/40">
-                          <th className="py-2.5 pl-5 pr-3 text-left font-medium text-muted-foreground">
-                            Module
-                          </th>
-                          {actionColumns.map((action) => {
-                            const cs = columnState(action);
-                            return (
-                              <th key={action} className="px-3 py-2.5 text-center font-medium">
-                                <div className="flex flex-col items-center gap-0.5">
-                                  <span className="capitalize text-gray-700">{action}</span>
-                                  {canWrite && (
-                                    <button
-                                      onClick={() => toggleColumn(action, !cs.all)}
-                                      className="text-[10px] font-normal text-brand hover:text-brand-dark"
-                                    >
-                                      {cs.all ? 'aucune' : 'toutes'}
-                                    </button>
+                </div>
+
+                <CardContent className="space-y-6 p-5">
+                  {grouped.map((section) => (
+                    <div key={section.code}>
+                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold">{section.label}</h3>
+                          <p className="text-xs text-muted-foreground">{section.hint}</p>
+                        </div>
+                        {editable && (
+                          <div className="flex gap-1.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => setSectionLevel(section.groups, 'none')}
+                              className="text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                              tout fermer
+                            </button>
+                            <span className="text-border">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setSectionLevel(section.groups, 'read')}
+                              className="text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                              tout en consultation
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+                        {section.groups.map((group) => {
+                          const level = levelOf(group, draft);
+                          const extras = extrasOf(group);
+                          const choices = LEVELS.filter(
+                            (l) => l.code === 'none' || group.actions.includes(l.code)
+                          );
+                          return (
+                            <div key={group.resource} className="p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 text-sm font-medium">
+                                    {group.label}
+                                    {/* Le module n'existe pas encore : cocher
+                                        n'ouvre aucun écran. Le dire évite
+                                        d'accorder un accès qu'on croit donner. */}
+                                    {group.reserved && (
+                                      <Badge variant="muted">module à venir</Badge>
+                                    )}
+                                  </div>
+                                  {level !== 'none' && (
+                                    <div className="text-xs text-muted-foreground">
+                                      {LEVELS.find((l) => l.code === level)?.hint}
+                                    </div>
                                   )}
                                 </div>
-                              </th>
-                            );
-                          })}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {catalog.map((group) => {
-                          const perms = group.actions.map((a) => `${group.resource}:${a}`);
-                          const onCount = perms.filter((p) => draft.has(p)).length;
-                          const allOn = onCount === perms.length;
-                          return (
-                            <tr key={group.resource} className="border-b last:border-0 hover:bg-gray-50">
-                              <td className="py-2.5 pl-5 pr-3">
-                                <button
-                                  onClick={() => toggleResource(group, !allOn)}
-                                  disabled={!canWrite}
-                                  className="group flex items-center gap-2 text-left disabled:cursor-default"
-                                  title={canWrite ? 'Tout activer/désactiver pour ce module' : undefined}
-                                >
-                                  <span className="font-medium text-gray-800">{group.label}</span>
-                                  {/* Le module n'existe pas encore : cocher ces
-                                      cases n'ouvre aucun écran. Le dire évite
-                                      d'accorder un accès qu'on croit donner. */}
-                                  {group.reserved && (
-                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium text-muted-foreground">
-                                      module à venir
-                                    </span>
-                                  )}
-                                  <span className="text-xs text-muted-foreground">
-                                    {onCount}/{perms.length}
-                                  </span>
-                                </button>
-                              </td>
-                              {actionColumns.map((action) => {
-                                const has = group.actions.includes(action);
-                                const perm = `${group.resource}:${action}`;
-                                const on = draft.has(perm);
-                                return (
-                                  <td key={action} className="px-3 py-2.5 text-center">
-                                    {has ? (
-                                      <button
-                                        type="button"
-                                        disabled={!canWrite}
-                                        onClick={() => toggle(perm)}
-                                        aria-pressed={on}
-                                        title={
-                                          actionMeta[action]
-                                            ? `${group.label} — ${actionMeta[action].label}
-${actionMeta[action].hint}`
-                                            : perm
-                                        }
+
+                                <div className="inline-flex rounded-lg border border-border/60 bg-muted/40 p-0.5">
+                                  {choices.map((l) => (
+                                    <button
+                                      key={l.code}
+                                      type="button"
+                                      disabled={!editable}
+                                      title={l.hint}
+                                      onClick={() => setLevel(group, l.code)}
+                                      className={cn(
+                                        'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                                        level === l.code
+                                          ? 'bg-card text-foreground shadow-sm'
+                                          : 'text-muted-foreground hover:text-foreground',
+                                        !editable && 'cursor-not-allowed opacity-60'
+                                      )}
+                                    >
+                                      {l.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* Les privilèges particuliers : jamais des degrés,
+                                  toujours accompagnés de ce qu'ils autorisent. */}
+                              {extras.length > 0 && level !== 'none' && (
+                                <div className="mt-3 space-y-2 rounded-lg bg-muted/30 p-3">
+                                  {extras.map((a) => {
+                                    const perm = `${group.resource}:${a}`;
+                                    const on = draft.has(perm);
+                                    const meta = actionMeta[a] ?? { label: a, hint: '' };
+                                    return (
+                                      <label
+                                        key={a}
                                         className={cn(
-                                          'inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors',
-                                          on
-                                            ? 'border-brand bg-brand text-white'
-                                            : 'border-gray-300 bg-white text-transparent hover:border-brand/60',
-                                          !canWrite && 'cursor-not-allowed opacity-60'
+                                          'flex cursor-pointer items-start gap-2.5',
+                                          !editable && 'cursor-not-allowed opacity-70'
                                         )}
                                       >
-                                        <Check className="h-4 w-4" />
-                                      </button>
-                                    ) : (
-                                      <span className="text-gray-300">—</span>
-                                    )}
-                                  </td>
-                                );
-                              })}
-                            </tr>
+                                        <input
+                                          type="checkbox"
+                                          checked={on}
+                                          disabled={!editable}
+                                          onChange={() => toggleExtra(group, a)}
+                                          className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+                                        />
+                                        <span className="min-w-0">
+                                          <span className="block text-xs font-medium">{meta.label}</span>
+                                          <span className="block text-xs text-muted-foreground">
+                                            {meta.hint}
+                                          </span>
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
-                </CardContent>
-              )}
+                      </div>
+                    </div>
+                  ))}
 
-              {/* Sticky save bar */}
-              {canWrite && !isWildcard && (
-                <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
-                  {dirty && (
-                    <span className="mr-auto text-xs text-muted-foreground">Modifications non enregistrées</span>
+                  {!grouped.length && (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      Aucun module ne correspond à « {q} ».
+                    </p>
                   )}
-                  <Button variant="outline" size="sm" onClick={reset} disabled={!dirty || save.isPending}>
-                    Réinitialiser
-                  </Button>
-                  <Button size="sm" onClick={onSave} disabled={!dirty || save.isPending}>
-                    <Save className="h-4 w-4" />
-                    {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
-                  </Button>
-                </div>
-              )}
-            </Card>
-          )}
-        </div>
+
+                  <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    Un niveau accorde tout ce qui est en dessous : « Modifier » comprend
+                    « Consulter ». On ne peut donc pas enregistrer dans un écran qu'on n'a pas le
+                    droit d'ouvrir.
+                  </p>
+                </CardContent>
+
+                {canWrite && (
+                  <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
+                    {dirty && (
+                      <Button variant="ghost" size="sm" onClick={reset} disabled={save.isPending}>
+                        <RotateCcw className="h-4 w-4" /> Annuler
+                      </Button>
+                    )}
+                    <Button onClick={onSave} disabled={!dirty || save.isPending}>
+                      <Save className="h-4 w-4" />
+                      {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+        )}
       </div>
+
+      {/* Volontairement en bas : c'est une note de bas de page, pas une consigne. */}
+      <p className="text-xs text-muted-foreground">
+        {totalPerms} droits existent au total. Ils sont regroupés ici en niveaux pour que la
+        question posée reste « que peut faire cette personne ? » plutôt que « quelles cases
+        cocher ? ».
+      </p>
     </div>
   );
 }
