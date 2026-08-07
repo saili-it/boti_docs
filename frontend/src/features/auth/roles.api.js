@@ -3,11 +3,23 @@ import { api } from '@/lib/api';
 
 const ROLES_KEY = ['/admin/roles'];
 
-/** The permission catalog (groups of resource:action) for the grid. */
+/**
+ * Le catalogue des permissions, et le vocabulaire des actions.
+ *
+ * Les deux viennent du même appel : la grille a besoin des modules ET du sens
+ * de chaque colonne. Elle affichait le code brut — « discountAdmin »,
+ * « avoir », « validate » — et personne ne peut décider d'accorder un droit
+ * qu'il ne comprend pas.
+ */
 export function usePermissionCatalog() {
   return useQuery({
     queryKey: ['/admin/permissions'],
-    queryFn: async () => (await api.get('/admin/permissions')).catalog,
+    // Le catalogue ne bouge qu'à une livraison : inutile de le redemander.
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { catalog, actions } = await api.get('/admin/permissions');
+      return { catalog: catalog ?? [], actions: actions ?? {} };
+    },
   });
 }
 

@@ -15,6 +15,9 @@ export default async function roleRoutes(fastify) {
   // The permission catalog — used by the UI to build the grid.
   fastify.get('/permissions', canRead, async () => ({
     catalog: roleService.catalog(),
+    // Le vocabulaire des actions, pour que la grille dise « Valider un
+    // règlement » plutôt que « validate ».
+    actions: roleService.actions(),
   }));
 
   // List roles with their permissions in the active école.

@@ -1,6 +1,7 @@
 import {
   prisma,
   PERMISSION_CATALOG,
+  PERMISSION_ACTIONS,
   isValidPermission,
   refreshPermissions,
   BadRequestError,
@@ -35,6 +36,17 @@ export const roleService = {
   /** The code-defined permission catalog (drives the admin UI grid). */
   catalog() {
     return PERMISSION_CATALOG;
+  },
+
+  /**
+   * Ce que chaque action veut dire, en clair.
+   *
+   * La grille affichait le code brut en en-tête de colonne — « discountAdmin »,
+   * « avoir », « validate ». Accorder une permission qu'on ne comprend pas est
+   * la façon la plus ordinaire d'ouvrir un accès qu'on ne voulait pas ouvrir.
+   */
+  actions() {
+    return PERMISSION_ACTIONS;
   },
 
   /** All roles with their permission sets IN THE ACTIVE ÉCOLE. */

@@ -19,7 +19,11 @@ export default function RolesPage() {
   const activeSchoolId = useAuthStore((s) => s.activeSchoolId);
   const activeSchool = memberships.find((m) => m.schoolId === activeSchoolId)?.school?.name;
 
-  const { data: catalog, isLoading: loadingCatalog } = usePermissionCatalog();
+  const { data: perms, isLoading: loadingCatalog } = usePermissionCatalog();
+  const catalog = perms?.catalog;
+  // Le sens de chaque colonne, servi par l'API plutôt que codé en dur ici :
+  // ajouter une permission au catalogue ne doit pas obliger à retoucher l'écran.
+  const actionMeta = perms?.actions ?? {};
   const { data: roles, isLoading: loadingRoles } = useRoles();
   const save = useSetRolePermissions();
 
@@ -290,6 +294,12 @@ export default function RolesPage() {
                                         disabled={!canWrite}
                                         onClick={() => toggle(perm)}
                                         aria-pressed={on}
+                                        title={
+                                          actionMeta[action]
+                                            ? `${group.label} — ${actionMeta[action].label}
+${actionMeta[action].hint}`
+                                            : perm
+                                        }
                                         className={cn(
                                           'inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors',
                                           on
