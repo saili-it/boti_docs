@@ -219,7 +219,11 @@ export const recouvrementService = {
     rows.sort(
       (a, b) =>
         new Date(a.oldestDuePeriod ?? 0) - new Date(b.oldestDuePeriod ?? 0) ||
-        b.totalRest - a.totalRest
+        b.totalRest - a.totalRest ||
+        // Départage stable : deux dossiers de même ancienneté et de même montant
+        // doivent tomber toujours dans le même ordre, sinon la page 2 peut
+        // répéter une ligne de la page 1.
+        a.inscriptionId.localeCompare(b.inscriptionId)
     );
 
     const count = rows.length;
@@ -332,13 +336,13 @@ export const recouvrementService = {
     const [scheduled, promised, scheduledTotal, promisedTotal] = await Promise.all([
       prisma.recouvrementAction.findMany({
         where: scheduledWhere,
-        orderBy: { nextActionAt: 'asc' },
+        orderBy: [{ nextActionAt: 'asc' }, { id: 'asc' }],
         take: Number(take),
         include,
       }),
       prisma.recouvrementAction.findMany({
         where: promisedWhere,
-        orderBy: { promisedAt: 'asc' },
+        orderBy: [{ promisedAt: 'asc' }, { id: 'asc' }],
         take: Number(take),
         include,
       }),
@@ -409,7 +413,12 @@ export const recouvrementService = {
     const [rows, count] = await Promise.all([
       prisma.recouvrementAction.findMany({
         where,
-        orderBy: { actedAt: 'desc' },
+        // Départage par `id` : sans lui, deux relances de la même seconde
+        // sortent dans un ordre arbitraire, différent d'une requête à l'autre.
+        // Paginer sur un tri non déterministe fait apparaître des lignes deux
+        // fois et en escamote d'autres — 120 relances rendaient 70 lignes
+        // distinctes sur trois pages.
+        orderBy: [{ actedAt: 'desc' }, { id: 'desc' }],
         take: Number(take),
         skip: Number(skip),
         include: {

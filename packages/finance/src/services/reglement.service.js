@@ -26,10 +26,40 @@ import { REGLEMENT_STATUS, needsValidation } from '../constants/reglement.js';
  * sans provision » est précisément ce qu'il viendra y lire.
  */
 
-const KIND = { FACTURE: 'facture', SCOLARITE: 'scolarite' };
+/**
+ * Ce sur quoi on agit.
+ *
+ * `famille` n'est pas une troisième table : c'est le `familyRef` qui relie les
+ * encaissements d'un même geste de comptoir. Un parent a tendu UN chèque pour
+ * ses trois enfants ; le valider enfant par enfant laisserait la moitié d'un
+ * chèque encaissée, ce qui ne veut rien dire. Un geste, une transaction.
+ */
+const KIND = { FACTURE: 'facture', SCOLARITE: 'scolarite', FAMILLE: 'famille' };
 
 /** Le règlement et le dossier auquel il appartient, quel que soit son type. */
 async function loadReglement(scope, kind, id) {
+  if (kind === KIND.FAMILLE) {
+    const rows = await prisma.encaissement.findMany({
+      where: { schoolId: scope, familyRef: id },
+      include: {
+        allocations: { select: { echeanceId: true } },
+        inscription: { select: { id: true, academicYearId: true, ...INSCRIPTION_PARTY_SELECT } },
+      },
+      orderBy: { number: 'asc' },
+    });
+    if (!rows.length) throw new NotFoundError('Paiement famille introuvable');
+    return {
+      kind,
+      rows,
+      // Le statut du geste : homogène par construction, puisque valider et
+      // annuler passent tous deux par ici et traitent l'ensemble.
+      row: rows[0],
+      academicYearId: rows[0].inscription?.academicYearId,
+      label: id,
+      inscription: rows[0].inscription,
+    };
+  }
+
   if (kind === KIND.FACTURE) {
     const row = await prisma.payment.findUnique({
       where: { id },
@@ -75,13 +105,43 @@ async function loadReglement(scope, kind, id) {
   };
 }
 
+/**
+ * Les encaissements d'un même geste, ensemble.
+ *
+ * Ici pas de garde-fou sur l'homogénéité des statuts, contrairement au journal :
+ * cette liste ne contient QUE des règlements en attente, donc ils partagent
+ * déjà leur état.
+ */
+function groupByFamily(encaissements) {
+  const out = [];
+  const byRef = new Map();
+  for (const e of encaissements) {
+    if (!e.familyRef) { out.push([e]); continue; }
+    if (!byRef.has(e.familyRef)) { const g = []; byRef.set(e.familyRef, g); out.push(g); }
+    byRef.get(e.familyRef).push(e);
+  }
+  return out;
+}
+
 /** Recalculer tout ce que ce règlement touchait. */
-async function refreshTargets(tx, kind, row) {
+async function refreshTargets(tx, kind, loaded) {
   if (kind === KIND.FACTURE) {
-    await refreshFactureCaches(tx, row.factureId);
+    await refreshFactureCaches(tx, loaded.row.factureId);
     return;
   }
-  for (const a of row.allocations ?? []) await refreshEcheanceCaches(tx, a.echeanceId);
+  const rows = loaded.rows ?? [loaded.row];
+  const touched = new Set(rows.flatMap((r) => (r.allocations ?? []).map((a) => a.echeanceId)));
+  for (const echeanceId of touched) await refreshEcheanceCaches(tx, echeanceId);
+}
+
+/** Appliquer un changement d'état à tout ce que le geste recouvre. */
+async function writeStatus(tx, kind, loaded, data) {
+  if (kind === KIND.FACTURE) {
+    await tx.payment.update({ where: { id: loaded.row.id }, data });
+    return;
+  }
+  const ids = (loaded.rows ?? [loaded.row]).map((r) => r.id);
+  await tx.encaissement.updateMany({ where: { id: { in: ids } }, data });
 }
 
 export const reglementService = {
@@ -140,22 +200,34 @@ export const reglementService = {
         detail: "Frais d'inscription",
         ...party(p.facture?.inscription),
       })),
-      ...encaissements.map((e) => ({
-        id: e.id,
-        kind: KIND.SCOLARITE,
-        number: e.number,
-        amount: Number(e.amount),
-        method: e.method,
-        reference: e.reference,
-        paidAt: e.paidAt,
-        recordedAt: e.createdAt,
-        recordedByLabel: e.recordedByLabel,
-        detail:
-          (e.allocations ?? []).map((a) => a.echeance?.label).filter(Boolean).join(' · ')
-          || 'Scolarité',
-        ...party(e.inscription),
-      })),
-    ].sort((a, b) => new Date(a.paidAt) - new Date(b.paidAt));
+      // Un paiement famille se présente comme il a été fait : une ligne, un
+      // chèque, un montant. Valider enfant par enfant laisserait la moitié d'un
+      // chèque encaissée, ce qui ne veut rien dire.
+      ...groupByFamily(encaissements).map((g) => {
+        const e = g[0];
+        const many = g.length > 1;
+        const months = [
+          ...new Set(g.flatMap((r) => (r.allocations ?? []).map((a) => a.echeance?.label)).filter(Boolean)),
+        ];
+        return {
+          id: many ? e.familyRef : e.id,
+          kind: many ? KIND.FAMILLE : KIND.SCOLARITE,
+          number: many ? e.familyRef : e.number,
+          childCount: g.length,
+          amount: round2(g.reduce((s, r) => s + Number(r.amount), 0)),
+          method: e.method,
+          reference: e.reference,
+          paidAt: e.paidAt,
+          recordedAt: e.createdAt,
+          recordedByLabel: e.recordedByLabel,
+          detail: months.join(' · ') || 'Scolarité',
+          ...party(e.inscription),
+          student: g.map((r) => party(r.inscription).student).filter(Boolean).join(', '),
+        };
+      }),
+    ].sort(
+      (a, b) => new Date(a.paidAt) - new Date(b.paidAt) || String(a.id).localeCompare(String(b.id))
+    );
 
     const total = round2(rows.reduce((s, r) => s + r.amount, 0));
     return {
@@ -172,7 +244,8 @@ export const reglementService = {
    * la famille.
    */
   async validate(scope, kind, id, actor = {}) {
-    const { row, academicYearId, label } = await loadReglement(scope, kind, id);
+    const loaded = await loadReglement(scope, kind, id);
+    const { row, academicYearId, label } = loaded;
 
     if (row.status === REGLEMENT_STATUS.VALIDATED) {
       throw new ConflictError(`« ${label} » est déjà validé`);
@@ -187,16 +260,13 @@ export const reglementService = {
     await assertYearWritable(academicYearId, scope);
 
     return prisma.$transaction(async (tx) => {
-      const data = {
+      await writeStatus(tx, kind, loaded, {
         status: REGLEMENT_STATUS.VALIDATED,
         validatedAt: new Date(),
         validatedById: actor.userId ?? null,
         validatedByLabel: actor.label ?? null,
-      };
-      if (kind === KIND.FACTURE) await tx.payment.update({ where: { id }, data });
-      else await tx.encaissement.update({ where: { id }, data });
-
-      await refreshTargets(tx, kind, row);
+      });
+      await refreshTargets(tx, kind, loaded);
       return { id, kind, status: REGLEMENT_STATUS.VALIDATED };
     });
   },
@@ -216,24 +286,22 @@ export const reglementService = {
       throw new BadRequestError("Le motif d'annulation est obligatoire");
     }
 
-    const { row, academicYearId, label } = await loadReglement(scope, kind, id);
+    const loaded = await loadReglement(scope, kind, id);
+    const { row, academicYearId, label } = loaded;
     if (row.status === REGLEMENT_STATUS.CANCELLED) {
       throw new ConflictError(`« ${label} » est déjà annulé`);
     }
     await assertYearWritable(academicYearId, scope);
 
     return prisma.$transaction(async (tx) => {
-      const data = {
+      await writeStatus(tx, kind, loaded, {
         status: REGLEMENT_STATUS.CANCELLED,
         cancelledAt: new Date(),
         cancelledById: actor.userId ?? null,
         cancelledByLabel: actor.label ?? null,
         cancelReason: motif,
-      };
-      if (kind === KIND.FACTURE) await tx.payment.update({ where: { id }, data });
-      else await tx.encaissement.update({ where: { id }, data });
-
-      await refreshTargets(tx, kind, row);
+      });
+      await refreshTargets(tx, kind, loaded);
       return { id, kind, status: REGLEMENT_STATUS.CANCELLED, cancelReason: motif };
     });
   },

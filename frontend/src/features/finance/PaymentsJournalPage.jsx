@@ -271,7 +271,16 @@ export default function PaymentsJournalPage() {
                           </TableCell>
                           <TableCell className="text-sm">
                             <div className="font-medium">{r.student ?? '—'}</div>
-                            <div className="text-xs text-muted-foreground">{r.parentName ?? ''}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {r.parentName ?? ''}
+                              {/* Un chèque tendu pour plusieurs enfants est UNE
+                                  ligne : le dire, sinon le montant surprend. */}
+                              {r.childCount > 1 && (
+                                <span className="ml-1 font-medium text-foreground">
+                                  · {r.childCount} enfants
+                                </span>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs">
                             <div>{r.label ?? '—'}</div>
@@ -316,7 +325,7 @@ export default function PaymentsJournalPage() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
-                              {r.kind === 'scolarite' && (
+                              {r.kind !== 'facture' && (
                                 <Button
                                   variant="ghost"
                                   size="icon"

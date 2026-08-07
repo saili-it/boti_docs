@@ -102,6 +102,47 @@ async function composeFactureLines(scope, ins, { serviceIds = [], tuitionPeriods
   };
 }
 
+/**
+ * Un paiement famille, regroupé — parce que c'est UN geste.
+ *
+ * Le parent tend un chèque au comptoir ; la base en fait un Encaissement PAR
+ * ENFANT, parce qu'une échéance appartient à un dossier et que chaque solde
+ * doit rester juste. C'est une contrainte de stockage, pas ce qui s'est passé :
+ * le journal montrait quatre lignes de 1 700, 1 530, 180 et 1 200 là où le
+ * comptable cherchait un chèque de 4 610, et aucune des quatre ne portait le
+ * numéro inscrit sur le reçu remis au parent.
+ *
+ * Le regroupement est donc la vérité, et `familyRef` est ce qui le permet.
+ *
+ * SAUF si les parts ont divergé. Une seule ligne ne peut pas dire honnêtement
+ * « validé » et « annulé » à la fois, et un total qui mélange les deux serait
+ * faux. Dans ce cas — rare, il faudrait avoir agi part par part — les lignes
+ * restent séparées : mieux vaut quatre lignes exactes qu'une ligne commode.
+ */
+function groupFamilies(encaissements) {
+  const groups = [];
+  const byRef = new Map();
+
+  for (const e of encaissements) {
+    if (!e.familyRef) {
+      groups.push({ familyRef: null, rows: [e] });
+      continue;
+    }
+    if (!byRef.has(e.familyRef)) {
+      const g = { familyRef: e.familyRef, rows: [] };
+      byRef.set(e.familyRef, g);
+      groups.push(g);
+    }
+    byRef.get(e.familyRef).rows.push(e);
+  }
+
+  return groups.flatMap((g) => {
+    if (g.rows.length < 2) return [g];
+    const states = new Set(g.rows.map((r) => r.status));
+    return states.size === 1 ? [g] : g.rows.map((r) => ({ familyRef: null, rows: [r] }));
+  });
+}
+
 export const FACTURE_INCLUDE = {
   lines: true,
   payments: { orderBy: { paidAt: 'asc' } },
@@ -220,25 +261,47 @@ export const billingService = {
         ...dossier(p.facture?.inscription),
         ...lifecycle(p),
       })),
-      ...encaissements.map((e) => ({
-        id: e.id,
-        kind: 'scolarite',
-        paidAt: e.paidAt,
-        amount: Number(e.amount),
-        method: e.method,
-        reference: e.reference,
-        note: e.note,
-        factureNumber: null,
-        label: e.number,
-        // The months this encaissement settled.
-        detail: (e.allocations ?? [])
-          .map((a) => a.echeance?.label)
-          .filter(Boolean)
-          .join(' · ') || 'Scolarité',
-        ...dossier(e.inscription),
-        ...lifecycle(e),
-      })),
-    ].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt));
+      ...groupFamilies(encaissements).map((g) => {
+        // Une famille réglée en une fois : une seule ligne, celle du geste.
+        const e = g.rows[0];
+        const many = g.rows.length > 1;
+        const months = [
+          ...new Set(
+            g.rows.flatMap((r) => (r.allocations ?? []).map((a) => a.echeance?.label)).filter(Boolean)
+          ),
+        ];
+        return {
+          id: e.id,
+          // 'famille' se valide et s'annule d'un seul geste, comme il a été saisi.
+          kind: many ? 'famille' : 'scolarite',
+          familyRef: g.familyRef,
+          // Les identifiants sous-jacents, pour qui aurait besoin du détail.
+          parts: g.rows.map((r) => ({ id: r.id, number: r.number, amount: Number(r.amount) })),
+          childCount: g.rows.length,
+          paidAt: e.paidAt,
+          amount: round2(g.rows.reduce((s, r) => s + Number(r.amount), 0)),
+          method: e.method,
+          reference: e.reference,
+          note: e.note,
+          factureNumber: null,
+          // Le numéro famille EST le numéro du reçu — c'est celui qui figure sur
+          // le document remis au parent.
+          label: many ? g.familyRef : e.number,
+          detail: months.join(' · ') || 'Scolarité',
+          ...dossier(e.inscription),
+          // Les enfants concernés, tels qu'on les lit sur une ligne.
+          student: g.rows
+            .map((r) => party(r.inscription).student)
+            .filter(Boolean)
+            .join(', '),
+          matricule: g.rows.map((r) => r.inscription?.matricule).filter(Boolean).join(', ') || null,
+          ...lifecycle(e),
+        };
+      }),
+      // `id` départage : plusieurs règlements portent la même date de paiement
+      // (une journée de comptoir en produit des dizaines), et un tri instable
+      // ferait sauter des lignes d'une page à l'autre.
+    ].sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt) || String(a.id).localeCompare(String(b.id)));
 
     /**
      * Les totaux, ventilés par état.

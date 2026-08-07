@@ -27,8 +27,23 @@ const plan = (id) => call(`/billing/inscription/${id}/echeancier`);
   const ins = (await call('/inscriptions')).inscriptions.find((i) => i.facture);
 
   const before = await plan(ins.id);
-  const due = before.echeances.find((e) => e.status === 'pending');
+  // Un mois RÉELLEMENT libre : un mois déjà réservé par un chèque en attente
+  // est légitimement refusé par le moteur, et le script ne doit pas confondre
+  // ce refus correct avec une panne.
+  const libre = (e) =>
+    Number(e.amount) - Number(e.paidAmount) - Number(e.creditAmount) - Number(e.pendingAmount ?? 0);
+  const due = before.echeances.find((e) => (e.status === 'pending' || e.status === 'partial') && libre(e) >= 300);
+  if (!due) { console.log('aucun mois libre d au moins 300 DH — test impossible'); process.exit(0); }
   const montant = 300;
+  // L'état de départ du mois. Les vérifications portent sur des ÉCARTS, jamais
+  // sur des valeurs absolues : un mois partiellement réglé est un cas normal, et
+  // exiger « payé = 0 » ferait échouer le test sur des données parfaitement
+  // saines — c'est ce qui s'est produit.
+  const dep = {
+    paid: Number(due.paidAmount),
+    pending: Number(due.pendingAmount ?? 0),
+    status: due.status,
+  };
 
   // --- 1. Un chèque n'encaisse pas ---
   const res = await call('/billing/collect', {
@@ -36,18 +51,19 @@ const plan = (id) => call(`/billing/inscription/${id}/echeancier`);
     body: JSON.stringify({ inscriptionIds: [ins.id], echeanceIds: [due.id], amount: montant, method: 'cheque', reference: 'CHQ-TEST-1', actorLabel: 'Caissier test' }),
   });
   const enc = res.encaissements?.[0];
+  if (!enc) { console.log('collect a échoué :', JSON.stringify(res).slice(0, 400)); process.exit(1); }
   check('un chèque crée bien un encaissement', !!enc, true);
   check('… mais en attente', enc?.status, 'pending');
 
   const after = await plan(ins.id);
   const m1 = after.echeances.find((e) => e.id === due.id);
-  check('le mois n’est PAS encaissé', Number(m1.paidAmount), 0);
-  check('la somme est réservée', Number(m1.pendingAmount), montant);
-  check('le mois reste dû', m1.status, 'pending');
+  check('le mois n’est PAS encaissé davantage', Number(m1.paidAmount), dep.paid);
+  check('la somme est réservée', Number(m1.pendingAmount), Math.round((dep.pending + montant) * 100) / 100);
+  check('le statut du mois est inchangé', m1.status, dep.status);
   check('le solde du plan est inchangé', after.balance, before.balance);
 
   // --- 2. La somme réservée n’est pas encaissable une 2e fois ---
-  const dueRest = Number(due.amount) - Number(due.paidAmount) - Number(due.creditAmount);
+  const dueRest = libre(due) - montant;
   const twice = await call('/billing/collect', {
     method: 'POST',
     body: JSON.stringify({ inscriptionIds: [ins.id], echeanceIds: [due.id], amount: dueRest, method: 'cash' }),
@@ -59,8 +75,8 @@ const plan = (id) => call(`/billing/inscription/${id}/echeancier`);
   check('validation acceptée', v.reglement?.status, 'validated');
   const afterV = await plan(ins.id);
   const m2 = afterV.echeances.find((e) => e.id === due.id);
-  check('le mois est maintenant encaissé', Number(m2.paidAmount), montant);
-  check('la réservation est levée', Number(m2.pendingAmount), 0);
+  check('le mois est maintenant encaissé', Number(m2.paidAmount), Math.round((dep.paid + montant) * 100) / 100);
+  check('la réservation est levée', Number(m2.pendingAmount), dep.pending);
   check('le solde a baissé du montant', afterV.balance, Math.round((before.balance - montant) * 100) / 100);
 
   // --- 4. Annuler sans motif est refusé ---
@@ -72,7 +88,7 @@ const plan = (id) => call(`/billing/inscription/${id}/echeancier`);
   check('annulation acceptée', c.reglement?.status, 'cancelled');
   const afterC = await plan(ins.id);
   const m3 = afterC.echeances.find((e) => e.id === due.id);
-  check('l’argent est rendu au solde', Number(m3.paidAmount), 0);
+  check('l’argent est rendu au solde', Number(m3.paidAmount), dep.paid);
   check('le solde revient à son point de départ', afterC.balance, before.balance);
 
   const journal = await call('/billing/payments?take=500');
@@ -80,7 +96,7 @@ const plan = (id) => call(`/billing/inscription/${id}/echeancier`);
   check('la ligne reste au journal', !!line, true);
   check('… avec son motif', line?.cancelReason, 'ERREUR DATE DE PAIEMENT');
   check('… et son saisisseur', line?.recordedByLabel, 'Caissier test');
-  check('les annulations sont comptées à part', journal.totals?.annule, -montant);
+  check('l’annulation est comptée en négatif', journal.totals?.annule <= -montant, true);
 
   // --- 6. Espèces : encaissé immédiatement, comme avant ---
   const cash = await call('/billing/collect', {

@@ -141,7 +141,14 @@ export default function ValidationTab() {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm font-medium">{r.student ?? '—'}</TableCell>
+                      <TableCell className="text-sm font-medium">
+                        {r.student ?? '—'}
+                        {r.childCount > 1 && (
+                          <Badge variant="secondary" className="ml-1">
+                            {r.childCount} enfants
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell className="text-sm">
                         <div>{r.parentName ?? '—'}</div>
                         {r.parentPhone && (

@@ -153,7 +153,10 @@ export const receiptService = {
             .join(' · ') || 'Scolarité',
         ...party(e.inscription),
       })),
-    ].sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt));
+    ].sort(
+      (a, b) =>
+        new Date(b.issuedAt) - new Date(a.issuedAt) || String(a.id).localeCompare(String(b.id))
+    );
 
     return {
       receipts: rows,

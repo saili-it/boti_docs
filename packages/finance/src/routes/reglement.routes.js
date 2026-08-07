@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { reglementService } from '../services/reglement.service.js';
 import { REGLEMENT_STATUSES } from '../constants/reglement.js';
 
-const kindParam = z.enum(['facture', 'scolarite']);
+// 'famille' agit sur tous les encaissements d'un même familyRef — un chèque
+// tendu pour trois enfants se valide et s'annule d'un seul geste.
+const kindParam = z.enum(['facture', 'scolarite', 'famille']);
 
 const pendingQuery = z.object({
   q: z.string().max(120).optional(),
