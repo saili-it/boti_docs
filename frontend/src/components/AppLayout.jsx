@@ -37,6 +37,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import GlobalSearch from '@/components/GlobalSearch';
 import { useAuthStore } from '@/stores/auth.store';
 
@@ -184,6 +185,39 @@ const TITLE_ENTRIES = [
 
 /** Configuration lives under one prefix, which is what flips the rail. */
 const SETTINGS_ROOT = '/settings';
+
+/**
+ * L'entrée de menu qui gouverne une adresse — la plus spécifique qui la couvre.
+ *
+ * `TITLE_ENTRIES` est déjà trié du chemin le plus long au plus court, ce qui
+ * fait gagner `/finance/nouveau-paiement` (finance:write) sur `/finance`
+ * (finance:read). Le même tri sert au titre de la page et au contrôle d'accès :
+ * deux tables auraient fini par se contredire, et c'est le contrôle d'accès qui
+ * aurait perdu.
+ */
+const entryFor = (pathname) =>
+  TITLE_ENTRIES.find(
+    (e) => pathname === e.to || (e.to !== '/' && pathname.startsWith(e.to))
+  ) ?? null;
+
+/**
+ * Le menu cache ce qu'on n'a pas le droit de voir ; l'URL, elle, ne cachait
+ * rien.
+ *
+ * Taper /finance/journal sans `finance:read` ouvrait bel et bien l'écran. Les
+ * données ne suivaient pas — l'API répond 403, et c'est elle qui protège
+ * réellement — mais l'utilisateur se retrouvait devant un écran vide ou une
+ * erreur, avec l'impression d'un accès qu'il n'a pas et d'un produit cassé.
+ *
+ * Une adresse sans entrée de menu n'est PAS restreinte : le tableau de bord, la
+ * fiche de profil, le choix d'établissement n'ont pas de garde-fou à hériter.
+ * Même règle que `visibleTo` — pas de `perm`, pas de restriction.
+ */
+function allowedToSee(pathname, can) {
+  const entry = entryFor(pathname);
+  if (!entry) return true;
+  return visibleTo(can)(entry);
+}
 
 /** Resolve a human page title from the current pathname. */
 function pageTitle(pathname) {
@@ -438,6 +472,33 @@ function SideNav({ topLinks, groups, openGroups, onToggleGroup, pathname, onNavi
   );
 }
 
+/**
+ * Ce qu'on voit à la place de l'écran interdit.
+ *
+ * Dit CE QUI MANQUE plutôt que « accès refusé » sec : l'utilisateur ne peut
+ * rien y faire, mais il peut aller voir la bonne personne, et il saura quoi lui
+ * demander. Un message qui n'indique pas la sortie fait revenir la même
+ * question au support.
+ */
+function AccessDenied() {
+  const navigate = useNavigate();
+  return (
+    <div className="mx-auto max-w-md py-20 text-center">
+      <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+        <ShieldCheck className="h-6 w-6" />
+      </span>
+      <h1 className="text-lg font-semibold">Cet écran ne vous est pas ouvert</h1>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        Votre rôle ne donne pas accès à cette page. Si vous en avez besoin, demandez à
+        l'administration de l'ajouter à vos droits depuis Rôles &amp; accès.
+      </p>
+      <Button className="mt-5" variant="outline" onClick={() => navigate('/')}>
+        Retour au tableau de bord
+      </Button>
+    </div>
+  );
+}
+
 export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -614,7 +675,7 @@ export default function AppLayout() {
         </header>
         <main className="flex-1 overflow-auto bg-background rounded-tl-[2.5rem]">
           <div key={location.pathname} className="container mx-auto px-6 py-8 max-w-6xl animate-fade-up">
-            <Outlet />
+            {allowedToSee(location.pathname, can) ? <Outlet /> : <AccessDenied />}
           </div>
         </main>
       </div>
