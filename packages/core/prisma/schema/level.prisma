@@ -21,6 +21,7 @@ model Level {
   prevLevels Level[] @relation("LevelProgression")
 
   classes         Class[]
+  subjects        Subject[]
   enrollments     Enrollment[]
   inscriptions    Inscription[]
   preinscriptions Preinscription[]

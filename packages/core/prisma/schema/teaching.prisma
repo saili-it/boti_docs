@@ -1,0 +1,107 @@
+// ============================================================================
+// Référentiel pédagogique — les matières, et qui les enseigne à qui.
+//
+// Ces deux tables existent d'abord pour une raison très concrète : le module
+// Absences décide que « l'enseignant fait l'appel de SA classe ». Or rien, dans
+// le produit, ne dit quelle classe est la sienne. `Class` n'a pas d'enseignant,
+// `Employee` n'a pas de classe. Sans ce lien, `attendance:write` — déjà détenu
+// par huit rôles — donnerait toutes les classes de l'école à tout le monde.
+//
+// Elles servent aussi seules : « combien d'heures pour Mme Fahine ? », « quelle
+// classe n'a pas de professeur d'arabe ? » sont aujourd'hui des questions qu'on
+// pose à un tableur.
+//
+// La table `subjects` avait été créée par 0_init puis SUPPRIMÉE par
+// 20260717150000_drop_unused_skeleton_tables, dont le commentaire disait que le
+// futur module pédagogique définirait son propre schéma « quand il serait
+// vraiment construit ». C'est ce moment.
+// ============================================================================
+
+// Une matière, définie PAR NIVEAU.
+//
+// La plateforme de référence en compte 185, groupées par niveau, chacune avec
+// son ordre Massar : « Éveil scientifique » en primaire et « SVT » au collège ne
+// sont pas la même matière, et Massar les ordonne niveau par niveau.
+//
+// `code` est l'identité qui TRAVERSE les niveaux (« arabe »). C'est sur lui que
+// les rapports d'école regroupent, pour que l'arabe du CP et celui du CE1 ne
+// fassent pas deux lignes dans un même tableau. Le libellé, lui, reste éditable
+// niveau par niveau.
+//
+// PAS DE COEFFICIENT ici : il appartient aux Évaluations, qui ne sont pas
+// construites. Un champ que personne ne remplit est un champ que chaque
+// formulaire doit expliquer.
+model Subject {
+  id          String  @id @default(cuid())
+  schoolId    String
+  levelId     String
+  code        String // "arabe", "maths" — stable d'un niveau à l'autre
+  labelFr     String
+  labelAr     String?
+  labelMassar String? // colonne Massar, pour l'export des notes plus tard
+  order       Int     @default(0)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  level       Level                @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  assignments TeachingAssignment[]
+
+  @@unique([schoolId, levelId, code])
+  @@index([schoolId, levelId, order])
+  @@map("subjects")
+}
+
+// « Qui enseigne quoi, à quelle classe. »
+//
+// C'est la table qui rend applicable la décision de l'école. Elle est aussi la
+// source d'autorisation de l'appel : `assignedClassIds()` en dérive les classes
+// qu'un enseignant a le droit d'ouvrir.
+//
+// `subjectId` est NULLABLE, et c'est délibéré : en primaire, un titulaire
+// enseigne tout. L'exiger obligerait à inventer une matière « Toutes », et à
+// faire dépendre l'affectation d'un référentiel de matières que l'école n'a
+// peut-être pas encore saisi.
+model TeachingAssignment {
+  id String @id @default(cuid())
+
+  schoolId String
+  // Dénormalisée depuis la classe : toute requête filtre dessus, et la
+  // traverser par la classe ferait une jointure sur chaque écran.
+  academicYearId String
+
+  employeeId  String
+  classId     String
+  subjectId   String? // NULL = titulaire, « enseigne tout »
+  isTitulaire Boolean @default(false)
+  // Volume horaire hebdomadaire, tel que l'école le déclare. Sert au contrôle
+  // de charge, et servira à générer l'emploi du temps quand il viendra.
+  weeklyHours Decimal? @db.Decimal(4, 1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // Cascade ici, et c'est l'INVERSE du choix fait sur la feuille d'appel : une
+  // affectation à une classe supprimée ne veut rien dire, alors qu'une absence
+  // qu'on y a saisie reste de l'histoire.
+  class   Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+
+  // ATTENTION : Postgres traite les NULL comme DISTINCTS, donc cette contrainte
+  // n'empêche PAS deux titulaires sur la même classe. Un index partiel le fait,
+  // ajouté à la main dans la migration :
+  //   CREATE UNIQUE INDEX teaching_assignments_titulaire_unique
+  //     ON teaching_assignments ("classId", "employeeId") WHERE "subjectId" IS NULL;
+  @@unique([classId, employeeId, subjectId])
+  @@index([schoolId, academicYearId])
+  // « Quelles classes cet enseignant a-t-il le droit d'ouvrir ? » — la requête
+  // que fait chaque appel.
+  @@index([employeeId, academicYearId])
+  @@index([classId])
+  @@map("teaching_assignments")
+}

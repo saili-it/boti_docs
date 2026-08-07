@@ -26,6 +26,7 @@ model AcademicYear {
   enrollmentObjectives EnrollmentObjective[]
   eoyFromDecisions EndOfYearDecision[] @relation("EoyFromYear")
   eoyToDecisions   EndOfYearDecision[] @relation("EoyToYear")
+  teachingAssignments TeachingAssignment[]
 
   // A label ("2025/2026") is unique per établissement — enables safe auto-create.
   @@unique([schoolId, label])

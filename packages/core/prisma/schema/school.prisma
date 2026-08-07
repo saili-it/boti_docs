@@ -49,6 +49,8 @@ model School {
   grilleTarifs    GrilleTarif[]
   levelTuitions   LevelTuition[]
   discountReasons DiscountReason[]
+  subjects            Subject[]
+  teachingAssignments TeachingAssignment[]
   discounts       Discount[]
   factures        Facture[]
   receipts        Receipt[]
