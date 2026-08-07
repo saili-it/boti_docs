@@ -3,14 +3,19 @@ import {
   NotFoundError,
   ForbiddenError,
   ConflictError,
-  BadRequestError,
   assertYearWritable,
+  nextSequenceValue,
 } from '@boti/core';
 
 /**
- * Le référentiel pédagogique : les matières, et qui les enseigne à qui.
+ * Le référentiel pédagogique, à trois niveaux, et le service des enseignants.
  *
- * Deux usages, et le second est celui qui compte pour la suite :
+ *   Discipline  « Matières littéraires »   — la famille
+ *   Unité       « Français »               — ce que l'emploi du temps colore
+ *   Matière     « Dictée/orthographe »     — ce qui reçoit une note
+ *
+ * Et par-dessus, l'affectation : qui enseigne quoi, à quelle classe. Elle a deux
+ * usages, et le second est celui qui compte pour la suite :
  *
  *   1. Un tableau de service — « combien d'heures pour Mme Fahine ? », « quelle
  *      classe n'a pas de professeur d'arabe ? ». Aujourd'hui, un tableur.
@@ -21,9 +26,14 @@ import {
  *      l'école à tout le monde.
  */
 
-const LEVEL_SELECT = { id: true, labelFr: true, cycle: true, order: true };
-
-const SUBJECT_INCLUDE = { level: { select: LEVEL_SELECT } };
+const UNITE_BRIEF = {
+  id: true,
+  labelFr: true,
+  isRtl: true,
+  colorBg: true,
+  colorText: true,
+  discipline: { select: { id: true, label: true } },
+};
 
 const ASSIGNMENT_INCLUDE = {
   employee: { select: { id: true, firstName: true, lastName: true, jobTitle: true, type: true } },
@@ -33,87 +43,233 @@ const ASSIGNMENT_INCLUDE = {
       displayName: true,
       section: true,
       academicYearId: true,
-      level: { select: LEVEL_SELECT },
+      level: { select: { id: true, labelFr: true, cycle: true } },
     },
   },
-  subject: { select: { id: true, code: true, labelFr: true, labelAr: true } },
+  subject: { select: { id: true, ref: true, labelFr: true, unite: { select: UNITE_BRIEF } } },
 };
 
 /** Le service dit ce qu'il enseigne : une matière, ou tout. */
 const assignmentLabel = (a) => a.subject?.labelFr ?? 'Toutes les matières (titulaire)';
 
-export const teachingService = {
-  /* ----------------------------------------------------------- matières -- */
+/**
+ * Charger une ligne et vérifier qu'elle appartient bien à l'établissement actif.
+ *
+ * Factorisé parce que la vérification se répète sur quatre modèles, et qu'une
+ * seule oubliée laisserait une école lire ou modifier le référentiel d'une
+ * autre.
+ */
+async function own(model, scope, id, what) {
+  const row = await model.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError(`${what} introuvable`);
+  if (row.schoolId !== scope) {
+    throw new ForbiddenError(`${what} appartient à un autre établissement`);
+  }
+  return row;
+}
 
-  async listSubjects(scope, { levelId, q, isActive } = {}) {
+export const teachingService = {
+  /* -------------------------------------------------------- disciplines -- */
+
+  async listDisciplines(scope) {
+    const disciplines = await prisma.discipline.findMany({
+      where: { schoolId: scope },
+      orderBy: [{ order: 'asc' }, { label: 'asc' }, { id: 'asc' }],
+      include: { _count: { select: { unites: true } } },
+    });
+    return { disciplines, count: disciplines.length };
+  },
+
+  async createDiscipline(scope, data) {
+    try {
+      return await prisma.discipline.create({ data: { ...data, schoolId: scope } });
+    } catch (e) {
+      throw dupe(e, `La famille « ${data.label} » existe déjà`);
+    }
+  },
+
+  async updateDiscipline(scope, id, patch) {
+    const current = await own(prisma.discipline, scope, id, 'Famille de matières');
+    try {
+      return await prisma.discipline.update({ where: { id: current.id }, data: patch });
+    } catch (e) {
+      throw dupe(e, `La famille « ${patch.label} » existe déjà`);
+    }
+  },
+
+  /**
+   * Supprimer une famille ne détruit pas ses unités : elles se retrouvent sans
+   * famille, ce qui est un état lisible et réparable. Le contraire ferait
+   * disparaître tout un pan du référentiel sur un clic.
+   */
+  async removeDiscipline(scope, id) {
+    const d = await own(prisma.discipline, scope, id, 'Famille de matières');
+    await prisma.discipline.delete({ where: { id: d.id } });
+  },
+
+  /* -------------------------------------------------------------- unités -- */
+
+  async listUnites(scope, { disciplineId, q, isActive } = {}) {
     const needle = q?.trim();
-    const subjects = await prisma.subject.findMany({
+    const unites = await prisma.unite.findMany({
       where: {
         schoolId: scope,
-        ...(levelId ? { levelId } : {}),
+        ...(disciplineId ? { disciplineId } : {}),
         ...(isActive === undefined ? {} : { isActive }),
         ...(needle
           ? {
               OR: [
                 { labelFr: { contains: needle, mode: 'insensitive' } },
                 { labelAr: { contains: needle, mode: 'insensitive' } },
-                { code: { contains: needle, mode: 'insensitive' } },
               ],
             }
           : {}),
       },
-      // Par niveau puis par ordre choisi. Le `id` départage : deux matières de
-      // même ordre sortiraient sinon dans un ordre arbitraire, différent d'une
-      // requête à l'autre.
-      orderBy: [{ level: { order: 'asc' } }, { order: 'asc' }, { labelFr: 'asc' }, { id: 'asc' }],
-      include: SUBJECT_INCLUDE,
+      // Le `id` départage : deux unités de même ordre sortiraient sinon dans un
+      // ordre arbitraire, différent d'une requête à l'autre.
+      orderBy: [{ order: 'asc' }, { labelFr: 'asc' }, { id: 'asc' }],
+      include: {
+        discipline: { select: { id: true, label: true } },
+        _count: { select: { subjects: true } },
+      },
+    });
+    return { unites, count: unites.length };
+  },
+
+  async createUnite(scope, data) {
+    if (data.disciplineId) {
+      await own(prisma.discipline, scope, data.disciplineId, 'Famille de matières');
+    }
+    try {
+      return await prisma.unite.create({
+        data: { ...data, schoolId: scope },
+        include: { discipline: { select: { id: true, label: true } } },
+      });
+    } catch (e) {
+      throw dupe(e, `L'unité « ${data.labelFr} » existe déjà`);
+    }
+  },
+
+  async updateUnite(scope, id, patch) {
+    const current = await own(prisma.unite, scope, id, 'Unité');
+    if (patch.disciplineId) {
+      await own(prisma.discipline, scope, patch.disciplineId, 'Famille de matières');
+    }
+    try {
+      return await prisma.unite.update({
+        where: { id: current.id },
+        data: patch,
+        include: { discipline: { select: { id: true, label: true } } },
+      });
+    } catch (e) {
+      throw dupe(e, `L'unité « ${patch.labelFr} » existe déjà`);
+    }
+  },
+
+  /**
+   * Supprimer une unité emporte ses matières — c'est le sens de la cascade, et
+   * l'écran l'annonce en donnant le nombre. Refusée si l'une d'elles est
+   * enseignée : l'affectation survivrait avec une matière nulle et se lirait
+   * « titulaire », ce qui serait faux.
+   */
+  async removeUnite(scope, id) {
+    const u = await own(prisma.unite, scope, id, 'Unité');
+    const used = await prisma.teachingAssignment.count({
+      where: { subject: { uniteId: u.id } },
+    });
+    if (used > 0) {
+      throw new ConflictError(
+        `Les matières de « ${u.labelFr} » sont enseignées dans ${used} affectation(s). `
+          + "Désactivez l'unité plutôt que de la supprimer."
+      );
+    }
+    await prisma.unite.delete({ where: { id: u.id } });
+  },
+
+  /* ------------------------------------------------------------ matières -- */
+
+  async listSubjects(scope, { uniteId, disciplineId, q, isActive } = {}) {
+    const needle = q?.trim();
+    const subjects = await prisma.subject.findMany({
+      where: {
+        schoolId: scope,
+        ...(uniteId ? { uniteId } : {}),
+        ...(disciplineId ? { unite: { disciplineId } } : {}),
+        ...(isActive === undefined ? {} : { isActive }),
+        ...(needle
+          ? {
+              OR: [
+                { labelFr: { contains: needle, mode: 'insensitive' } },
+                { labelAr: { contains: needle, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      // Groupées par unité, comme sur l'écran : c'est ainsi qu'on les lit.
+      orderBy: [
+        { unite: { order: 'asc' } },
+        { unite: { labelFr: 'asc' } },
+        { order: 'asc' },
+        { ref: 'asc' },
+      ],
+      include: { unite: { select: UNITE_BRIEF } },
     });
     return { subjects, count: subjects.length };
   },
 
+  /**
+   * Le numéro d'une matière est attribué par le SERVEUR, jamais par le client.
+   * Deux personnes créant une matière au même instant obtiendraient sinon le
+   * même numéro — et c'est celui que les enseignants recopient sur leurs
+   * documents papier.
+   *
+   * Il ne se réutilise pas : on prend toujours le suivant du plus grand, même
+   * si un trou existe. Voir un numéro changer de main parce qu'une matière a
+   * été supprimée serait pire que le trou.
+   */
   async createSubject(scope, data) {
-    await assertLevel(scope, data.levelId);
-    try {
-      return await prisma.subject.create({
-        data: { ...data, schoolId: scope },
-        include: SUBJECT_INCLUDE,
-      });
-    } catch (e) {
-      throw subjectConflict(e, data.code);
-    }
+    const unite = await own(prisma.unite, scope, data.uniteId, 'Unité');
+    return prisma.$transaction(async (tx) => {
+      // Un VRAI compteur, pas un MAX+1 : supprimer la dernière matière ferait
+      // reculer le maximum, et la suivante reprendrait un numéro déjà écrit sur
+      // des documents papier. Le compteur, lui, ne recule jamais.
+      const ref = await nextSequenceValue(tx, scope, 'SUBJECT');
+      try {
+        return await tx.subject.create({
+          data: { ...data, uniteId: unite.id, schoolId: scope, ref },
+          include: { unite: { select: UNITE_BRIEF } },
+        });
+      } catch (e) {
+        throw dupe(e, `« ${data.labelFr} » existe déjà dans cette unité`);
+      }
+    });
   },
 
   async updateSubject(scope, id, patch) {
-    const current = await this.getSubject(scope, id);
+    const current = await own(prisma.subject, scope, id, 'Matière');
+    if (patch.uniteId) await own(prisma.unite, scope, patch.uniteId, 'Unité');
     try {
       return await prisma.subject.update({
         where: { id: current.id },
         data: patch,
-        include: SUBJECT_INCLUDE,
+        include: { unite: { select: UNITE_BRIEF } },
       });
     } catch (e) {
-      throw subjectConflict(e, patch.code ?? current.code);
+      throw dupe(e, `« ${patch.labelFr} » existe déjà dans cette unité`);
     }
   },
 
   async getSubject(scope, id) {
-    const subject = await prisma.subject.findUnique({ where: { id }, include: SUBJECT_INCLUDE });
-    if (!subject) throw new NotFoundError('Matière introuvable');
-    if (subject.schoolId !== scope) {
-      throw new ForbiddenError('Matière appartient à un autre établissement');
-    }
-    return subject;
+    return own(prisma.subject, scope, id, 'Matière');
   },
 
   /**
-   * Supprimer une matière.
-   *
-   * Refusée si elle est enseignée : la ligne d'affectation survivrait avec un
-   * `subjectId` à NULL et se lirait « titulaire », ce qui est faux. Désactiver
-   * est le geste juste, et l'écran le propose.
+   * Supprimer une matière enseignée est refusé : la ligne d'affectation
+   * survivrait avec un `subjectId` à NULL et se lirait « titulaire », ce qui
+   * est faux. Désactiver est le geste juste, et l'écran le propose.
    */
   async removeSubject(scope, id) {
-    const subject = await this.getSubject(scope, id);
+    const subject = await own(prisma.subject, scope, id, 'Matière');
     const used = await prisma.teachingAssignment.count({ where: { subjectId: subject.id } });
     if (used > 0) {
       throw new ConflictError(
@@ -126,7 +282,10 @@ export const teachingService = {
 
   /* ------------------------------------------------------- affectations -- */
 
-  async listAssignments(scope, { academicYearId, classId, employeeId, subjectId, q, take = 200, skip = 0 } = {}) {
+  async listAssignments(
+    scope,
+    { academicYearId, classId, employeeId, subjectId, q, take = 200, skip = 0 } = {}
+  ) {
     const needle = q?.trim();
     const where = {
       schoolId: scope,
@@ -163,10 +322,7 @@ export const teachingService = {
       prisma.teachingAssignment.count({ where }),
     ]);
 
-    return {
-      assignments: rows.map((a) => ({ ...a, what: assignmentLabel(a) })),
-      count,
-    };
+    return { assignments: rows.map((a) => ({ ...a, what: assignmentLabel(a) })), count };
   },
 
   async createAssignment(scope, data) {
@@ -176,18 +332,7 @@ export const teachingService = {
     // permettrait d'affecter à une classe d'une année et d'enregistrer sur une
     // autre.
     await assertYearWritable(cls.academicYearId, scope);
-
-    if (data.subjectId) {
-      const subject = await this.getSubject(scope, data.subjectId);
-      // Une matière est définie par niveau : l'affecter à une classe d'un autre
-      // niveau produirait un service que personne ne peut assurer.
-      if (subject.levelId !== cls.levelId) {
-        throw new BadRequestError(
-          `« ${subject.labelFr} » est une matière de ${subject.level?.labelFr ?? 'un autre niveau'}, `
-            + `pas de ${cls.level?.labelFr ?? 'ce niveau'}.`
-        );
-      }
-    }
+    if (data.subjectId) await own(prisma.subject, scope, data.subjectId, 'Matière');
 
     try {
       return await prisma.teachingAssignment.create({
@@ -210,15 +355,7 @@ export const teachingService = {
   async updateAssignment(scope, id, patch) {
     const current = await this.getAssignment(scope, id);
     await assertYearWritable(current.academicYearId, scope);
-
-    if (patch.subjectId) {
-      const subject = await this.getSubject(scope, patch.subjectId);
-      if (subject.levelId !== current.class?.level?.id) {
-        throw new BadRequestError(
-          `« ${subject.labelFr} » n'est pas une matière du niveau de cette classe.`
-        );
-      }
-    }
+    if (patch.subjectId) await own(prisma.subject, scope, patch.subjectId, 'Matière');
 
     try {
       return await prisma.teachingAssignment.update({
@@ -301,12 +438,6 @@ export const teachingService = {
 
 /* ------------------------------------------------------------- helpers -- */
 
-async function assertLevel(scope, levelId) {
-  const level = await prisma.level.findUnique({ where: { id: levelId }, select: LEVEL_SELECT });
-  if (!level) throw new BadRequestError("Le niveau référencé n'existe pas");
-  return level;
-}
-
 async function assertClass(scope, classId) {
   const cls = await prisma.class.findUnique({
     where: { id: classId },
@@ -316,7 +447,7 @@ async function assertClass(scope, classId) {
       levelId: true,
       academicYearId: true,
       displayName: true,
-      level: { select: LEVEL_SELECT },
+      level: { select: { id: true, labelFr: true, cycle: true } },
     },
   });
   if (!cls) throw new NotFoundError('Classe introuvable');
@@ -336,12 +467,9 @@ async function assertEmployee(scope, employeeId) {
   return employee;
 }
 
-/** Traduire la violation d'unicité Prisma en phrase utile. */
-function subjectConflict(e, code) {
-  if (e?.code === 'P2002') {
-    return new ConflictError(`Une matière avec le code « ${code} » existe déjà pour ce niveau`);
-  }
-  return e;
+/** Traduire une violation d'unicité Prisma en phrase utile. */
+function dupe(e, message) {
+  return e?.code === 'P2002' ? new ConflictError(message) : e;
 }
 
 /**

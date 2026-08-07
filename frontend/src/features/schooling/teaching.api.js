@@ -2,12 +2,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 /**
- * Matières et service des enseignants.
+ * Le référentiel pédagogique : disciplines → unités → matières, et le service
+ * des enseignants.
  *
- * Deux ressources qui bougent ensemble : supprimer une matière change la liste
- * des affectations, et créer une affectation change le service de l'enseignant.
- * D'où un seul `invalidate` plutôt qu'une invalidation par mutation — c'est
- * celle qu'on oublie qui laisse un écran mentir.
+ * Un seul `invalidate` pour les quatre : ils bougent ensemble. Supprimer une
+ * unité emporte ses matières, créer une affectation change le service de
+ * l'enseignant, renommer une famille change l'en-tête des unités. C'est la clé
+ * qu'on oublie qui laisse un écran mentir.
  */
 
 const qs = (params) => {
@@ -17,62 +18,52 @@ const qs = (params) => {
   return s ? `?${s}` : '';
 };
 
+const KEYS = [
+  '/teaching/disciplines',
+  '/teaching/unites',
+  '/teaching/subjects',
+  '/teaching/assignments',
+  '/teaching/mes-classes',
+];
+
 const invalidateTeaching = (qc) => {
-  for (const key of ['/teaching/subjects', '/teaching/assignments', '/teaching/mes-classes']) {
-    qc.invalidateQueries({ queryKey: [key] });
-  }
+  for (const key of KEYS) qc.invalidateQueries({ queryKey: [key] });
 };
 
-export function useSubjects(params) {
-  return useQuery({
-    queryKey: ['/teaching/subjects', params || {}],
-    queryFn: () => api.get(`/teaching/subjects${qs(params)}`),
-  });
+/** Une ressource du référentiel, avec ses quatre gestes. */
+function resource(path) {
+  return {
+    useList(params) {
+      return useQuery({
+        queryKey: [path, params || {}],
+        queryFn: () => api.get(`${path}${qs(params)}`),
+      });
+    },
+    useCreate() {
+      const qc = useQueryClient();
+      return useMutation({
+        mutationFn: (body) => api.post(path, body),
+        onSuccess: () => invalidateTeaching(qc),
+      });
+    },
+    useUpdate() {
+      const qc = useQueryClient();
+      return useMutation({
+        mutationFn: ({ id, ...patch }) => api.put(`${path}/${id}`, patch),
+        onSuccess: () => invalidateTeaching(qc),
+      });
+    },
+    useRemove() {
+      const qc = useQueryClient();
+      return useMutation({
+        mutationFn: (id) => api.del(`${path}/${id}`),
+        onSuccess: () => invalidateTeaching(qc),
+      });
+    },
+  };
 }
 
-export function useCreateSubject() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body) => api.post('/teaching/subjects', body),
-    onSuccess: () => invalidateTeaching(qc),
-  });
-}
-
-export function useUpdateSubject() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...patch }) => api.put(`/teaching/subjects/${id}`, patch),
-    onSuccess: () => invalidateTeaching(qc),
-  });
-}
-
-export function useRemoveSubject() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id) => api.del(`/teaching/subjects/${id}`),
-    onSuccess: () => invalidateTeaching(qc),
-  });
-}
-
-export function useAssignments(params) {
-  return useQuery({
-    queryKey: ['/teaching/assignments', params || {}],
-    queryFn: () => api.get(`/teaching/assignments${qs(params)}`),
-  });
-}
-
-export function useCreateAssignment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body) => api.post('/teaching/assignments', body),
-    onSuccess: () => invalidateTeaching(qc),
-  });
-}
-
-export function useRemoveAssignment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id) => api.del(`/teaching/assignments/${id}`),
-    onSuccess: () => invalidateTeaching(qc),
-  });
-}
+export const disciplines = resource('/teaching/disciplines');
+export const unites = resource('/teaching/unites');
+export const subjects = resource('/teaching/subjects');
+export const assignments = resource('/teaching/assignments');

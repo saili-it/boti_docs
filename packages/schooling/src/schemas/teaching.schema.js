@@ -1,52 +1,85 @@
 import { z } from 'zod';
 
 /**
- * Les matières et le service des enseignants.
- *
- * Une matière est définie PAR NIVEAU : « Éveil scientifique » en primaire et
- * « SVT » au collège ne sont pas la même chose, et Massar les ordonne niveau par
- * niveau. `code` est ce qui les relie d'un niveau à l'autre, pour qu'un rapport
- * d'école regroupe l'arabe du CP et celui du CE1 sur une seule ligne.
+ * Le référentiel pédagogique, à trois niveaux :
+ * Discipline (la famille) → Unité (ce que colore l'emploi du temps) →
+ * Matière (ce qui reçoit une note).
  */
 
-/** Un code de matière : minuscules, chiffres et tirets. Pas d'accent. */
-const subjectCode = z
+/** Une couleur hexadécimale, telle que la donne un sélecteur de couleur. */
+const hexColor = z
   .string()
   .trim()
-  .min(2)
-  .max(40)
-  .regex(
-    /^[a-z0-9][a-z0-9-]*$/,
-    'Le code ne prend que des minuscules non accentuées, des chiffres et des tirets'
-  );
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Une couleur s\'écrit #rrggbb')
+  .optional()
+  .nullable();
 
-export const subjectsQuery = z.object({
-  levelId: z.string().min(1).optional(),
+/* ---------------------------------------------------------- disciplines -- */
+
+export const createDisciplineSchema = z.object({
+  label: z.string().trim().min(2).max(120),
+  order: z.coerce.number().int().min(0).max(999).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const updateDisciplineSchema = createDisciplineSchema.partial().strict();
+
+/* --------------------------------------------------------------- unités -- */
+
+export const unitesQuery = z.object({
+  disciplineId: z.string().min(1).optional(),
   q: z.string().max(120).optional(),
-  // Omis, on renvoie tout : l'écran de paramétrage doit montrer ce qui est
-  // désactivé, sinon on ne peut pas le réactiver.
   isActive: z.coerce.boolean().optional(),
 });
 
-export const createSubjectSchema = z.object({
-  levelId: z.string().min(1),
-  code: subjectCode,
+export const createUniteSchema = z.object({
   labelFr: z.string().trim().min(1).max(120),
   labelAr: z.string().trim().max(120).optional().nullable(),
-  // La colonne Massar sert à l'export des notes. Vide tant que l'école ne l'a
-  // pas renseignée — la plateforme de référence affiche d'ailleurs un
-  // avertissement pour les matières qui en manquent.
+  // Le titre Massar est nécessaire à l'export des notes. On le laisse vide tant
+  // que l'école ne l'a pas renseigné — l'écran le signale plutôt que de bloquer.
   labelMassar: z.string().trim().max(120).optional().nullable(),
+  disciplineId: z.string().min(1).optional().nullable(),
+  isRtl: z.boolean().optional(),
+  colorBg: hexColor,
+  colorText: hexColor,
+  logo: z.string().trim().max(500).optional().nullable(),
+  order: z.coerce.number().int().min(0).max(999).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const updateUniteSchema = createUniteSchema.partial().strict();
+
+/* ------------------------------------------------------------- matières -- */
+
+export const subjectsQuery = z.object({
+  uniteId: z.string().min(1).optional(),
+  disciplineId: z.string().min(1).optional(),
+  q: z.string().max(120).optional(),
+  isActive: z.coerce.boolean().optional(),
+});
+
+/**
+ * `ref` est ABSENT à la création : le serveur l'attribue, séquentiellement par
+ * établissement. Le laisser au client, c'est accepter deux matières portant le
+ * même numéro dès que deux personnes en créent une en même temps.
+ */
+export const createSubjectSchema = z.object({
+  uniteId: z.string().min(1),
+  labelFr: z.string().trim().min(1).max(120),
+  labelAr: z.string().trim().max(120).optional().nullable(),
+  labelMassar: z.string().trim().max(120).optional().nullable(),
+  isPrincipale: z.boolean().optional(),
   order: z.coerce.number().int().min(0).max(999).optional(),
   isActive: z.boolean().optional(),
 });
 
 export const updateSubjectSchema = createSubjectSchema
   .partial()
-  // Le niveau ne se change pas : ce serait déplacer une matière d'un référentiel
-  // à l'autre, et les affectations qui la citent suivraient sans le dire.
-  .omit({ levelId: true })
+  // Déplacer une matière d'une unité à l'autre est possible, mais pas son
+  // numéro : il est écrit sur des documents papier.
   .strict();
+
+/* --------------------------------------------------------- affectations -- */
 
 export const assignmentsQuery = z.object({
   academicYearId: z.string().min(1).optional(),
@@ -65,8 +98,8 @@ export const assignmentsQuery = z.object({
  * enseigne tout. L'exiger obligerait à inventer une matière « Toutes ».
  *
  * `academicYearId` est ABSENT : il se déduit de la classe côté serveur. Le
- * laisser au client permettrait d'affecter un enseignant à une classe d'une
- * année et de l'enregistrer sur une autre.
+ * laisser au client permettrait d'affecter à une classe d'une année et de
+ * l'enregistrer sur une autre.
  */
 export const createAssignmentSchema = z.object({
   employeeId: z.string().min(1),
@@ -79,7 +112,7 @@ export const createAssignmentSchema = z.object({
 export const updateAssignmentSchema = createAssignmentSchema
   .partial()
   // Ni la classe ni l'enseignant : changer l'un des deux, c'est une autre
-  // affectation. On supprime et on recrée, ce qui garde la contrainte d'unicité
-  // lisible.
+  // affectation. On supprime et on recrée, ce qui garde la contrainte
+  // d'unicité lisible.
   .omit({ employeeId: true, classId: true })
   .strict();

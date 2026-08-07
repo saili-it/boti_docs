@@ -1,69 +1,137 @@
 // ============================================================================
-// Référentiel pédagogique — les matières, et qui les enseigne à qui.
+// Référentiel pédagogique — ce qui s'enseigne, et qui l'enseigne.
 //
-// Ces deux tables existent d'abord pour une raison très concrète : le module
-// Absences décide que « l'enseignant fait l'appel de SA classe ». Or rien, dans
-// le produit, ne dit quelle classe est la sienne. `Class` n'a pas d'enseignant,
-// `Employee` n'a pas de classe. Sans ce lien, `attendance:write` — déjà détenu
-// par huit rôles — donnerait toutes les classes de l'école à tout le monde.
+// TROIS NIVEAUX, parce que l'école en distingue trois :
 //
-// Elles servent aussi seules : « combien d'heures pour Mme Fahine ? », « quelle
-// classe n'a pas de professeur d'arabe ? » sont aujourd'hui des questions qu'on
-// pose à un tableur.
+//   Discipline  « Matières littéraires »        — la famille, ~7
+//   Unité       « Français »                    — ce qui porte la couleur de
+//                                                 l'emploi du temps, ~90
+//   Matière     « Dictée/orthographe »          — la feuille, ~185
 //
-// La table `subjects` avait été créée par 0_init puis SUPPRIMÉE par
-// 20260717150000_drop_unused_skeleton_tables, dont le commentaire disait que le
-// futur module pédagogique définirait son propre schéma « quand il serait
-// vraiment construit ». C'est ce moment.
+// C'est la forme de la plateforme de référence, et elle n'est pas décorative :
+// l'emploi du temps colore une UNITÉ (« Français » en bleu), tandis que les
+// notes se saisissent par MATIÈRE (« Lecture », « Vocabulaire » séparément).
+// Les aplatir obligerait à choisir entre un emploi du temps illisible et un
+// bulletin sans détail.
+//
+// Ni l'unité ni la matière ne sont portées par un NIVEAU : le catalogue est
+// celui de l'école. Ce qui est propre à un niveau, c'est le programme — quelles
+// unités y sont enseignées, avec quels coefficients — et cela appartient aux
+// Évaluations, qui ne sont pas construites.
+//
+// La table `subjects` avait été créée par 0_init puis supprimée par
+// 20260717150000_drop_unused_skeleton_tables, dont le commentaire annonçait que
+// le futur module pédagogique définirait son propre schéma « quand il serait
+// vraiment construit ».
 // ============================================================================
 
-// Une matière, définie PAR NIVEAU.
+// La famille : « Matières scientifiques », « Matières littéraires »,
+// « Matières sportives »… Sert à regrouper dans les rapports et à trier les
+// écrans ; une unité peut s'en passer.
+model Discipline {
+  id       String  @id @default(cuid())
+  schoolId String
+  label    String
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  unites Unite[]
+
+  @@unique([schoolId, label])
+  @@index([schoolId, order])
+  @@map("disciplines")
+}
+
+// L'unité d'enseignement — « Arabe », « Français », « Mathématiques ».
 //
-// La plateforme de référence en compte 185, groupées par niveau, chacune avec
-// son ordre Massar : « Éveil scientifique » en primaire et « SVT » au collège ne
-// sont pas la même matière, et Massar les ordonne niveau par niveau.
+// C'est elle que l'emploi du temps affiche et colore, d'où `colorBg` et
+// `colorText` : deux couleurs et pas une, parce qu'un fond sombre demande un
+// texte clair et qu'un contraste choisi au hasard rend la grille illisible.
 //
-// `code` est l'identité qui TRAVERSE les niveaux (« arabe »). C'est sur lui que
-// les rapports d'école regroupent, pour que l'arabe du CP et celui du CE1 ne
-// fassent pas deux lignes dans un même tableau. Le libellé, lui, reste éditable
-// niveau par niveau.
-//
-// PAS DE COEFFICIENT ici : il appartient aux Évaluations, qui ne sont pas
-// construites. Un champ que personne ne remplit est un champ que chaque
-// formulaire doit expliquer.
-model Subject {
-  id          String  @id @default(cuid())
-  schoolId    String
-  levelId     String
-  code        String // "arabe", "maths" — stable d'un niveau à l'autre
+// `isRtl` n'est pas un détail de présentation : une unité d'arabe s'écrit de
+// droite à gauche, et le bulletin comme l'emploi du temps doivent le savoir.
+model Unite {
+  id           String  @id @default(cuid())
+  schoolId     String
+  disciplineId String?
+
   labelFr     String
   labelAr     String?
-  labelMassar String? // colonne Massar, pour l'export des notes plus tard
-  order       Int     @default(0)
-  isActive    Boolean @default(true)
+  labelMassar String? // titre Massar, nécessaire à l'export des notes
+
+  isRtl     Boolean @default(false)
+  colorBg   String? // "#0051f1" — le fond du bloc dans l'emploi du temps
+  colorText String? // "#ffffff" — la couleur du texte par-dessus
+  logo      String? // vignette, stockée comme le logo d'école
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  discipline Discipline? @relation(fields: [disciplineId], references: [id], onDelete: SetNull)
+  subjects   Subject[]
+
+  @@unique([schoolId, labelFr])
+  @@index([schoolId, order])
+  @@map("unites")
+}
+
+// La matière — la feuille de l'arbre, celle qui reçoit une note.
+//
+// `ref` est le NUMÉRO que l'école manipule (« ID Matière » sur l'écran de
+// référence). Il est séquentiel par établissement et ne se réutilise pas : les
+// enseignants s'y réfèrent sur des documents papier, et le voir changer parce
+// qu'une matière a été supprimée serait pire que de laisser un trou.
+//
+// `isPrincipale` distingue la matière qui porte le nom de l'unité — « Français »
+// dans l'unité Français — de ses composantes (dictée, lecture, vocabulaire).
+// C'est elle qu'on affiche quand la place manque.
+model Subject {
+  id       String @id @default(cuid())
+  schoolId String
+  uniteId  String
+
+  ref         Int // numéro affiché, unique par école
+  labelFr     String
+  labelAr     String?
+  labelMassar String?
+
+  isPrincipale Boolean @default(false)
+  order        Int     @default(0)
+  isActive     Boolean @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  level       Level                @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  unite       Unite                @relation(fields: [uniteId], references: [id], onDelete: Cascade)
   assignments TeachingAssignment[]
 
-  @@unique([schoolId, levelId, code])
-  @@index([schoolId, levelId, order])
+  @@unique([schoolId, ref])
+  @@unique([schoolId, uniteId, labelFr])
+  @@index([schoolId, uniteId, order])
   @@map("subjects")
 }
 
 // « Qui enseigne quoi, à quelle classe. »
 //
-// C'est la table qui rend applicable la décision de l'école. Elle est aussi la
-// source d'autorisation de l'appel : `assignedClassIds()` en dérive les classes
-// qu'un enseignant a le droit d'ouvrir.
+// C'est la table qui rend applicable la décision de l'école — l'enseignant fait
+// l'appel de SA classe — et la source d'autorisation de la saisie d'absences :
+// `assignedClassIds()` en dérive les classes qu'un enseignant peut ouvrir. Sans
+// elle, la permission d'absence, déjà détenue par huit rôles, donnerait toutes
+// les classes de l'école à tout le monde.
 //
 // `subjectId` est NULLABLE, et c'est délibéré : en primaire, un titulaire
 // enseigne tout. L'exiger obligerait à inventer une matière « Toutes », et à
-// faire dépendre l'affectation d'un référentiel de matières que l'école n'a
-// peut-être pas encore saisi.
+// faire dépendre l'affectation d'un référentiel que l'école n'a peut-être pas
+// encore saisi.
 model TeachingAssignment {
   id String @id @default(cuid())
 
@@ -76,8 +144,6 @@ model TeachingAssignment {
   classId     String
   subjectId   String? // NULL = titulaire, « enseigne tout »
   isTitulaire Boolean @default(false)
-  // Volume horaire hebdomadaire, tel que l'école le déclare. Sert au contrôle
-  // de charge, et servira à générer l'emploi du temps quand il viendra.
   weeklyHours Decimal? @db.Decimal(4, 1)
 
   createdAt DateTime @default(now())
@@ -86,7 +152,7 @@ model TeachingAssignment {
   school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
   employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  // Cascade ici, et c'est l'INVERSE du choix fait sur la feuille d'appel : une
+  // Cascade ici, et c'est l'INVERSE du choix que fera la feuille d'appel : une
   // affectation à une classe supprimée ne veut rien dire, alors qu'une absence
   // qu'on y a saisie reste de l'histoire.
   class   Class    @relation(fields: [classId], references: [id], onDelete: Cascade)

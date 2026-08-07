@@ -43,13 +43,32 @@ export async function nextDocumentNumber(tx, schoolId, kind, year) {
   const prefix = SEQUENCE_PREFIX[kind];
   if (!prefix) throw new Error(`Type de document inconnu : ${kind}`);
   const y = year ?? new Date().getFullYear();
+  const value = await nextSequenceValue(tx, schoolId, kind, y);
+  return `${prefix}-${y}-${String(value).padStart(4, '0')}`;
+}
 
+/**
+ * Le compteur nu — le nombre, sans préfixe ni année dans le libellé.
+ *
+ * Tous les numéros ne s'écrivent pas « FAC-2026-0001 ». Le numéro d'une matière
+ * est un entier simple, propre à l'école et NON remis à zéro chaque année : le
+ * catalogue des matières ne recommence pas en septembre.
+ *
+ * D'où `year = 0` par défaut, qui vaut « hors année » — la contrainte d'unicité
+ * porte sur (école, type, année), et un zéro y tient la place d'une suite unique
+ * et perpétuelle sans qu'il faille une seconde table.
+ *
+ * Ce qui compte, et qui est la raison d'être de tout ceci : supprimer une ligne
+ * ne fait PAS reculer le compteur. Un trou est correct, une réattribution ne
+ * l'est pas — le numéro a pu être recopié sur un document papier.
+ */
+export async function nextSequenceValue(tx, schoolId, kind, year = 0) {
   // One statement: create the counter or bump it, and hand back the new value.
   // `RETURNING` makes the read and the write the same operation, which is what
   // removes the race a SELECT-then-UPDATE would leave open.
   const rows = await tx.$queryRaw`
     INSERT INTO "document_sequences" ("id", "schoolId", "kind", "year", "lastValue", "updatedAt")
-    VALUES (gen_random_uuid()::text, ${schoolId}, ${kind}, ${y}, 1, CURRENT_TIMESTAMP)
+    VALUES (gen_random_uuid()::text, ${schoolId}, ${kind}, ${year}, 1, CURRENT_TIMESTAMP)
     ON CONFLICT ("schoolId", "kind", "year")
     DO UPDATE SET "lastValue" = "document_sequences"."lastValue" + 1,
                   "updatedAt" = CURRENT_TIMESTAMP
@@ -60,5 +79,5 @@ export async function nextDocumentNumber(tx, schoolId, kind, year) {
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`Numérotation ${kind} indisponible`);
   }
-  return `${prefix}-${y}-${String(value).padStart(4, '0')}`;
+  return value;
 }

@@ -1,5 +1,10 @@
 import { activeSchoolId, userContext } from '@boti/core';
 import {
+  createDisciplineSchema,
+  updateDisciplineSchema,
+  unitesQuery,
+  createUniteSchema,
+  updateUniteSchema,
   subjectsQuery,
   createSubjectSchema,
   updateSubjectSchema,
@@ -10,7 +15,7 @@ import {
 import { teachingService } from '../services/teaching.service.js';
 
 /**
- * Matières et service des enseignants.
+ * Référentiel pédagogique et service des enseignants.
  *
  * Gardé par `teaching:read` / `teaching:write`, une ressource distincte de
  * `class:*` : le responsable pédagogique qui bâtit le service n'a pas à créer ou
@@ -23,6 +28,50 @@ export default async function teachingRoutes(fastify) {
   const canRead = { preHandler: [fastify.authenticate, fastify.authorize('teaching:read')] };
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('teaching:write')] };
   const scope = (r) => activeSchoolId(r);
+
+  /* --------------------------------------------------------- disciplines */
+
+  fastify.get('/disciplines', canRead, async (r) => teachingService.listDisciplines(scope(r)));
+
+  fastify.post('/disciplines', canWrite, async (r, reply) => {
+    const discipline = await teachingService.createDiscipline(
+      scope(r),
+      createDisciplineSchema.parse(r.body)
+    );
+    return reply.code(201).send({ discipline });
+  });
+
+  fastify.put('/disciplines/:id', canWrite, async (r) => ({
+    discipline: await teachingService.updateDiscipline(
+      scope(r),
+      r.params.id,
+      updateDisciplineSchema.parse(r.body)
+    ),
+  }));
+
+  fastify.delete('/disciplines/:id', canWrite, async (r, reply) => {
+    await teachingService.removeDiscipline(scope(r), r.params.id);
+    return reply.code(204).send();
+  });
+
+  /* -------------------------------------------------------------- unités */
+
+  fastify.get('/unites', canRead, async (r) =>
+    teachingService.listUnites(scope(r), unitesQuery.parse(r.query)));
+
+  fastify.post('/unites', canWrite, async (r, reply) => {
+    const unite = await teachingService.createUnite(scope(r), createUniteSchema.parse(r.body));
+    return reply.code(201).send({ unite });
+  });
+
+  fastify.put('/unites/:id', canWrite, async (r) => ({
+    unite: await teachingService.updateUnite(scope(r), r.params.id, updateUniteSchema.parse(r.body)),
+  }));
+
+  fastify.delete('/unites/:id', canWrite, async (r, reply) => {
+    await teachingService.removeUnite(scope(r), r.params.id);
+    return reply.code(204).send();
+  });
 
   /* ------------------------------------------------------------ matières */
 
@@ -73,7 +122,7 @@ export default async function teachingRoutes(fastify) {
     return reply.code(204).send();
   });
 
-  /* ------------------------------------------------------------ mon service */
+  /* ---------------------------------------------------------- mon service */
 
   /**
    * Les classes que L'UTILISATEUR CONNECTÉ a le droit d'ouvrir.
