@@ -17,6 +17,19 @@
  */
 import { prisma } from '../db/index.js';
 
+/**
+ * Les rôles de l'établissement.
+ *
+ * Ce sont les fonctions RÉELLES d'une école, telles qu'elles nous ont été
+ * données. Les sept premiers slugs sont ceux d'origine : ils sont conservés
+ * intacts parce que `User.role` les stocke en clair et que du code s'y réfère
+ * (`ROLES.ADMIN` au démarrage, `ROLES.PARENT` par défaut à la création d'un
+ * compte). Seul leur LIBELLÉ change, pour dire le métier plutôt que le code.
+ *
+ * `parent` ne figure pas dans la liste de l'école, mais il reste : c'est le
+ * rôle par défaut de tout compte créé, et le retirer casserait la création
+ * d'utilisateurs. Il n'ouvre rien d'autre que sa propre fiche.
+ */
 export const ROLES = Object.freeze({
   ADMIN: 'admin',
   DIRECTION: 'direction',
@@ -25,6 +38,20 @@ export const ROLES = Object.freeze({
   ACCOUNTANT: 'accountant',
   TRANSPORT: 'transport',
   PARENT: 'parent',
+  // Les fonctions ajoutées à la demande de l'établissement.
+  RESPONSABLE_FINANCIER: 'responsable_financier',
+  ASSISTANT_FINANCIER_PEDAGO: 'assistant_financier_pedago',
+  RESPONSABLE_PEDAGOGIQUE: 'responsable_pedagogique',
+  ASSISTANT: 'assistant',
+  EDUCATRICE: 'educatrice',
+  ASSISTANT_RH: 'assistant_rh',
+  COMMUNICATION: 'communication',
+  SURVEILLANT_GENERAL: 'surveillant_general',
+  CENSEUR: 'censeur',
+  AGENT_SORTIE: 'agent_sortie',
+  RESPONSABLE_IT: 'responsable_it',
+  RESPONSABLE_ETAGE: 'responsable_etage',
+  ADMISSION: 'admission',
 });
 
 /**
@@ -212,17 +239,182 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   ],
   [ROLES.TRANSPORT]: ['student:read', 'transport:read', 'transport:write'],
   [ROLES.PARENT]: ['self:read'],
+
+  // ---------------------------------------------------------------------
+  // Les fonctions ajoutées à la demande de l'établissement.
+  //
+  // Principe tenu partout : on part du GESTE quotidien de la personne, et on
+  // n'accorde rien « au cas où ». Un droit accordé par confort se remarque le
+  // jour où il a servi à quelque chose qu'on ne voulait pas.
+  //
+  // Ces listes ne servent qu'à l'amorçage. Une fois créées, les permissions se
+  // règlent depuis Rôles & accès, école par école — c'est la base qui fait foi.
+  // ---------------------------------------------------------------------
+
+  // Le chef de la finance : tout le module, y compris les gestes lourds.
+  [ROLES.RESPONSABLE_FINANCIER]: [
+    'student:read',
+    'level:read',
+    'academicYear:read',
+    'bankAccount:read',
+    'bankAccount:write',
+    'finance:read',
+    'finance:write',
+    'finance:discountAdmin',
+    'finance:avoir',
+    'finance:validate',
+  ],
+  // À cheval sur les deux métiers : encaisse, et suit les dossiers d'admission.
+  // Sans les gestes lourds — ni avoir, ni validation.
+  [ROLES.ASSISTANT_FINANCIER_PEDAGO]: [
+    'student:read',
+    'class:read',
+    'preinscription:read',
+    'preinscription:write',
+    'enrollment:read',
+    'finance:read',
+    'finance:write',
+  ],
+  // Le chef de la pédagogie : les élèves, les classes, la vie scolaire.
+  // Aucun accès à l'argent.
+  [ROLES.RESPONSABLE_PEDAGOGIQUE]: [
+    'employee:read',
+    'level:read',
+    'academicYear:read',
+    'student:read',
+    'student:write',
+    'class:read',
+    'class:write',
+    'class:delete',
+    'enrollment:read',
+    'enrollment:write',
+    'evaluation:read',
+    'evaluation:write',
+    'attendance:read',
+    'attendance:write',
+  ],
+  // Secrétariat : reçoit les familles, monte les dossiers, ne touche pas
+  // à l'argent.
+  [ROLES.ASSISTANT]: [
+    'student:read',
+    'class:read',
+    'preinscription:read',
+    'preinscription:write',
+    'enrollment:read',
+  ],
+  [ROLES.EDUCATRICE]: [
+    'student:read',
+    'class:read',
+    'attendance:read',
+    'attendance:write',
+  ],
+  // Les dossiers du personnel, et rien d'autre : ni élèves, ni argent.
+  [ROLES.ASSISTANT_RH]: [
+    'employee:read',
+    'employee:write',
+    'user:read',
+  ],
+  // En lecture seule sur les personnes : le module Communication n'existe pas
+  // encore, et accorder des écritures qui n'ouvrent aucun écran serait accorder
+  // un droit qu'on croit donner.
+  [ROLES.COMMUNICATION]: [
+    'student:read',
+    'class:read',
+    'preinscription:read',
+  ],
+  [ROLES.SURVEILLANT_GENERAL]: [
+    'student:read',
+    'class:read',
+    'enrollment:read',
+    'attendance:read',
+    'attendance:write',
+  ],
+  // Le censeur arbitre la scolarité : il corrige un dossier et une classe.
+  [ROLES.CENSEUR]: [
+    'level:read',
+    'academicYear:read',
+    'student:read',
+    'student:write',
+    'class:read',
+    'class:write',
+    'evaluation:read',
+    'evaluation:write',
+    'attendance:read',
+    'attendance:write',
+  ],
+  // Contrôle les sorties : il lui faut reconnaître un élève et sa classe,
+  // rien de plus.
+  [ROLES.AGENT_SORTIE]: [
+    'student:read',
+    'class:read',
+    'attendance:read',
+  ],
+  // L'informatique gère les comptes et la structure, PAS l'argent ni les
+  // dossiers d'élèves : administrer un système ne donne pas à en lire le
+  // contenu.
+  [ROLES.RESPONSABLE_IT]: [
+    'role:read',
+    'role:write',
+    'user:read',
+    'user:write',
+    'school:read',
+    'site:read',
+    'site:write',
+    'room:read',
+    'room:write',
+    'level:read',
+    'academicYear:read',
+  ],
+  [ROLES.RESPONSABLE_ETAGE]: [
+    'student:read',
+    'class:read',
+    'attendance:read',
+    'attendance:write',
+  ],
+  // L'admission monte le dossier jusqu'à la facture. `finance:read` lui permet
+  // de LA VOIR ; encaisser reste le métier de la caisse.
+  [ROLES.ADMISSION]: [
+    'level:read',
+    'academicYear:read',
+    'preinscription:read',
+    'preinscription:write',
+    'student:read',
+    'student:write',
+    'enrollment:read',
+    'enrollment:write',
+    'class:read',
+    'finance:read',
+  ],
 });
 
-/** Human-readable labels for the system roles (used when seeding). */
+/**
+ * Le nom que l'école donne à chaque fonction.
+ *
+ * C'est ce que lit l'utilisateur ; le slug ne sort jamais de la base. Les
+ * libellés étaient en anglais (« Accountant », « Teacher ») dans un produit
+ * entièrement en français.
+ */
 export const ROLE_LABELS = Object.freeze({
-  [ROLES.ADMIN]: 'Administrator',
-  [ROLES.DIRECTION]: 'Direction',
-  [ROLES.TEACHER]: 'Teacher',
-  [ROLES.ENCADRANT]: 'Encadrant',
-  [ROLES.ACCOUNTANT]: 'Accountant',
-  [ROLES.TRANSPORT]: 'Transport',
+  [ROLES.ADMIN]: 'Administrateur',
+  [ROLES.DIRECTION]: 'Direction Générale',
+  [ROLES.TEACHER]: 'Professeur',
+  [ROLES.ENCADRANT]: 'Encadrant pédagogique',
+  [ROLES.ACCOUNTANT]: 'Agent Financier (caissier)',
+  [ROLES.TRANSPORT]: 'Agent de transport',
   [ROLES.PARENT]: 'Parent',
+  [ROLES.RESPONSABLE_FINANCIER]: 'Responsable financier',
+  [ROLES.ASSISTANT_FINANCIER_PEDAGO]: 'Assistant Financier & Pédagogique',
+  [ROLES.RESPONSABLE_PEDAGOGIQUE]: 'Responsable Pédagogique',
+  [ROLES.ASSISTANT]: 'Assistant',
+  [ROLES.EDUCATRICE]: 'Educatrice',
+  [ROLES.ASSISTANT_RH]: 'Assistant(e) RH',
+  [ROLES.COMMUNICATION]: 'Communication',
+  [ROLES.SURVEILLANT_GENERAL]: 'Surveillant général',
+  [ROLES.CENSEUR]: 'Censeur',
+  [ROLES.AGENT_SORTIE]: 'Agent de sortie',
+  [ROLES.RESPONSABLE_IT]: 'Responsable IT',
+  [ROLES.RESPONSABLE_ETAGE]: 'Resp-étage',
+  [ROLES.ADMISSION]: 'Admission',
 });
 
 // ---------------------------------------------------------------------------
