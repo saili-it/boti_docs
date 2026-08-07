@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Layers3, BookOpen, UserCheck, Plus, Trash2, X, Search, Save, Info, Star,
+  Layers3, BookOpen, UserCheck, Plus, Trash2, X, Save, FileSpreadsheet, ImageIcon, Info,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { downloadCsv } from '@/lib/csv';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource, classesResource, employeesResource } from '@/lib/resources';
@@ -31,22 +32,16 @@ import { disciplines, unites, subjects, assignments } from './teaching.api';
  * d'enregistrement, et ne s'allume que si elle a changé.
  */
 const TABS = [
-  { key: 'unites', label: "Unités d'enseignement", icon: Layers3, hint: "Ce que l'emploi du temps affiche et colore." },
-  { key: 'matieres', label: 'Matières', icon: BookOpen, hint: 'Le détail de chaque unité — ce qui reçoit une note.' },
-  { key: 'service', label: 'Service des enseignants', icon: UserCheck, hint: 'Qui enseigne quoi, à quelle classe.' },
+  { key: 'unites', label: "Unités d'enseignement", icon: Layers3 },
+  { key: 'matieres', label: 'Matières', icon: BookOpen },
+  { key: 'service', label: 'Service des enseignants', icon: UserCheck },
 ];
 
 export default function ReferentielPedagogiquePage() {
   const [active, setActive] = useState('unites');
-  const current = TABS.find((t) => t.key === active) ?? TABS[0];
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">Référentiel pédagogique</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">{current.hint}</p>
-      </div>
-
       <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
@@ -71,7 +66,9 @@ export default function ReferentielPedagogiquePage() {
   );
 }
 
-/** Un interrupteur, comme sur l'écran de référence. */
+/* ------------------------------------------------------- pièces communes -- */
+
+/** L'interrupteur vert de l'écran de référence. */
 function Toggle({ checked, onChange, disabled, title }) {
   return (
     <button
@@ -82,54 +79,100 @@ function Toggle({ checked, onChange, disabled, title }) {
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-        checked ? 'bg-green-500' : 'bg-muted-foreground/30',
+        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors',
+        checked ? 'bg-emerald-400' : 'bg-gray-300',
         disabled && 'cursor-not-allowed opacity-60'
       )}
     >
       <span
         className={cn(
-          'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[1.15rem]' : 'translate-x-0.5'
+          'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
+          checked ? 'translate-x-[1.4rem]' : 'translate-x-0.5'
         )}
       />
     </button>
   );
 }
 
-/**
- * Le nombre de titres Massar manquants.
- *
- * Affiché en tête des deux onglets, comme sur la plateforme de référence : cette
- * colonne est ce qui bloquera l'export des notes, et on préfère le dire des mois
- * à l'avance plutôt qu'au moment de l'export.
- */
-function MassarWarning({ missing, total, what }) {
-  if (!missing) return null;
+/** Le bouton d'enregistrement d'une ligne — rond, sombre, une disquette. */
+function SaveButton({ disabled, onClick }) {
   return (
-    <p className="text-sm text-amber-600">
-      {missing} {what}{missing > 1 ? 's' : ''} sur {total} sans titre Massar. Cette information est
-      nécessaire à l'export des notes.
-    </p>
+    <button
+      type="button"
+      title="Enregistrer"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#0f1b3d] text-white transition-opacity',
+        disabled ? 'cursor-not-allowed opacity-30' : 'hover:opacity-90'
+      )}
+    >
+      <Save className="h-4 w-4" />
+    </button>
   );
 }
+
+/**
+ * L'en-tête : le titre, l'avertissement Massar, et les deux boutons.
+ *
+ * L'avertissement est en ROUGE et permanent tant qu'il reste des titres Massar
+ * à renseigner. C'est le choix de la plateforme de référence, et il est bon :
+ * cette colonne bloquera l'export des notes en fin de trimestre, et on préfère
+ * le dire des mois à l'avance plutôt que le jour où l'export échoue.
+ */
+function GestionHeader({ title, missing, total, what, onAdd, onExport, canWrite, addLabel }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight">{title}</h1>
+        {missing > 0 && (
+          <p className="mt-1 text-sm text-red-600">
+            {missing} {what}{missing > 1 ? 's' : ''} active{missing > 1 ? 's' : ''} sans la colonne
+            Massar. Cette information est nécessaire pour l'export des notes.
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        {canWrite && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0f1b3d] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" /> {addLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onExport}
+          disabled={!total}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted/60 disabled:opacity-50"
+        >
+          <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Les colonnes sont séparées par un filet, comme sur les captures. */
+const COL = 'border-l border-border/60 first:border-l-0';
+const HEAD = cn(COL, 'text-center font-semibold text-foreground');
 
 /* --------------------------------------------------------------- unités -- */
 
 function UnitesTab() {
   const canWrite = useAuthStore((s) => s.can('teaching:write'));
   const { data: famData } = disciplines.useList();
-  const [q, setQ] = useState('');
-  const [disciplineId, setDisciplineId] = useState('');
   const [adding, setAdding] = useState(false);
 
-  const { data, isLoading } = unites.useList({ q, disciplineId });
+  const { data, isLoading } = unites.useList();
   const update = unites.useUpdate();
   const remove = unites.useRemove();
 
-  const rows = data?.unites ?? [];
+  const rows = useMemo(() => data?.unites ?? [], [data]);
   const families = famData?.disciplines ?? [];
-  const missing = rows.filter((u) => !u.labelMassar).length;
+  const missing = rows.filter((u) => u.isActive && !u.labelMassar).length;
 
   const del = (u) => {
     const n = u._count?.subjects ?? 0;
@@ -143,33 +186,28 @@ function UnitesTab() {
     });
   };
 
+  const exportCsv = () =>
+    downloadCsv(
+      'unites-enseignement',
+      ['Intitulé', 'Intitulé (Arabe)', 'Intitulé (Massar)', 'Discipline', 'RTL', 'Couleur fond', 'Couleur texte', 'Actif'],
+      rows.map((u) => [
+        u.labelFr, u.labelAr, u.labelMassar, u.discipline?.label,
+        u.isRtl ? 'oui' : 'non', u.colorBg, u.colorText, u.isActive ? 'oui' : 'non',
+      ])
+    );
+
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="min-w-52 flex-1 space-y-1">
-            <Label className="text-xs">Rechercher</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Arabe, Français…" value={q} onChange={(e) => setQ(e.target.value)} />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Famille</Label>
-            <Select className="w-auto min-w-48" value={disciplineId} onChange={(e) => setDisciplineId(e.target.value)}>
-              <option value="">Toutes les familles</option>
-              {families.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </Select>
-          </div>
-          {canWrite && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus className="h-4 w-4" /> Nouvelle unité
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-
-      <MassarWarning missing={missing} total={rows.length} what="unité" />
+      <GestionHeader
+        title="Gestion des unités d'enseignement"
+        missing={missing}
+        total={rows.length}
+        what="matière"
+        canWrite={canWrite}
+        addLabel="Nouvelle unité"
+        onAdd={() => setAdding(true)}
+        onExport={exportCsv}
+      />
 
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
@@ -178,9 +216,8 @@ function UnitesTab() {
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
             <Layers3 className="h-8 w-8" />
             <p>
-              {q || disciplineId
-                ? 'Aucune unité ne correspond.'
-                : "Aucune unité. Commencez par les grandes matières — Arabe, Français, Mathématiques — puis détaillez-les dans l'onglet Matières."}
+              Aucune unité. Commencez par les grandes matières — Arabe, Français, Mathématiques —
+              puis détaillez-les dans l'onglet Matières.
             </p>
           </CardContent>
         </Card>
@@ -189,15 +226,16 @@ function UnitesTab() {
           <CardContent className="overflow-x-auto p-0">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Intitulé</TableHead>
-                  <TableHead>Intitulé (arabe)</TableHead>
-                  <TableHead>Titre Massar</TableHead>
-                  <TableHead>Famille</TableHead>
-                  <TableHead className="text-center">RTL</TableHead>
-                  <TableHead className="text-center">Couleurs EDT</TableHead>
-                  <TableHead className="text-center">Actif</TableHead>
-                  <TableHead />
+                <TableRow className="bg-muted/30">
+                  <TableHead className={cn(HEAD, 'w-14')} />
+                  <TableHead className={HEAD}>Intitulé</TableHead>
+                  <TableHead className={HEAD}>Intitulé(Arabe)</TableHead>
+                  <TableHead className={HEAD}>Intitulé(Massar)</TableHead>
+                  <TableHead className={HEAD}>Discipline</TableHead>
+                  <TableHead className={cn(HEAD, 'w-16')}>RTL</TableHead>
+                  <TableHead className={cn(HEAD, 'w-56')}>Couleurs EDT</TableHead>
+                  <TableHead className={cn(HEAD, 'w-16')}>Actif</TableHead>
+                  <TableHead className={cn(HEAD, 'w-28')}>Sauvegarder</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -221,7 +259,7 @@ function UnitesTab() {
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Une unité est ce que l'emploi du temps affichera — d'où ses deux couleurs, le fond et le
         texte : un fond sombre demande un texte clair, et un contraste choisi au hasard rend la
-        grille illisible. <strong>RTL</strong> indique une unité qui s'écrit de droite à gauche.
+        grille illisible. <strong>RTL</strong> marque une unité qui s'écrit de droite à gauche.
       </p>
 
       {adding && <UniteDialog families={families} onClose={() => setAdding(false)} />}
@@ -260,85 +298,50 @@ function UniteRow({ unite, families, canWrite, save, onDelete }) {
     );
 
   return (
-    <TableRow className={form.isActive ? '' : 'opacity-60'}>
-      <TableCell>
-        <Input
-          className="min-w-36"
-          value={form.labelFr ?? ''}
-          disabled={!canWrite}
-          onChange={(e) => set('labelFr')(e.target.value)}
-        />
+    <TableRow className={cn('align-middle', form.isActive ? '' : 'opacity-60')}>
+      <TableCell className={cn(COL, 'text-center')}>
+        {/* La vignette de l'unité. Le téléversement viendra avec le module
+            Documents ; l'emplacement est là pour que la colonne existe déjà. */}
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+          <ImageIcon className="h-4 w-4" />
+        </span>
       </TableCell>
-      <TableCell>
-        <Input
-          dir="rtl"
-          className="min-w-36"
-          value={form.labelAr ?? ''}
-          disabled={!canWrite}
-          onChange={(e) => set('labelAr')(e.target.value)}
-        />
+      <TableCell className={COL}>
+        <Input className="min-w-36" value={form.labelFr ?? ''} disabled={!canWrite}
+          onChange={(e) => set('labelFr')(e.target.value)} />
       </TableCell>
-      <TableCell>
-        <Input
-          className="min-w-32"
-          placeholder="Titre Massar"
-          value={form.labelMassar ?? ''}
-          disabled={!canWrite}
-          onChange={(e) => set('labelMassar')(e.target.value)}
-        />
+      <TableCell className={COL}>
+        <Input dir="rtl" className="min-w-36" value={form.labelAr ?? ''} disabled={!canWrite}
+          onChange={(e) => set('labelAr')(e.target.value)} />
       </TableCell>
-      <TableCell>
-        <Select
-          className="min-w-40"
-          value={form.disciplineId ?? ''}
-          disabled={!canWrite}
-          onChange={(e) => set('disciplineId')(e.target.value)}
-        >
-          <option value="">—</option>
+      <TableCell className={COL}>
+        <Input className="min-w-32" placeholder="Titre Massar" value={form.labelMassar ?? ''}
+          disabled={!canWrite} onChange={(e) => set('labelMassar')(e.target.value)} />
+      </TableCell>
+      <TableCell className={COL}>
+        <Select className="min-w-40" value={form.disciplineId ?? ''} disabled={!canWrite}
+          onChange={(e) => set('disciplineId')(e.target.value)}>
+          <option value="">Discipline</option>
           {families.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
         </Select>
       </TableCell>
-      <TableCell className="text-center">
-        <Toggle
-          checked={form.isRtl}
-          disabled={!canWrite}
-          onChange={set('isRtl')}
-          title="Écriture de droite à gauche"
-        />
+      <TableCell className={cn(COL, 'text-center')}>
+        <Toggle checked={form.isRtl} disabled={!canWrite} onChange={set('isRtl')}
+          title="Écriture de droite à gauche" />
       </TableCell>
-      <TableCell>
-        <div className="flex items-center justify-center gap-1.5">
-          <ColorField
-            value={form.colorBg}
-            disabled={!canWrite}
-            onChange={set('colorBg')}
-            title="Couleur de fond"
-          />
-          <ColorField
-            value={form.colorText}
-            disabled={!canWrite}
-            onChange={set('colorText')}
-            title="Couleur du texte"
-          />
-          {/* L'aperçu vaut mieux que deux codes hexadécimaux : c'est ainsi que
-              le bloc apparaîtra dans l'emploi du temps. */}
-          <span
-            className="ml-1 rounded px-2 py-0.5 text-xs font-medium"
-            style={{ background: form.colorBg || '#e5e7eb', color: form.colorText || '#111827' }}
-          >
-            {form.labelFr || 'Aperçu'}
-          </span>
+      <TableCell className={COL}>
+        <div className="flex items-center justify-center gap-2">
+          <ColorField value={form.colorBg} disabled={!canWrite} onChange={set('colorBg')} title="Couleur de fond" />
+          <ColorField value={form.colorText} disabled={!canWrite} onChange={set('colorText')} title="Couleur du texte" />
         </div>
       </TableCell>
-      <TableCell className="text-center">
+      <TableCell className={cn(COL, 'text-center')}>
         <Toggle checked={form.isActive} disabled={!canWrite} onChange={set('isActive')} />
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className={cn(COL, 'text-center')}>
         {canWrite && (
-          <div className="flex justify-end gap-1">
-            <Button size="sm" disabled={!dirty || save.isPending} onClick={submit} title="Enregistrer">
-              <Save className="h-3.5 w-3.5" />
-            </Button>
+          <div className="flex items-center justify-center gap-1">
+            <SaveButton disabled={!dirty || save.isPending} onClick={submit} />
             <Button variant="ghost" size="icon" title="Supprimer" onClick={onDelete}>
               <Trash2 className="h-3.5 w-3.5 text-destructive" />
             </Button>
@@ -349,18 +352,33 @@ function UniteRow({ unite, families, canWrite, save, onDelete }) {
   );
 }
 
-/** Un sélecteur de couleur doublé de son code — l'un pour choisir, l'autre pour coller. */
+/**
+ * Une pastille de couleur suivie de son code.
+ *
+ * Les deux, parce qu'ils servent à deux gestes différents : la pastille pour
+ * choisir à l'œil, le code pour coller celui de la charte de l'école.
+ */
 function ColorField({ value, onChange, disabled, title }) {
   return (
-    <label className="inline-flex items-center gap-1" title={title}>
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-1.5 py-1"
+      title={title}
+    >
       <input
         type="color"
         value={value || '#ffffff'}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="h-6 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
+        className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
       />
-    </label>
+      <input
+        value={value || ''}
+        disabled={disabled}
+        placeholder="#______"
+        onChange={(e) => onChange(e.target.value)}
+        className="w-[4.75rem] border-0 bg-transparent p-0 font-mono text-xs outline-none"
+      />
+    </span>
   );
 }
 
@@ -399,37 +417,38 @@ function UniteDialog({ families, onClose }) {
             <Input autoFocus value={form.labelFr} onChange={set('labelFr')} placeholder="Français" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Intitulé (arabe)</Label>
+            <Label className="text-xs">Intitulé (Arabe)</Label>
             <Input dir="rtl" value={form.labelAr} onChange={set('labelAr')} placeholder="وحدة اللغة الفرنسية" />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <Label className="text-xs">Titre Massar</Label>
+            <Label className="text-xs">Intitulé (Massar)</Label>
             <Input value={form.labelMassar} onChange={set('labelMassar')} placeholder="Optionnel" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Famille</Label>
+            <Label className="text-xs">Discipline</Label>
             <Select value={form.disciplineId} onChange={set('disciplineId')}>
-              <option value="">—</option>
+              <option value="">Discipline</option>
               {families.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
             </Select>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-end gap-5">
           <div className="space-y-1">
-            <Label className="text-xs">Couleurs dans l'emploi du temps</Label>
+            <Label className="text-xs">Couleurs EDT</Label>
             <div className="flex items-center gap-2">
               <ColorField value={form.colorBg} onChange={(v) => setForm((f) => ({ ...f, colorBg: v }))} title="Fond" />
               <ColorField value={form.colorText} onChange={(v) => setForm((f) => ({ ...f, colorText: v }))} title="Texte" />
-              <span className="rounded px-2 py-0.5 text-xs font-medium" style={{ background: form.colorBg, color: form.colorText }}>
+              <span className="rounded px-2 py-1 text-xs font-medium"
+                style={{ background: form.colorBg, color: form.colorText }}>
                 {form.labelFr || 'Aperçu'}
               </span>
             </div>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 pb-1 text-sm">
             <Toggle checked={form.isRtl} onChange={(v) => setForm((f) => ({ ...f, isRtl: v }))} />
-            Écriture de droite à gauche
+            RTL
           </label>
         </div>
       </div>
@@ -450,11 +469,9 @@ function UniteDialog({ families, onClose }) {
 function MatieresTab() {
   const canWrite = useAuthStore((s) => s.can('teaching:write'));
   const { data: uniteData } = unites.useList();
-  const [uniteId, setUniteId] = useState('');
-  const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
 
-  const { data, isLoading } = subjects.useList({ uniteId, q });
+  const { data, isLoading } = subjects.useList();
   const update = subjects.useUpdate();
   const remove = subjects.useRemove();
 
@@ -462,10 +479,14 @@ function MatieresTab() {
   // requête n'a rien retourné, ce qui relancerait le regroupement en boucle.
   const rows = useMemo(() => data?.subjects ?? [], [data]);
   const allUnites = uniteData?.unites ?? [];
-  const missing = rows.filter((s) => !s.labelMassar).length;
+  const missing = rows.filter((s) => s.isActive && !s.labelMassar).length;
 
-  // Groupées par unité, comme sur l'écran de référence : c'est ainsi qu'un
-  // référentiel de 185 lignes se lit.
+  /**
+   * Groupées par unité, et l'unité n'est écrite QU'UNE FOIS, sur la première
+   * ligne de son groupe — c'est la mise en page de la référence, et elle a
+   * raison : répéter « Français » sur huit lignes consécutives n'apprend rien
+   * et fait perdre la structure de l'œil.
+   */
   const groups = useMemo(() => {
     const by = new Map();
     for (const s of rows) {
@@ -482,33 +503,28 @@ function MatieresTab() {
       onError: (e) => toast.error(e.message || 'Échec'),
     });
 
+  const exportCsv = () =>
+    downloadCsv(
+      'matieres-enseignement',
+      ['Unité', 'ID Matière', 'Intitulé', 'Intitulé (Arabe)', 'Colonne Massar', 'Principale', 'Actif'],
+      rows.map((s) => [
+        s.unite?.labelFr, s.ref, s.labelFr, s.labelAr, s.labelMassar,
+        s.isPrincipale ? 'oui' : 'non', s.isActive ? 'oui' : 'non',
+      ])
+    );
+
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="space-y-1">
-            <Label className="text-xs">Unité</Label>
-            <Select className="w-auto min-w-44" value={uniteId} onChange={(e) => setUniteId(e.target.value)}>
-              <option value="">Toutes les unités</option>
-              {allUnites.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
-            </Select>
-          </div>
-          <div className="min-w-52 flex-1 space-y-1">
-            <Label className="text-xs">Rechercher</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Lecture, dictée…" value={q} onChange={(e) => setQ(e.target.value)} />
-            </div>
-          </div>
-          {canWrite && (
-            <Button onClick={() => setAdding(true)} disabled={!allUnites.length}>
-              <Plus className="h-4 w-4" /> Nouvelle matière
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-
-      <MassarWarning missing={missing} total={rows.length} what="matière" />
+      <GestionHeader
+        title="Gestion des matières d'enseignement :"
+        missing={missing}
+        total={rows.length}
+        what="matière"
+        canWrite={canWrite && allUnites.length > 0}
+        addLabel="Nouvelle matière"
+        onAdd={() => setAdding(true)}
+        onExport={exportCsv}
+      />
 
       {!allUnites.length ? (
         <Card>
@@ -522,70 +538,59 @@ function MatieresTab() {
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
             <BookOpen className="h-8 w-8" />
-            <p>{q || uniteId ? 'Aucune matière ne correspond.' : 'Aucune matière définie.'}</p>
+            <p>Aucune matière définie.</p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {groups.map(({ unite, rows: groupRows }) => (
-            <Card key={unite?.id ?? '—'} className="overflow-hidden">
-              <CardContent className="p-0">
-                <div className="flex items-center gap-2 border-b border-border/60 px-5 py-3">
-                  <span
-                    className="rounded px-2 py-0.5 text-xs font-semibold"
-                    style={{ background: unite?.colorBg || '#e5e7eb', color: unite?.colorText || '#111827' }}
-                  >
-                    {unite?.labelFr ?? 'Sans unité'}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {unite?.discipline?.label ?? '—'} · {groupRows.length} matière{groupRows.length > 1 ? 's' : ''}
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-20">N°</TableHead>
-                        <TableHead>Intitulé</TableHead>
-                        <TableHead>Intitulé (arabe)</TableHead>
-                        <TableHead>Titre Massar</TableHead>
-                        <TableHead className="text-center">Principale</TableHead>
-                        <TableHead className="text-center">Actif</TableHead>
-                        <TableHead />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {groupRows.map((s) => (
-                        <MatiereRow
-                          key={s.id}
-                          subject={s}
-                          canWrite={canWrite}
-                          save={update}
-                          onDelete={() => del(s)}
-                        />
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card className="overflow-hidden">
+          <CardContent className="overflow-x-auto p-0">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/30">
+                  <TableHead className={cn(HEAD, 'w-40')}>Unité</TableHead>
+                  <TableHead className={cn(HEAD, 'w-24')}>ID Matière</TableHead>
+                  <TableHead className={HEAD}>Intitulé</TableHead>
+                  <TableHead className={HEAD}>Intitulé (Arabe)</TableHead>
+                  <TableHead className={HEAD}>Colonne Massar</TableHead>
+                  <TableHead className={cn(HEAD, 'w-24')}>Principale</TableHead>
+                  <TableHead className={cn(HEAD, 'w-16')}>Actif</TableHead>
+                  <TableHead className={cn(HEAD, 'w-28')}>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {groups.flatMap(({ unite, rows: groupRows }) =>
+                  groupRows.map((s, i) => (
+                    <MatiereRow
+                      key={s.id}
+                      subject={s}
+                      // L'unité n'apparaît que sur la première ligne du groupe.
+                      unite={i === 0 ? unite : null}
+                      canWrite={canWrite}
+                      save={update}
+                      onDelete={() => del(s)}
+                    />
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
 
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Le <strong>numéro</strong> est attribué par le produit et ne se réutilise pas : c'est celui
-        que les enseignants recopient sur leurs documents. <strong>Principale</strong> marque la
-        matière qui porte le nom de son unité — « Français » parmi lecture, dictée et vocabulaire.
+        L'<strong>ID Matière</strong> est attribué par le produit et ne se réutilise pas : c'est
+        celui que les enseignants recopient sur leurs documents. <strong>Principale</strong> marque
+        la matière qui porte le nom de son unité — « Français » parmi lecture, dictée et
+        vocabulaire.
       </p>
 
-      {adding && <MatiereDialog unites={allUnites} defaultUniteId={uniteId} onClose={() => setAdding(false)} />}
+      {adding && <MatiereDialog unites={allUnites} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-function MatiereRow({ subject, canWrite, save, onDelete }) {
+function MatiereRow({ subject, unite, canWrite, save, onDelete }) {
   const [form, setForm] = useState(subject);
   useEffect(() => setForm(subject), [subject]);
 
@@ -610,29 +615,41 @@ function MatiereRow({ subject, canWrite, save, onDelete }) {
     );
 
   return (
-    <TableRow className={form.isActive ? '' : 'opacity-60'}>
-      <TableCell className="font-mono text-sm text-muted-foreground">{subject.ref}</TableCell>
-      <TableCell>
-        <Input className="min-w-36" value={form.labelFr ?? ''} disabled={!canWrite} onChange={(e) => set('labelFr')(e.target.value)} />
+    <TableRow className={cn('align-middle', form.isActive ? '' : 'opacity-60')}>
+      <TableCell className={cn(COL, 'text-center font-semibold')}>
+        {unite ? (
+          <span
+            className="inline-block rounded px-2 py-0.5"
+            style={{ background: unite.colorBg || 'transparent', color: unite.colorText || 'inherit' }}
+          >
+            {unite.labelFr}
+          </span>
+        ) : null}
       </TableCell>
-      <TableCell>
-        <Input dir="rtl" className="min-w-36" value={form.labelAr ?? ''} disabled={!canWrite} onChange={(e) => set('labelAr')(e.target.value)} />
+      <TableCell className={cn(COL, 'text-center font-medium tabular-nums')}>{subject.ref}</TableCell>
+      <TableCell className={COL}>
+        <Input className="min-w-36" value={form.labelFr ?? ''} disabled={!canWrite}
+          onChange={(e) => set('labelFr')(e.target.value)} />
       </TableCell>
-      <TableCell>
-        <Input className="min-w-32" placeholder="Titre Massar" value={form.labelMassar ?? ''} disabled={!canWrite} onChange={(e) => set('labelMassar')(e.target.value)} />
+      <TableCell className={COL}>
+        <Input dir="rtl" className="min-w-36" value={form.labelAr ?? ''} disabled={!canWrite}
+          onChange={(e) => set('labelAr')(e.target.value)} />
       </TableCell>
-      <TableCell className="text-center">
-        <Toggle checked={form.isPrincipale} disabled={!canWrite} onChange={set('isPrincipale')} title="Matière principale de l'unité" />
+      <TableCell className={COL}>
+        <Input className="min-w-32" placeholder="Colonne Massar" value={form.labelMassar ?? ''}
+          disabled={!canWrite} onChange={(e) => set('labelMassar')(e.target.value)} />
       </TableCell>
-      <TableCell className="text-center">
+      <TableCell className={cn(COL, 'text-center')}>
+        <Toggle checked={form.isPrincipale} disabled={!canWrite} onChange={set('isPrincipale')}
+          title="Matière principale de l'unité" />
+      </TableCell>
+      <TableCell className={cn(COL, 'text-center')}>
         <Toggle checked={form.isActive} disabled={!canWrite} onChange={set('isActive')} />
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className={cn(COL, 'text-center')}>
         {canWrite && (
-          <div className="flex justify-end gap-1">
-            <Button size="sm" disabled={!dirty || save.isPending} onClick={submit} title="Enregistrer">
-              <Save className="h-3.5 w-3.5" />
-            </Button>
+          <div className="flex items-center justify-center gap-1">
+            <SaveButton disabled={!dirty || save.isPending} onClick={submit} />
             <Button variant="ghost" size="icon" title="Supprimer" onClick={onDelete}>
               <Trash2 className="h-3.5 w-3.5 text-destructive" />
             </Button>
@@ -643,11 +660,10 @@ function MatiereRow({ subject, canWrite, save, onDelete }) {
   );
 }
 
-function MatiereDialog({ unites: list, defaultUniteId, onClose }) {
+function MatiereDialog({ unites: list, onClose }) {
   const create = subjects.useCreate();
   const [form, setForm] = useState({
-    uniteId: defaultUniteId || list[0]?.id || '',
-    labelFr: '', labelAr: '', labelMassar: '', isPrincipale: false,
+    uniteId: list[0]?.id || '', labelFr: '', labelAr: '', labelMassar: '', isPrincipale: false,
   });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -662,7 +678,7 @@ function MatiereDialog({ unites: list, defaultUniteId, onClose }) {
       },
       {
         onSuccess: (res) => {
-          toast.success(`Matière créée sous le n° ${res?.subject?.ref ?? ''}`);
+          toast.success(`Matière créée sous l'ID ${res?.subject?.ref ?? ''}`);
           onClose?.();
         },
         onError: (e) => toast.error(e.message || 'Échec'),
@@ -671,7 +687,7 @@ function MatiereDialog({ unites: list, defaultUniteId, onClose }) {
 
   return (
     <Dialog open onClose={onClose} className="max-w-lg">
-      <DialogHeader title="Nouvelle matière" description="Le numéro est attribué automatiquement." />
+      <DialogHeader title="Nouvelle matière" description="L'ID est attribué automatiquement." />
       <div className="space-y-3">
         <div className="space-y-1">
           <Label className="text-xs">Unité</Label>
@@ -685,19 +701,17 @@ function MatiereDialog({ unites: list, defaultUniteId, onClose }) {
             <Input autoFocus value={form.labelFr} onChange={set('labelFr')} placeholder="Lecture" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Intitulé (arabe)</Label>
+            <Label className="text-xs">Intitulé (Arabe)</Label>
             <Input dir="rtl" value={form.labelAr} onChange={set('labelAr')} />
           </div>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Titre Massar</Label>
+          <Label className="text-xs">Colonne Massar</Label>
           <Input value={form.labelMassar} onChange={set('labelMassar')} placeholder="Optionnel" />
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <Toggle checked={form.isPrincipale} onChange={(v) => setForm((f) => ({ ...f, isPrincipale: v }))} />
-          <span className="flex items-center gap-1">
-            <Star className="h-3.5 w-3.5" /> Matière principale de l'unité
-          </span>
+          Matière principale de l'unité
         </label>
       </div>
       <DialogFooter>
@@ -731,7 +745,7 @@ function ServiceTab() {
   const yearId = academicYearId || currentYear?.id || '';
   const { data, isLoading } = assignments.useList({ academicYearId: yearId, employeeId });
   const remove = assignments.useRemove();
-  const rows = data?.assignments ?? [];
+  const rows = useMemo(() => data?.assignments ?? [], [data]);
 
   const yearClasses = useMemo(
     () => (classes ?? []).filter((c) => !yearId || c.academicYearId === yearId),
@@ -744,8 +758,29 @@ function ServiceTab() {
       onError: (e) => toast.error(e.message || 'Échec'),
     });
 
+  const exportCsv = () =>
+    downloadCsv(
+      'service-enseignants',
+      ['Enseignant', 'Classe', 'Niveau', 'Enseigne', 'Heures/semaine'],
+      rows.map((a) => [
+        `${a.employee?.lastName ?? ''} ${a.employee?.firstName ?? ''}`.trim(),
+        a.class?.displayName, a.class?.level?.labelFr, a.what, a.weeklyHours,
+      ])
+    );
+
   return (
     <div className="space-y-4">
+      <GestionHeader
+        title="Service des enseignants :"
+        missing={0}
+        total={rows.length}
+        what="affectation"
+        canWrite={canWrite && yearClasses.length > 0}
+        addLabel="Affecter un enseignant"
+        onAdd={() => setAdding(true)}
+        onExport={exportCsv}
+      />
+
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 p-4">
           <div className="space-y-1">
@@ -763,11 +798,6 @@ function ServiceTab() {
               ))}
             </Select>
           </div>
-          {canWrite && (
-            <Button onClick={() => setAdding(true)} disabled={!yearClasses.length}>
-              <Plus className="h-4 w-4" /> Affecter un enseignant
-            </Button>
-          )}
         </CardContent>
       </Card>
 
@@ -789,31 +819,31 @@ function ServiceTab() {
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          <CardContent className="p-0">
+          <CardContent className="overflow-x-auto p-0">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Enseignant</TableHead>
-                  <TableHead>Classe</TableHead>
-                  <TableHead>Enseigne</TableHead>
-                  <TableHead className="text-right">Heures / semaine</TableHead>
-                  <TableHead />
+                <TableRow className="bg-muted/30">
+                  <TableHead className={HEAD}>Enseignant</TableHead>
+                  <TableHead className={HEAD}>Classe</TableHead>
+                  <TableHead className={HEAD}>Enseigne</TableHead>
+                  <TableHead className={cn(HEAD, 'w-32')}>Heures / semaine</TableHead>
+                  <TableHead className={cn(HEAD, 'w-20')}>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((a) => (
                   <TableRow key={a.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className={cn(COL, 'font-medium')}>
                       {a.employee?.lastName} {a.employee?.firstName}
                       {a.employee?.jobTitle && (
                         <div className="text-xs font-normal text-muted-foreground">{a.employee.jobTitle}</div>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={COL}>
                       {a.class?.displayName ?? '—'}
                       <div className="text-xs text-muted-foreground">{a.class?.level?.labelFr}</div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={COL}>
                       {a.subject ? (
                         <span
                           className="rounded px-2 py-0.5 text-xs font-medium"
@@ -828,10 +858,10 @@ function ServiceTab() {
                         <Badge variant="secondary">Titulaire — toutes les matières</Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
+                    <TableCell className={cn(COL, 'text-center tabular-nums')}>
                       {a.weeklyHours != null ? `${a.weeklyHours} h` : '—'}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className={cn(COL, 'text-center')}>
                       {canWrite && (
                         <Button variant="ghost" size="icon" title="Retirer" onClick={() => del(a)}>
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -907,9 +937,7 @@ function AssignmentDialog({ classes, employees, onClose }) {
           <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
             <option value="">Titulaire — enseigne toutes les matières</option>
             {list.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.unite?.labelFr} — {s.labelFr}
-              </option>
+              <option key={s.id} value={s.id}>{s.unite?.labelFr} — {s.labelFr}</option>
             ))}
           </Select>
           <p className="text-xs text-muted-foreground">
@@ -918,10 +946,8 @@ function AssignmentDialog({ classes, employees, onClose }) {
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Heures par semaine</Label>
-          <Input
-            type="number" min={0} max={60} step="0.5" className="w-32"
-            value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} placeholder="Optionnel"
-          />
+          <Input type="number" min={0} max={60} step="0.5" className="w-32"
+            value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} placeholder="Optionnel" />
         </div>
       </div>
       <DialogFooter>
