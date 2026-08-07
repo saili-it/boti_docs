@@ -45,6 +45,7 @@ import {
   fileRoutes,
   endOfYearRoutes,
   dashboardRoutes,
+  teachingRoutes,
 } from '@boti/schooling';
 import { employeeRoutes } from '@boti/hr';
 
@@ -154,6 +155,7 @@ export async function buildApp(opts = {}) {
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
   await app.register(endOfYearRoutes, { prefix: '/api/end-of-year' });
   await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
+  await app.register(teachingRoutes, { prefix: '/api/teaching' });
   // Signature de la facture (Reçu + création de l'élève) — même préfixe que
   // billing pour garder l'API inchangée.
   await app.register(signingRoutes, { prefix: '/api/billing' });

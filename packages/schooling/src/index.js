@@ -113,3 +113,9 @@ export { endOfYearService } from './services/end-of-year.service.js';
 // Dashboard — aggregated overview (counts, gender, revenue, recent).
 export { default as dashboardRoutes } from './routes/dashboard.routes.js';
 export { dashboardService } from './services/dashboard.service.js';
+
+// Référentiel pédagogique — matières et service des enseignants. C'est aussi la
+// source d'autorisation de la saisie d'absences : `assignedClassIds` en dérive
+// les classes qu'un enseignant a le droit d'ouvrir.
+export { default as teachingRoutes } from './routes/teaching.routes.js';
+export { teachingService } from './services/teaching.service.js';

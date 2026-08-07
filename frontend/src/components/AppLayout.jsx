@@ -9,6 +9,7 @@ import {
   School,
   CalendarDays,
   UserCog,
+  BookOpen,
   ShieldCheck,
   ChevronDown,
   LogOut,
@@ -145,6 +146,14 @@ const SETTINGS_GROUPS = [
     icon: ReceiptText,
     items: [
       { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
+    ],
+  },
+  {
+    key: 'pedagogie',
+    label: 'Pédagogie',
+    icon: BookOpen,
+    items: [
+      { to: '/settings/referentiel-pedagogique', label: 'Matières & enseignement', icon: BookOpen, perm: 'teaching:read' },
     ],
   },
   {

@@ -6,6 +6,7 @@ import DashboardPage from '@/features/dashboard/DashboardPage';
 import GroupsPage from '@/features/structure/GroupsPage';
 import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
+import ReferentielPedagogiquePage from '@/features/schooling/ReferentielPedagogiquePage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
 import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
@@ -101,6 +102,7 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
+        <Route path="/settings/referentiel-pedagogique" element={<ReferentielPedagogiquePage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/tests" element={<TestTemplatesPage />} />
