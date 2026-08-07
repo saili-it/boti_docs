@@ -1,4 +1,4 @@
-import { prisma, NotFoundError, ForbiddenError, round2 } from '@boti/core';
+import { prisma, NotFoundError, ForbiddenError, round2, spreadOverLines } from '@boti/core';
 import { INSCRIPTION_PARTY_SELECT, party, inscriptionSearchFilter, paidAtRange } from './party.js';
 import { REGLEMENT_STATUS } from '../constants/reglement.js';
 
@@ -27,6 +27,65 @@ import { REGLEMENT_STATUS } from '../constants/reglement.js';
  */
 
 const RECEIPT_KIND = { FACTURE: 'facture', SCOLARITE: 'scolarite' };
+
+/**
+ * Les mois réglés, et CE QUE COUVRE chaque somme.
+ *
+ * Le document disait « octobre 2026 — 1 900 DH », et le parent n'avait aucun
+ * moyen de savoir ce que la somme payait. Pire : un mois porte DEUX échéances,
+ * la scolarité et les services, donc le récépissé affichait « octobre 2026 ·
+ * octobre 2026 » — deux fois le même mot pour deux choses différentes.
+ *
+ * Un mois devient donc une ligne, avec le détail de ce qu'elle règle :
+ * scolarité, transport, cantine… La remise y figure aussi, en négatif, parce
+ * qu'un parent qui en bénéficie doit la voir sur le papier qu'il emporte.
+ *
+ * PRO-RATA quand le règlement est partiel : `spreadOverLines` répartit la somme
+ * reçue sur les lignes du mois plutôt que de solder la scolarité en premier.
+ * Un parent qui donne 500 sur un mois de 1 000 n'a pas choisi de payer l'école
+ * et pas le transport — il a donné ce qu'il avait. C'est la même fonction, et
+ * les mêmes tests, que la ventilation des rapports par service.
+ */
+function monthsOf(allocations) {
+  const byMonth = new Map();
+
+  for (const a of allocations ?? []) {
+    const e = a.echeance;
+    if (!e?.label) continue;
+    const key = e.period ? new Date(e.period).getTime() : e.label;
+    if (!byMonth.has(key)) {
+      byMonth.set(key, { label: e.label, period: e.period ?? null, amount: 0, parts: new Map() });
+    }
+    const m = byMonth.get(key);
+    m.amount = round2(m.amount + Number(a.amount));
+
+    // Ce que cette imputation règle, ligne à ligne.
+    const shares = spreadOverLines(Number(a.amount), e.lines ?? []);
+    for (const s of shares) {
+      const label = s.label || (e.kind === 'services' ? 'Services' : 'Scolarité');
+      m.parts.set(label, round2((m.parts.get(label) ?? 0) + s.amount));
+    }
+    // Aucune ligne détaillée (échéance ancienne) : au moins dire la nature.
+    if (!shares.length) {
+      const label = e.kind === 'services' ? 'Services' : 'Scolarité';
+      m.parts.set(label, round2((m.parts.get(label) ?? 0) + Number(a.amount)));
+    }
+  }
+
+  return [...byMonth.values()]
+    .sort((a, b) => new Date(a.period ?? 0) - new Date(b.period ?? 0))
+    .map((m) => ({
+      label: m.label,
+      amount: m.amount,
+      parts: [...m.parts.entries()]
+        .map(([label, amount]) => ({ label, amount }))
+        // La scolarité d'abord, puis les services par montant décroissant :
+        // l'ordre dans lequel un parent lit sa facture.
+        .sort((x, y) =>
+          (x.label === 'Scolarité' ? -1 : 0) - (y.label === 'Scolarité' ? -1 : 0)
+          || y.amount - x.amount),
+    }));
+}
 
 /** The école's identity block, printed at the top of every reçu. */
 const SCHOOL_HEADER = {
@@ -233,7 +292,19 @@ export const receiptService = {
         inscription: {
           select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
         },
-        allocations: { include: { echeance: { select: { label: true, period: true } } } },
+        allocations: {
+          include: {
+            echeance: {
+              select: {
+                label: true,
+                period: true,
+                kind: true,
+                amount: true,
+                lines: { select: { label: true, amount: true, serviceId: true } },
+              },
+            },
+          },
+        },
       },
     });
     if (!enc) throw new NotFoundError('Reçu introuvable');
@@ -248,7 +319,24 @@ export const receiptService = {
             inscription: {
               select: { ...INSCRIPTION_PARTY_SELECT, level: { select: { labelFr: true } } },
             },
-            allocations: { include: { echeance: { select: { label: true } } } },
+            allocations: {
+              include: {
+                echeance: {
+                  select: {
+                    label: true,
+                    period: true,
+                    kind: true,
+                    amount: true,
+                    // CE QUE LE PARENT PAIE, ligne à ligne : la scolarité et
+                    // chaque service (transport, cantine…), avec les remises en
+                    // négatif. Sans elles, le document dit « octobre 2026 —
+                    // 1 900 DH » et le parent n'a aucun moyen de savoir ce que
+                    // couvre la somme.
+                    lines: { select: { label: true, amount: true, serviceId: true } },
+                  },
+                },
+              },
+            },
           },
         })
       : [enc];
@@ -258,9 +346,7 @@ export const receiptService = {
       level: s.inscription?.level?.labelFr ?? null,
       number: s.number,
       amount: Number(s.amount),
-      months: (s.allocations ?? [])
-        .map((a) => ({ label: a.echeance?.label, amount: Number(a.amount) }))
-        .filter((m) => m.label),
+      months: monthsOf(s.allocations),
     }));
 
     return {

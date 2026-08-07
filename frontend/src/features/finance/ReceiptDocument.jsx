@@ -112,29 +112,62 @@ export default function ReceiptDocument({ kind, id, onClose }) {
             {receipt.reference && <Field label="Référence" value={receipt.reference} />}
           </div>
 
-          {/* Ce qui est réglé — scolarité : un bloc par enfant, avec ses mois. */}
+          {/*
+            Ce qui est réglé — scolarité.
+
+            Un bloc par enfant, et sous chaque mois le DÉTAIL de ce que la somme
+            couvre : scolarité, transport, cantine, et la remise en négatif. Le
+            document se contentait du mois et d'un total, si bien qu'un parent
+            recevant « octobre 2026 — 1 900 DH » ne pouvait pas savoir ce qu'il
+            payait. Il affichait même « octobre 2026 · octobre 2026 », parce
+            qu'un mois porte deux échéances.
+          */}
           {receipt.children?.length > 0 && (
             <table className="mt-6 w-full text-sm">
               <thead>
                 <tr className="border-y border-black/15 text-left text-xs uppercase tracking-wider text-black/50">
                   <th className="py-2">Élève</th>
-                  <th className="py-2">Mois réglés</th>
+                  <th className="py-2">Détail du règlement</th>
                   <th className="py-2 text-right">Montant</th>
                 </tr>
               </thead>
               <tbody>
                 {receipt.children.map((c) => (
                   <tr key={c.number} className="border-b border-black/10 align-top">
-                    <td className="py-2">
+                    <td className="py-2 pr-3">
                       <div className="font-medium">{c.student}</div>
                       <div className="text-xs text-black/50">
                         {[c.level, c.number].filter(Boolean).join(' · ')}
                       </div>
                     </td>
-                    <td className="py-2 text-xs text-black/70">
-                      {c.months?.length
-                        ? c.months.map((m) => m.label).join(' · ')
-                        : 'Scolarité'}
+                    <td className="py-2 pr-3">
+                      {c.months?.length ? (
+                        <div className="space-y-1.5">
+                          {c.months.map((m) => (
+                            <div key={m.label}>
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="font-medium capitalize">{m.label}</span>
+                                <span className="tabular-nums text-black/70">{money(m.amount)}</span>
+                              </div>
+                              {m.parts?.length > 0 && (
+                                <div className="mt-0.5 space-y-0.5 pl-3 text-xs text-black/60">
+                                  {m.parts.map((p) => (
+                                    <div
+                                      key={p.label}
+                                      className="flex items-baseline justify-between gap-3"
+                                    >
+                                      <span>{p.label}</span>
+                                      <span className="tabular-nums">{money(p.amount)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-black/70">Scolarité</span>
+                      )}
                     </td>
                     <td className="py-2 text-right font-semibold tabular-nums">{money(c.amount)}</td>
                   </tr>
