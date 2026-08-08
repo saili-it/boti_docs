@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Trash2, CalendarDays, Settings2 } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -57,7 +56,6 @@ const LEGENDE = [
 ];
 
 export default function CalendrierPage() {
-  const navigate = useNavigate();
   const canWrite = useAuthStore((s) => s.can('academicYear:write'));
   const { data: years } = academicYearsResource.useList();
 
@@ -169,9 +167,6 @@ export default function CalendrierPage() {
             <span className="text-sm text-muted-foreground">
               <span className="font-semibold text-foreground tabular-nums">{ouverts}</span> jour
               {ouverts > 1 ? 's' : ''} d'école
-              {data?.seanceCount > 0 && (
-                <> · {data.seanceCount} séance{data.seanceCount > 1 ? 's' : ''} par jour</>
-              )}
             </span>
           </div>
 
@@ -280,20 +275,6 @@ export default function CalendrierPage() {
                 </div>
               );
             })}
-          </CardContent>
-        </Card>
-      )}
-
-      {data && data.seanceCount === 0 && (
-        <Card>
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-            <span className="flex items-center gap-2 text-muted-foreground">
-              <CalendarDays className="h-4 w-4 shrink-0" />
-              Aucune séance réglée pour le cycle {cycle} — aucun appel n'y sera attendu.
-            </span>
-            <Button variant="outline" size="sm" onClick={() => navigate('/settings/calendrier')}>
-              <Settings2 className="h-3.5 w-3.5" /> Régler le rythme
-            </Button>
           </CardContent>
         </Card>
       )}

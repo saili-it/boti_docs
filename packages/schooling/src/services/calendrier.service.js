@@ -9,12 +9,14 @@ import {
   dayKey,
   schoolDayStatus,
   schoolDaysBetween,
-  seancesForDay,
 } from '@boti/core';
 
 /**
- * Le calendrier de l'école : les fermetures, le rythme hebdomadaire, les
- * séances.
+ * Le calendrier de l'école : les jours où elle est fermée.
+ *
+ * Le RYTHME d'une journée — combien de séances, à quelles heures — n'est pas
+ * ici : il viendra de l'emploi du temps, qui le déduira des disponibilités des
+ * professeurs.
  *
  * Ce service ne décide RIEN. Il charge les données et laisse
  * `packages/core/src/seances/` répondre — la même fonction que l'écran appelle
@@ -25,8 +27,6 @@ import {
  * d'enregistrer une absence en juillet. Elle est PAR CYCLE, parce que les
  * périodes le sont.
  */
-
-const GRID_INCLUDE = { slots: { orderBy: { order: 'asc' } } };
 
 /** Les fermetures d'une année, prêtes à être passées à la règle. */
 async function holidaysOf(scope, academicYearId) {
@@ -105,59 +105,6 @@ export const calendrierService = {
     await prisma.schoolHoliday.delete({ where: { id: row.id } });
   },
 
-  /* ----------------------------------------------------- rythme et séances */
-
-  async listGrids(scope) {
-    const grids = await prisma.seanceGrid.findMany({
-      where: { schoolId: scope },
-      orderBy: [{ cycle: 'asc' }],
-      include: GRID_INCLUDE,
-    });
-    return { grids, count: grids.length };
-  },
-
-  /**
-   * Enregistrer la grille d'un cycle — jours travaillés ET séances, d'un seul
-   * geste.
-   *
-   * Les séances sont REMPLACÉES, pas fusionnées : ajouter la 7e et retirer la 8e
-   * est une seule décision de l'école, et deux opérations séparées laisseraient
-   * une grille incohérente si la seconde échouait. Le tout dans une transaction,
-   * pour la même raison.
-   */
-  async saveGrid(scope, { cycle, teachingDays, slots }) {
-    return prisma.$transaction(async (tx) => {
-      const grid = await tx.seanceGrid.upsert({
-        where: { schoolId_cycle: { schoolId: scope, cycle } },
-        create: { schoolId: scope, cycle, teachingDays },
-        update: { teachingDays },
-      });
-
-      await tx.seanceSlot.deleteMany({ where: { gridId: grid.id } });
-      if (slots?.length) {
-        await tx.seanceSlot.createMany({
-          data: slots.map((s) => ({
-            gridId: grid.id,
-            order: s.order,
-            label: s.label ?? null,
-            startTime: s.startTime ?? null,
-            endTime: s.endTime ?? null,
-          })),
-        });
-      }
-
-      return tx.seanceGrid.findUnique({ where: { id: grid.id }, include: GRID_INCLUDE });
-    });
-  },
-
-  async removeGrid(scope, cycle) {
-    const grid = await prisma.seanceGrid.findUnique({
-      where: { schoolId_cycle: { schoolId: scope, cycle } },
-    });
-    if (!grid) throw new NotFoundError('Grille introuvable');
-    await prisma.seanceGrid.delete({ where: { id: grid.id } });
-  },
-
   /* --------------------------------------------------------------- la règle */
 
   /**
@@ -171,30 +118,11 @@ export const calendrierService = {
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
 
-    const [holidays, grid] = await Promise.all([
-      holidaysOf(scope, year?.id),
-      cycle
-        ? prisma.seanceGrid.findUnique({
-            where: { schoolId_cycle: { schoolId: scope, cycle } },
-            include: GRID_INCLUDE,
-          })
-        : null,
-    ]);
-
+    const holidays = await holidaysOf(scope, year?.id);
     const range = year && cycle ? await teachingRange(year.id, cycle) : null;
-    const status = schoolDayStatus(date, {
-      teachingDays: grid?.teachingDays,
-      holidays,
-      range,
-      cycle,
-    });
+    const status = schoolDayStatus(date, { holidays, range, cycle });
 
-    return {
-      date: dayKey(date),
-      ...status,
-      seances: status.open ? seancesForDay(date, { grid }) : [],
-      academicYearId: year?.id ?? null,
-    };
+    return { date: dayKey(date), ...status, academicYearId: year?.id ?? null };
   },
 
   /**
@@ -205,23 +133,10 @@ export const calendrierService = {
     const year = academicYearId
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
-    const [holidays, grid] = await Promise.all([
-      holidaysOf(scope, year?.id),
-      cycle
-        ? prisma.seanceGrid.findUnique({
-            where: { schoolId_cycle: { schoolId: scope, cycle } },
-            include: GRID_INCLUDE,
-          })
-        : null,
-    ]);
+    const holidays = await holidaysOf(scope, year?.id);
     const range = year && cycle ? await teachingRange(year.id, cycle) : null;
 
-    const days = schoolDaysBetween(from, to, {
-      teachingDays: grid?.teachingDays,
-      holidays,
-      range,
-      cycle,
-    });
+    const days = schoolDaysBetween(from, to, { holidays, range, cycle });
     return { days: days.map(dayKey), count: days.length };
   },
 
@@ -241,15 +156,7 @@ export const calendrierService = {
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
 
-    const [holidays, grid] = await Promise.all([
-      holidaysOf(scope, annee?.id),
-      cycle
-        ? prisma.seanceGrid.findUnique({
-            where: { schoolId_cycle: { schoolId: scope, cycle } },
-            include: GRID_INCLUDE,
-          })
-        : null,
-    ]);
+    const holidays = await holidaysOf(scope, annee?.id);
     const range = annee && cycle ? await teachingRange(annee.id, cycle) : null;
 
     // Le dernier jour du mois : le jour 0 du mois suivant, l'idiome qui évite
@@ -258,20 +165,13 @@ export const calendrierService = {
     const days = [];
     for (let d = 1; d <= last; d += 1) {
       const date = new Date(Date.UTC(year, month - 1, d));
-      const status = schoolDayStatus(date, {
-        teachingDays: grid?.teachingDays,
-        holidays,
-        range,
-        cycle,
-      });
-      days.push({ date: dayKey(date), ...status });
+      days.push({ date: dayKey(date), ...schoolDayStatus(date, { holidays, range, cycle }) });
     }
 
     return {
       year,
       month,
       days,
-      seanceCount: grid?.slots?.length ?? 0,
       academicYearId: annee?.id ?? null,
     };
   },

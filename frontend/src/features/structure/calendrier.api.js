@@ -2,11 +2,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 /**
- * Le calendrier scolaire : fermetures, rythme hebdomadaire, séances.
+ * Le calendrier scolaire : les jours où l'école est fermée.
  *
  * Un seul `invalidate` : poser un jour férié change ce que « ce jour est-il
- * ouvert ? » répond, et retirer le samedi des jours travaillés change toute la
- * plage. C'est la clé qu'on oublie qui laisse un calendrier afficher un jour
+ * ouvert ? » répond, pour le mois affiché comme pour la plage interrogée
+ * ailleurs. C'est la clé qu'on oublie qui laisse un calendrier afficher un jour
  * ouvert que le serveur refusera.
  */
 
@@ -19,7 +19,6 @@ const qs = (params) => {
 
 const KEYS = [
   '/calendrier/fermetures',
-  '/calendrier/grilles',
   '/calendrier/jour',
   '/calendrier/jours',
   '/calendrier/mois',
@@ -55,21 +54,6 @@ export function useRemoveHoliday() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => api.del(`/calendrier/fermetures/${id}`),
-    onSuccess: () => invalidateCalendrier(qc),
-  });
-}
-
-export function useGrids() {
-  return useQuery({
-    queryKey: ['/calendrier/grilles'],
-    queryFn: () => api.get('/calendrier/grilles'),
-  });
-}
-
-export function useSaveGrid() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body) => api.put('/calendrier/grilles', body),
     onSuccess: () => invalidateCalendrier(qc),
   });
 }

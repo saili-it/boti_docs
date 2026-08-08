@@ -46,49 +46,14 @@ const check = (l, a, e) => {
   const year = years.find((y) => y.isCurrent) ?? years[0];
   const CYCLE = 'Primaire';
 
-  // --- 1. La grille du cycle : jours travaillés et séances, d'un seul geste ---
-  const g1 = await call('/calendrier/grilles', {
-    method: 'PUT',
-    body: JSON.stringify({
-      cycle: CYCLE,
-      teachingDays: [1, 2, 3, 4, 5, 6],
-      slots: [
-        { order: 1, label: 'Séance 1', startTime: '08:30', endTime: '10:30' },
-        { order: 2, label: 'Séance 2', startTime: '10:45', endTime: '12:30' },
-        { order: 3, startTime: '14:00', endTime: '16:00' },
-      ],
-    }),
-  });
-  check('la grille est enregistrée', g1.grid?.slots?.length, 3);
-  check('les jours travaillés sont gardés', g1.grid?.teachingDays, [1, 2, 3, 4, 5, 6]);
-
-  // Rejouer REMPLACE les séances au lieu de les empiler.
-  const g2 = await call('/calendrier/grilles', {
-    method: 'PUT',
-    body: JSON.stringify({
-      cycle: CYCLE,
-      teachingDays: [1, 2, 3, 4, 5],
-      slots: [{ order: 1, startTime: '08:30', endTime: '12:30' }],
-    }),
-  });
-  check('rejouer la grille REMPLACE les séances', g2.grid?.slots?.length, 1);
-  check('le samedi peut être retiré', g2.grid?.teachingDays, [1, 2, 3, 4, 5]);
-
-  const badTime = await call('/calendrier/grilles', {
-    method: 'PUT',
-    body: JSON.stringify({ cycle: CYCLE, teachingDays: [1], slots: [{ order: 1, startTime: '25:00' }] }),
-  });
-  check('une heure impossible est refusée', badTime.error, 'BAD_REQUEST');
-
-  // On remet six jours pour la suite.
-  await call('/calendrier/grilles', {
-    method: 'PUT',
-    body: JSON.stringify({
-      cycle: CYCLE,
-      teachingDays: [1, 2, 3, 4, 5, 6],
-      slots: [{ order: 1, startTime: '08:30', endTime: '10:30' }, { order: 2, startTime: '10:45', endTime: '12:30' }],
-    }),
-  });
+  // --- 1. La grille de séances N'EXISTE PLUS ---
+  // Elle a été retirée : le rythme d'une journée viendra de l'emploi du temps.
+  // L'assertion vaut la peine parce qu'une route oubliée continuerait à servir
+  // un rythme que plus personne ne règle, et l'écran d'appel s'en servirait.
+  // « Not Found » et non « NOT_FOUND » : c'est Fastify qui répond avant tout
+  // code à nous, ce qui est précisément la preuve que la route n'existe plus.
+  const grilles = await call('/calendrier/grilles');
+  check('la route des grilles a disparu', grilles.error, 'Not Found');
 
   // --- 2. Une date avec heure est refusée à l'entrée ---
   const withTime = await call('/calendrier/fermetures', {
@@ -135,12 +100,16 @@ const check = (l, a, e) => {
   check('le DERNIER jour de vacances est fermé', dernier.open, false);
   const lendemain = await call(q('2026-10-27'));
   check('le lendemain est ouvert', lendemain.open, true);
-  check('… et porte ses séances', lendemain.seances?.length, 2);
 
   const ferieJour = await call(q('2026-11-06'));
   check('le férié est fermé', ferieJour.reason, 'ferie');
   const dimanche = await call(q('2026-11-08'));
   check('le dimanche est fermé', dimanche.reason, 'week-end');
+  // Sans grille, le défaut est lundi–samedi : une école marocaine travaille le
+  // samedi, et supposer cinq jours fermerait un jour d'école sans qu'on l'ait
+  // demandé. L'emploi du temps affinera.
+  const samedi = await call(q('2026-11-07'));
+  check('le samedi est ouvert par défaut', samedi.open, true);
   const juillet = await call(q('2026-07-15'));
   check('juillet est hors année', juillet.reason, 'hors-annee');
 
@@ -161,12 +130,10 @@ const check = (l, a, e) => {
   for (const h of [ferie.holiday?.id, vac.holiday?.id]) {
     if (h) await call(`/calendrier/fermetures/${h}`, { method: 'DELETE' });
   }
-  await call(`/calendrier/grilles/${encodeURIComponent(CYCLE)}`, { method: 'DELETE' });
 
   const reste = (await call(`/calendrier/fermetures?academicYearId=${year.id}`)).holidays
     .filter((h) => h.title.includes(MARK)).length;
   check('fermetures de test retirées', reste, 0);
-  check('grille de test retirée', (await call('/calendrier/grilles')).grids.some((g) => g.cycle === CYCLE), false);
 
   console.log([...ko, ...ok].join('\n'));
   console.log(`\n${ok.length} passées, ${ko.length} échouées`);

@@ -1,5 +1,11 @@
 /**
- * Quand l'école a-t-elle lieu, et quelles séances porte une journée.
+ * Quand l'école a-t-elle lieu.
+ *
+ * Uniquement cela. Le RYTHME d'une journée — combien de séances, à quelles
+ * heures — n'est pas ici : il viendra de l'emploi du temps, qui le déduira des
+ * disponibilités des professeurs. Deux sources pour la même chose auraient fini
+ * par se contredire, et c'est la saisie d'absences qui aurait proposé des
+ * séances que l'emploi du temps ignore.
  *
  * Ce module est PUR — il n'importe rien, pas même de Node — parce que les deux
  * côtés posent la même question : le service refuse d'enregistrer une absence un
@@ -147,51 +153,28 @@ export function schoolDaysBetween(from, to, opts = {}) {
 }
 
 /**
- * Les séances que porte une journée.
+ * Les jours d'école de chaque classe, sur une période.
  *
- * Sans emploi du temps, c'est la grille seule : les ordinaux 1..n avec leurs
- * libellés et leurs horaires. La séance EST un ordinal — « Séance 1 » vaut
- * 08h30-10h45 pour une classe et 08h30-09h15 pour une autre — et c'est ce qui
- * permet de saisir une absence par séance sans qu'un emploi du temps existe.
- */
-export function seancesForDay(date, { grid } = {}) {
-  const d = toDay(date);
-  if (!d || !grid) return [];
-  return [...(grid.slots ?? [])]
-    .sort((a, b) => a.order - b.order)
-    .map((s) => ({
-      seance: s.order,
-      label: s.label || `Séance ${s.order}`,
-      startTime: s.startTime ?? null,
-      endTime: s.endTime ?? null,
-    }));
-}
-
-/**
- * Les feuilles d'appel ATTENDUES sur une période.
+ * Une classe suit le calendrier de SON cycle : le préscolaire peut fermer une
+ * semaine que le collège travaille, et compter tout le monde sur le même
+ * calendrier fausserait les deux taux à la fois.
  *
- * C'est ce que le tableau des oublis compare au saisi : chaque classe, chaque
- * jour d'école de son cycle, chaque séance de la grille de ce cycle. Une classe
- * dont le cycle n'a pas de grille n'attend rien — plutôt que d'inventer un
- * rythme qu'on lui imposerait.
+ * IL N'Y A PAS DE SÉANCES ICI, et c'est délibéré : combien de séances porte une
+ * journée est une question à laquelle seul l'emploi du temps répond. Ce module
+ * répond à « ce jour-là, cette classe a-t-elle école ? » — le reste viendra se
+ * multiplier par-dessus, sans que cette réponse change.
  */
-export function expectedRollCalls(from, to, { classes, grids, holidays, range } = {}) {
-  const byCycle = new Map((grids ?? []).map((g) => [g.cycle, g]));
+export function classSchoolDays(from, to, { classes, teachingDays, holidays, range } = {}) {
   const out = [];
-
   for (const cls of classes ?? []) {
-    const grid = byCycle.get(cls.cycle);
-    if (!grid) continue;
     const days = schoolDaysBetween(from, to, {
-      teachingDays: grid.teachingDays,
+      teachingDays,
       holidays,
       range,
       cycle: cls.cycle,
     });
     for (const day of days) {
-      for (const s of seancesForDay(day, { grid })) {
-        out.push({ classId: cls.id, cycle: cls.cycle, date: day, seance: s.seance });
-      }
+      out.push({ classId: cls.id, cycle: cls.cycle ?? null, date: day });
     }
   }
   return out;

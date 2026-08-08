@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toDay, dayKey, isoDay, inHoliday, schoolDayStatus, isSchoolDay,
-  schoolDaysBetween, seancesForDay, expectedRollCalls, attendanceRate, summarize,
+  schoolDaysBetween, classSchoolDays, attendanceRate, summarize,
 } from '../src/seances/index.js';
 
 /**
@@ -133,34 +133,27 @@ test('une plage inversée ou vide ne rend rien, sans exploser', () => {
   assert.deepEqual(schoolDaysBetween(null, '2026-10-01', {}), []);
 });
 
-test('les séances d’une journée sont les ordinaux de la grille, dans l’ordre', () => {
-  const grid = {
-    cycle: 'Primaire',
-    teachingDays: [1, 2, 3, 4, 5, 6],
-    slots: [
-      { order: 2, startTime: '10:00', endTime: '11:00' },
-      { order: 1, label: 'Matinée', startTime: '08:30', endTime: '10:00' },
-    ],
-  };
-  const s = seancesForDay('2026-09-14', { grid });
-  assert.deepEqual(s.map((x) => x.seance), [1, 2], 'triées par ordinal');
-  assert.equal(s[0].label, 'Matinée', 'le libellé donné est gardé');
-  assert.equal(s[1].label, 'Séance 2', 'sinon on nomme par son rang');
-  assert.deepEqual(seancesForDay('2026-09-14', {}), [], 'sans grille, aucune séance');
-});
-
-test('les feuilles attendues croisent classes, jours d’école et séances', () => {
-  const grids = [{ cycle: 'Primaire', teachingDays: [1, 2, 3, 4, 5], slots: [{ order: 1 }, { order: 2 }] }];
+test('les jours d’école se comptent classe par classe, selon le cycle de chacune', () => {
   const classes = [
     { id: 'c1', cycle: 'Primaire' },
     { id: 'c2', cycle: 'Primaire' },
-    // Un cycle sans grille n'attend rien plutôt qu'un rythme inventé.
     { id: 'c3', cycle: 'Collège' },
   ];
-  // Du lundi 7 au vendredi 11 septembre 2026 : 5 jours.
-  const out = expectedRollCalls('2026-09-07', '2026-09-11', { classes, grids, range: RANGE });
-  assert.equal(out.length, 2 * 5 * 2, '2 classes × 5 jours × 2 séances');
-  assert.equal(out.filter((x) => x.classId === 'c3').length, 0);
+  // Une sortie du primaire le mercredi : le collège travaille quand même.
+  const holidays = [
+    { title: 'Sortie', kind: 'fermeture', startDate: '2026-09-09', endDate: '2026-09-09', cycle: 'Primaire' },
+  ];
+  // Du lundi 7 au vendredi 11 septembre 2026 : 5 jours ouvrés.
+  const out = classSchoolDays('2026-09-07', '2026-09-11', { classes, holidays, range: RANGE });
+
+  assert.equal(out.filter((x) => x.classId === 'c1').length, 4, 'le primaire perd le mercredi');
+  assert.equal(out.filter((x) => x.classId === 'c3').length, 5, 'le collège garde ses 5 jours');
+  assert.equal(
+    out.filter((x) => x.classId === 'c1' && dayKey(x.date) === '2026-09-09').length,
+    0,
+    'et le jour retiré est bien celui de la fermeture'
+  );
+  assert.deepEqual(classSchoolDays('2026-09-07', '2026-09-11', {}), [], 'sans classes, rien');
 });
 
 test('le taux de présence se calcule, il ne se stocke pas', () => {

@@ -1,5 +1,5 @@
 // ============================================================================
-// Le calendrier de l'école — quand elle a lieu, et sur quel rythme.
+// Le calendrier de l'école — les jours où elle est fermée.
 //
 // Rien de tout cela n'existait : le produit ne savait pas que le dimanche
 // existe, ni qu'une école ferme en février. La saisie d'absences en a besoin
@@ -49,51 +49,11 @@ model SchoolHoliday {
   @@map("school_holidays")
 }
 
-// Le rythme d'une journée, défini UNE FOIS par (école, cycle).
+// Le rythme d'une journée — combien de séances, et à quelles heures — n'est PAS
+// ici. Il viendra de l'emploi du temps, qui le déduira des disponibilités des
+// professeurs. Deux sources pour la même chose auraient fini par se
+// contredire, et c'est la saisie d'absences qui aurait proposé des séances que
+// l'emploi du temps ignore.
 //
-// Calqué sur PeriodTemplate/PeriodTemplateSlot, et pour la même raison : c'est
-// un réglage, pas une donnée à ressaisir chaque année.
-//
-// `teachingDays` est en jours ISO — 1 = lundi … 7 = dimanche. Par cycle, parce
-// que le préscolaire ne fait pas forcément le samedi que fait le collège.
-model SeanceGrid {
-  id       String @id @default(cuid())
-  schoolId String
-  cycle    String // "Préscolaire" | "Primaire" | "Collège" | "Lycée"
-
-  teachingDays Int[] @default([1, 2, 3, 4, 5, 6])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  school School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  slots  SeanceSlot[]
-
-  @@unique([schoolId, cycle])
-  @@map("seance_grids")
-}
-
-// Une séance de la journée.
-//
-// `order` EST le numéro de séance, et c'est le seul repère que portera une
-// feuille d'appel. Les horaires ne sont qu'un LIBELLÉ : la 1re séance du
-// primaire et celle du collège ne commencent pas à la même heure, et l'ordinal
-// s'en moque.
-//
-// Ils sont stockés en TEXTE « HH:MM » et non en DateTime : ce sont des
-// étiquettes, pas des instants. Un DateTime pour 08:30 est un piège de fuseau —
-// même raisonnement que PeriodTemplateSlot, qui garde jour et mois en entiers.
-model SeanceSlot {
-  id     String @id @default(cuid())
-  gridId String
-
-  order     Int // 1..n — LE numéro de séance
-  label     String?
-  startTime String?
-  endTime   String?
-
-  grid SeanceGrid @relation(fields: [gridId], references: [id], onDelete: Cascade)
-
-  @@unique([gridId, order])
-  @@map("seance_slots")
-}
+// Ce fichier ne garde donc que les FERMETURES : un jour férié n'a rien à voir
+// avec un emploi du temps, et le calendrier s'en sert dès aujourd'hui.

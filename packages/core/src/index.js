@@ -70,9 +70,9 @@ export {
   isOverdue,
 } from './echeance/index.js';
 
-// Quand l'école a lieu, et quelles séances porte une journée. Partagé avec
-// l'écran via @boti/core/seances — le service refuse une absence un jour fermé,
-// le calendrier grise ce jour, et c'est la MÊME règle.
+// Quand l'école a lieu. Partagé avec l'écran via @boti/core/seances — le
+// service refuse une absence un jour fermé, le calendrier grise ce jour, et
+// c'est la MÊME règle.
 export {
   toDay,
   dayKey,
@@ -81,8 +81,7 @@ export {
   schoolDayStatus,
   isSchoolDay,
   schoolDaysBetween,
-  seancesForDay,
-  expectedRollCalls,
+  classSchoolDays,
   attendanceRate,
   summarize,
 } from './seances/index.js';

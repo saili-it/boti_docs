@@ -14,14 +14,6 @@ const jourSeul = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Une date s\'écrit AAAA-MM-JJ, sans heure');
 
-/** Une heure murale, telle qu'on l'écrit sur un emploi du temps. */
-const heure = z
-  .string()
-  .trim()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Une heure s\'écrit HH:MM')
-  .optional()
-  .nullable();
-
 export const HOLIDAY_KINDS = ['vacances', 'ferie', 'fermeture'];
 export const CYCLES = ['Préscolaire', 'Primaire', 'Collège', 'Lycée'];
 
@@ -57,31 +49,6 @@ export const updateHolidaySchema = z
     cycle: z.enum(CYCLES).optional().nullable(),
   })
   .strict();
-
-/* ----------------------------------------------------- rythme et séances -- */
-
-/**
- * La grille d'un cycle : ses jours travaillés et ses séances, enregistrées d'un
- * seul geste.
- *
- * Un seul appel plutôt qu'un par séance : ajouter la 7e séance et retirer la 8e
- * est UNE décision de l'école, et deux requêtes laisseraient une grille
- * incohérente si la seconde échouait.
- */
-export const saveGridSchema = z.object({
-  cycle: z.enum(CYCLES),
-  teachingDays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
-  slots: z
-    .array(
-      z.object({
-        order: z.coerce.number().int().min(1).max(12),
-        label: z.string().trim().max(60).optional().nullable(),
-        startTime: heure,
-        endTime: heure,
-      })
-    )
-    .max(12),
-});
 
 /** « L'école est-elle ouverte ce jour-là ? » */
 export const dayQuery = z.object({

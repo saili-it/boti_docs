@@ -4,7 +4,6 @@ import {
   holidaysQuery,
   createHolidaySchema,
   updateHolidaySchema,
-  saveGridSchema,
   dayQuery,
   monthQuery,
   HOLIDAY_KINDS,
@@ -20,7 +19,7 @@ const daysQuery = dayQuery
   });
 
 /**
- * Le calendrier scolaire — fermetures, rythme hebdomadaire, séances.
+ * Le calendrier scolaire — les jours où l'école est fermée.
  *
  * Gardé par `academicYear:read` / `academicYear:write` : c'est le calendrier de
  * l'année, il se règle avec les années scolaires et les périodes, par les mêmes
@@ -60,19 +59,6 @@ export default async function calendrierRoutes(fastify) {
 
   fastify.delete('/fermetures/:id', canWrite, async (r, reply) => {
     await calendrierService.removeHoliday(scope(r), r.params.id);
-    return reply.code(204).send();
-  });
-
-  /* ------------------------------------------------------ rythme / séances */
-
-  fastify.get('/grilles', canRead, async (r) => calendrierService.listGrids(scope(r)));
-
-  fastify.put('/grilles', canWrite, async (r) => ({
-    grid: await calendrierService.saveGrid(scope(r), saveGridSchema.parse(r.body)),
-  }));
-
-  fastify.delete('/grilles/:cycle', canWrite, async (r, reply) => {
-    await calendrierService.removeGrid(scope(r), r.params.cycle);
     return reply.code(204).send();
   });
 
