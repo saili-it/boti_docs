@@ -8,9 +8,36 @@ const INCLUDE = {
 export const levelService = {
   async list() {
     return prisma.level.findMany({
-      orderBy: { order: 'asc' },
+      // Le `id` départage : deux niveaux de même rang sortiraient sinon dans un
+      // ordre arbitraire, et les flèches monter/descendre deviendraient
+      // imprévisibles.
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
       include: INCLUDE,
     });
+  },
+
+  /**
+   * Réordonner la liste entière, en une transaction.
+   *
+   * On reçoit l'ordre COMPLET plutôt qu'un « monte d'un cran » : deux clics
+   * rapides sur la flèche partiraient du même état et le second annulerait le
+   * premier. Ici, rejouer la même requête donne le même résultat.
+   *
+   * Les rangs sont réécrits de 0 à n-1 : conserver les anciens laisserait des
+   * trous et des ex æquo, et c'est justement ce qui rend un ordre instable.
+   */
+  async reorder(ids) {
+    const known = await prisma.level.findMany({
+      where: { id: { in: ids } },
+      select: { id: true },
+    });
+    if (known.length !== ids.length) {
+      throw new BadRequestError('Un des niveaux à réordonner est introuvable');
+    }
+    await prisma.$transaction(
+      ids.map((id, index) => prisma.level.update({ where: { id }, data: { order: index } }))
+    );
+    return this.list();
   },
 
   async getById(id) {
@@ -24,13 +51,13 @@ export const levelService = {
 
   async create(data) {
     if (data.nextLevelId) await assertNextLevel(data.nextLevelId, null);
-    return prisma.level.create({ data, include: INCLUDE });
+    return prisma.level.create({ data: dedupeKinds(data), include: INCLUDE });
   },
 
   async update(id, data) {
     await this.getById(id);
     if (data.nextLevelId) await assertNextLevel(data.nextLevelId, id);
-    return prisma.level.update({ where: { id }, data, include: INCLUDE });
+    return prisma.level.update({ where: { id }, data: dedupeKinds(data), include: INCLUDE });
   },
 
   /**
@@ -83,6 +110,15 @@ export const levelService = {
     await prisma.level.delete({ where: { id } });
   },
 };
+
+/**
+ * Deux fois la même puce afficherait deux fois « Contrôle Continu ».
+ * Dédoublonné ici et pas dans Zod : Zod valide la forme, le service range.
+ */
+function dedupeKinds(data) {
+  if (!data.evaluationKinds) return data;
+  return { ...data, evaluationKinds: [...new Set(data.evaluationKinds)] };
+}
 
 /** The next level must exist and cannot be the level itself. */
 async function assertNextLevel(nextLevelId, selfId) {

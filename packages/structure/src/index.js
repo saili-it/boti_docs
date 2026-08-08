@@ -18,7 +18,9 @@ export { createSiteSchema, updateSiteSchema } from './schemas/site.schema.js';
 
 export { default as levelRoutes } from './routes/level.routes.js';
 export { levelService } from './services/level.service.js';
-export { createLevelSchema, updateLevelSchema } from './schemas/level.schema.js';
+export {
+  createLevelSchema, updateLevelSchema, reorderLevelsSchema, EVALUATION_KINDS,
+} from './schemas/level.schema.js';
 
 export { default as academicYearRoutes } from './routes/academic-year.routes.js';
 export { academicYearService } from './services/academic-year.service.js';

@@ -9,10 +9,29 @@ model Level {
   // The niveau a student moves to when they PASS (used by réinscription). A
   // self-relation so promotion can branch / cross cycles (GS -> CP, CE6 -> 1AC).
   nextLevelId   String?
-  // Whether a niveau requires an admission test is NOT a flag here: it is
-  // derived — an active TestTemplate for (école, niveau) means "test required".
-  // Likewise, evaluation types are NOT stored here: the pedagogic module will
-  // own how each niveau is graded when it exists.
+  // Comment un niveau est évalué — « Contrôle Continu », « Examen Régional »…
+  //
+  // Ce fichier disait que ces types vivraient dans le module pédagogique quand
+  // il existerait. L'école les réclame sur l'écran des niveaux, et elle a
+  // raison : c'est une propriété du NIVEAU, pas de la note — un CE1 fait du
+  // contrôle continu qu'il y ait des notes saisies ou non.
+  //
+  // Un tableau de codes, pas une table de liaison : ce sont cinq valeurs figées
+  // par le ministère, jamais rangées, jamais renommées par une école. Une table
+  // aurait ajouté une jointure et un écran de paramétrage pour un vocabulaire
+  // que personne ne peut modifier. Le vocabulaire vit en code, comme les états
+  // de recouvrement.
+  evaluationKinds String[] @default([])
+
+  // Ce niveau exige-t-il un test d'admission ?
+  //
+  // C'était DÉDUIT de l'existence d'un TestTemplate actif. Ça ne tenait pas :
+  // « faut-il un test ? » est une politique du niveau, « lequel ? » est un
+  // modèle de test, et les deux ne s'allument pas au même moment — une école
+  // décide en juin que le CP passera un test, et n'écrit les questions qu'en
+  // juillet. Déduire l'un de l'autre rendait la première décision insaisissable.
+  admissionTestRequired Boolean @default(false)
+
   isActive      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
