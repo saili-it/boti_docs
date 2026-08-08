@@ -112,6 +112,10 @@ const WORK_GROUPS = [
     icon: Users,
     items: [
       { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
+      // Le référentiel des métiers vit AVEC les employés, pas dans la
+      // pédagogie : c'est le vocabulaire des fiches RH, et on y revient en
+      // embauchant, pas en réglant l'année.
+      { to: '/rh/postes', label: 'Postes & fonctions', icon: IdCard, perm: 'employee:read' },
     ],
   },
 ];
@@ -161,7 +165,6 @@ const SETTINGS_GROUPS = [
     icon: BookOpen,
     items: [
       { to: '/settings/referentiel-pedagogique', label: 'Matières & enseignement', icon: BookOpen, perm: 'teaching:read' },
-      { to: '/settings/postes', label: 'Postes', icon: IdCard, perm: 'employee:read' },
     ],
   },
   {

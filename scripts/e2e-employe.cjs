@@ -59,11 +59,30 @@ async function call(path, opts = {}) {
     'teacher'
   );
 
+  // Une matière, pour que « professeur d'arabe » soit autre chose qu'une chaîne.
+  const disc = (await call('/teaching/disciplines')).disciplines[0];
+  const u1 = await call('/teaching/unites', {
+    method: 'POST',
+    body: JSON.stringify({ labelFr: `${MARK} Arabe`, disciplineId: disc?.id ?? null }),
+  });
+  check('matière créée', !!u1.unite?.id, true);
+
   const p1 = await call('/postes', {
     method: 'POST',
-    body: JSON.stringify({ label: `${MARK} Proffesseur d'arabe`, family: 'teacher', order: 900 }),
+    body: JSON.stringify({
+      label: `${MARK} Proffesseur d'arabe`, family: 'teacher', uniteId: u1.unite.id, order: 900,
+    }),
   });
   check('poste créé', !!p1.poste?.id, true);
+  check('… et il est rattaché à sa matière', p1.poste?.unite?.labelFr, `${MARK} Arabe`);
+
+  // Un poste administratif n'enseigne rien : la matière est VIDÉE, pas refusée.
+  // Refuser bloquerait un changement de nature parfaitement légitime.
+  const pAdmin = await call('/postes', {
+    method: 'POST',
+    body: JSON.stringify({ label: `${MARK} Secrétaire`, family: 'admin', uniteId: u1.unite.id }),
+  });
+  check('un poste non enseignant ne garde pas de matière', pAdmin.poste?.uniteId, null);
 
   const dup = await call('/postes', {
     method: 'POST',
@@ -94,6 +113,18 @@ async function call(path, opts = {}) {
   });
   const apresRenommage = await call(`/employees/${emp.employee.id}`);
   check('renommer le poste corrige la fiche', apresRenommage.employee?.posteLabel, `${MARK} Professeur d'arabe`);
+  check('la matière suit jusqu’à la fiche', apresRenommage.employee?.poste?.unite?.labelFr, `${MARK} Arabe`);
+
+  // Basculer la nature vide la matière : le poste cesse d'enseigner.
+  const bascule = await call(`/postes/${p1.poste.id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ family: 'admin' }),
+  });
+  check('changer la nature vide la matière', bascule.poste?.uniteId, null);
+  await call(`/postes/${p1.poste.id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ family: 'teacher', uniteId: u1.unite.id }),
+  });
 
   /* ----------------------------------------------------------- contrats -- */
 
@@ -198,7 +229,15 @@ async function call(path, opts = {}) {
 
   /* ------------------------------------------- le poste supprimé survit -- */
 
+  // Retirer la MATIÈRE ne doit pas emporter le poste : son libellé porte
+  // encore le sens, seule la requête perd son lien.
+  await call(`/teaching/unites/${u1.unite.id}`, { method: 'DELETE' });
+  const sansMatiere = (await call('/postes')).postes.find((x) => x.id === p1.poste.id);
+  check('supprimer la matière laisse le poste debout', sansMatiere?.label, `${MARK} Professeur d'arabe`);
+  check('… détaché, pas cassé', sansMatiere?.uniteId, null);
+
   await call(`/postes/${p1.poste.id}`, { method: 'DELETE' });
+  await call(`/postes/${pAdmin.poste.id}`, { method: 'DELETE' });
   const orphelin = await call(`/employees/${emp.employee.id}`);
   check('le poste supprimé laisse le métier lisible', orphelin.employee?.posteLabel, `${MARK} Professeur d'arabe`);
   check('… et la référence est détachée, pas cassée', orphelin.employee?.posteId, null);

@@ -78,6 +78,9 @@ model Unite {
   discipline Discipline? @relation(fields: [disciplineId], references: [id], onDelete: SetNull)
   subjects   Subject[]
 
+  postes   Poste[]
+
+
   @@unique([schoolId, labelFr])
   @@index([schoolId, order])
   @@map("unites")

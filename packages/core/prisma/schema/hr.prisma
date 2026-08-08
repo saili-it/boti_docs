@@ -32,10 +32,31 @@ model Poste {
   order  Int     @default(0)
   isActive Boolean @default(true)
 
+  // La matière enseignée, pour les postes de famille `teacher`.
+  //
+  // « Professeur d'arabe » écrit en toutes lettres suffit à un humain, pas à
+  // une requête : l'emploi du temps devra demander « qui peut enseigner
+  // l'arabe ? » et une comparaison de chaînes trouverait « prof d'arab » à
+  // côté. C'est le même argument qui a fait créer ce référentiel.
+  //
+  // Vers l'UNITÉ et non la discipline : « Arabe » est une unité
+  // (« Matières littéraires » est la discipline, et personne ne dit
+  // « professeur de matières littéraires »).
+  //
+  // NULL est la norme : un poste administratif n'enseigne rien, et un
+  // titulaire de primaire enseigne tout. Un professeur bi-disciplinaire
+  // — maths-physique — se déclare par ses AFFECTATIONS, qui portent déjà la
+  // matière classe par classe ; ce champ dit son métier principal.
+  uniteId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  // SetNull : retirer « Arabe » du référentiel des unités ne doit pas effacer
+  // le poste. Son libellé porte déjà le sens pour un lecteur humain ; seule la
+  // requête perd son lien, et c'est réparable.
+  unite     Unite?     @relation(fields: [uniteId], references: [id], onDelete: SetNull)
   employees Employee[]
 
   @@unique([schoolId, label])

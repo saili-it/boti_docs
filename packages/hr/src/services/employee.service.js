@@ -6,7 +6,12 @@ import { EMPLOYEE_STATUS } from '../schemas/employee.schema.js';
 // Show how many login accounts an employee has (an employee may have several).
 const INCLUDE = {
   users: { select: { id: true, email: true, isActive: true, role: true } },
-  poste: { select: { id: true, label: true, family: true } },
+  poste: {
+    select: {
+      id: true, label: true, family: true,
+      unite: { select: { id: true, labelFr: true } },
+    },
+  },
   // Tous les contrats, pas seulement le courant : c'est la règle des dates qui
   // désigne le courant, et elle vit dans `@boti/core/hr`. Demander à Prisma de
   // filtrer ici, ce serait réécrire la règle une seconde fois, à un endroit où

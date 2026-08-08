@@ -22,6 +22,9 @@ export const createPosteSchema = z
   .object({
     label: z.string().trim().min(2, 'Le libellé fait au moins 2 caractères').max(120),
     family: z.enum(POSTE_FAMILIES).default('staff'),
+    // La matière, pour un poste d'enseignant. Vidée automatiquement si le poste
+    // cesse d'en être un — voir le service.
+    uniteId: z.string().min(1).optional().nullable(),
     order: z.coerce.number().int().min(0).max(9999).optional(),
     isActive: z.boolean().optional(),
   })

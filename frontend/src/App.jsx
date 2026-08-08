@@ -101,6 +101,7 @@ function App() {
         <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
         <Route path="/employees/:id" element={<EmployeeDetailPage />} />
+        <Route path="/rh/postes" element={<PostesPage />} />
 
         {/* Settings: org & access configuration (each a full-width page) */}
         <Route path="/settings" element={<Navigate to="/settings/groups" replace />} />
@@ -108,7 +109,6 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
-        <Route path="/settings/postes" element={<PostesPage />} />
         <Route path="/settings/referentiel-pedagogique" element={<ReferentielPedagogiquePage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />

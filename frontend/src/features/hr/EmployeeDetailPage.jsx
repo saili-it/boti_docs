@@ -72,6 +72,9 @@ export default function EmployeeDetailPage() {
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>{employee.posteLabel || employee.jobTitle || 'Poste non renseigné'}</span>
+              {employee.poste?.unite && (
+                <Badge variant="muted">{employee.poste.unite.labelFr}</Badge>
+              )}
               {current ? (
                 <Badge variant={current.kind === 'vacataire' ? 'secondary' : 'muted'}>
                   {current.kind === 'vacataire' ? 'Vacataire' : current.kind.toUpperCase()}
