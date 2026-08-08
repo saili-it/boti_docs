@@ -238,7 +238,7 @@ export default function PostesPage() {
               que le poste s'appelle « Professeur d'arabe ».
             </span>
             <a
-              href="/settings/referentiel-pedagogique"
+              href="/settings/unites"
               className="whitespace-nowrap rounded-full border border-amber-400 bg-white px-3 py-1.5 text-xs font-medium"
             >
               Créer les matières

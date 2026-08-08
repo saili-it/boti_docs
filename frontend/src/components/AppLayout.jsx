@@ -11,6 +11,7 @@ import {
   CalendarOff,
   UserCog,
   BookOpen,
+  Layers3,
   ShieldCheck,
   ChevronDown,
   LogOut,
@@ -164,7 +165,8 @@ const SETTINGS_GROUPS = [
     label: 'Pédagogie',
     icon: BookOpen,
     items: [
-      { to: '/settings/referentiel-pedagogique', label: 'Matières & enseignement', icon: BookOpen, perm: 'teaching:read' },
+      { to: '/settings/unites', label: "Unités d'enseignement", icon: Layers3, perm: 'teaching:read' },
+      { to: '/settings/matieres', label: 'Matières', icon: BookOpen, perm: 'teaching:read' },
     ],
   },
   {

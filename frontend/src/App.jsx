@@ -6,7 +6,8 @@ import DashboardPage from '@/features/dashboard/DashboardPage';
 import GroupsPage from '@/features/structure/GroupsPage';
 import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
-import ReferentielPedagogiquePage from '@/features/schooling/ReferentielPedagogiquePage';
+import UnitesPage from '@/features/schooling/UnitesPage';
+import MatieresPage from '@/features/schooling/MatieresPage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
@@ -109,7 +110,8 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
-        <Route path="/settings/referentiel-pedagogique" element={<ReferentielPedagogiquePage />} />
+        <Route path="/settings/unites" element={<UnitesPage />} />
+        <Route path="/settings/matieres" element={<MatieresPage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/tests" element={<TestTemplatesPage />} />
