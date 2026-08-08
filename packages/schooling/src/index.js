@@ -119,3 +119,8 @@ export { dashboardService } from './services/dashboard.service.js';
 // les classes qu'un enseignant a le droit d'ouvrir.
 export { default as teachingRoutes } from './routes/teaching.routes.js';
 export { teachingService } from './services/teaching.service.js';
+
+// Calendrier scolaire — fermetures, rythme hebdomadaire, séances. La RÈGLE, elle,
+// vit dans @boti/core/seances et est lue par le serveur comme par l'écran.
+export { default as calendrierRoutes } from './routes/calendrier.routes.js';
+export { calendrierService } from './services/calendrier.service.js';

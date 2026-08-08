@@ -8,6 +8,7 @@ import {
   Building2,
   School,
   CalendarDays,
+  CalendarOff,
   UserCog,
   BookOpen,
   ShieldCheck,
@@ -137,6 +138,7 @@ const SETTINGS_GROUPS = [
     icon: CalendarDays,
     items: [
       { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
+      { to: '/settings/calendrier', label: 'Calendrier scolaire', icon: CalendarOff, perm: 'academicYear:read' },
       { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
     ],
   },

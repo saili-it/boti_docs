@@ -7,6 +7,7 @@ import GroupsPage from '@/features/structure/GroupsPage';
 import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
 import ReferentielPedagogiquePage from '@/features/schooling/ReferentielPedagogiquePage';
+import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
 import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
@@ -108,6 +109,7 @@ function App() {
         <Route path="/settings/tests" element={<TestTemplatesPage />} />
         <Route path="/settings/salles" element={<RoomsPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
+        <Route path="/settings/calendrier" element={<CalendrierScolairePage />} />
         <Route path="/settings/planification" element={<PlanificationPage />} />
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/roles" element={<RolesPage />} />

@@ -52,6 +52,8 @@ model School {
   disciplines         Discipline[]
   unites              Unite[]
   subjects            Subject[]
+  schoolHolidays      SchoolHoliday[]
+  seanceGrids         SeanceGrid[]
   teachingAssignments TeachingAssignment[]
   discounts       Discount[]
   factures        Facture[]

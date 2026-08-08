@@ -70,6 +70,23 @@ export {
   isOverdue,
 } from './echeance/index.js';
 
+// Quand l'école a lieu, et quelles séances porte une journée. Partagé avec
+// l'écran via @boti/core/seances — le service refuse une absence un jour fermé,
+// le calendrier grise ce jour, et c'est la MÊME règle.
+export {
+  toDay,
+  dayKey,
+  isoDay,
+  inHoliday,
+  schoolDayStatus,
+  isSchoolDay,
+  schoolDaysBetween,
+  seancesForDay,
+  expectedRollCalls,
+  attendanceRate,
+  summarize,
+} from './seances/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

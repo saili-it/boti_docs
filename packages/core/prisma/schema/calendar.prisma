@@ -1,0 +1,99 @@
+// ============================================================================
+// Le calendrier de l'école — quand elle a lieu, et sur quel rythme.
+//
+// Rien de tout cela n'existait : le produit ne savait pas que le dimanche
+// existe, ni qu'une école ferme en février. La saisie d'absences en a besoin
+// avant tout le monde — sans ce calendrier, on peut enregistrer une absence un
+// jour férié, et le taux d'absentéisme se calcule sur un dénominateur inventé.
+//
+// La RÈGLE, elle, vit dans `packages/core/src/seances/` : ces tables ne portent
+// que les données, et les deux côtés — service et écran — lisent la même
+// fonction pour les interpréter.
+// ============================================================================
+
+// Jours fériés et vacances, tels que l'école les publie.
+//
+// LES BORNES SONT INCLUSES DES DEUX CÔTÉS. Un férié d'un jour a `startDate`
+// égal à `endDate`, exactement comme sur l'écran de référence
+// (« Du 06/11/2025 Au 06/11/2025 »). C'est la convention à ne jamais oublier :
+// un intervalle demi-ouvert ferme l'école un jour de trop ou un jour de moins,
+// et personne ne s'en aperçoit avant le rapport de fin de trimestre.
+//
+// Attachés à une ANNÉE SCOLAIRE et non à l'école : les dates changent chaque
+// année (l'Aïd se déplace), et les ranger par année évite d'avoir à les purger.
+model SchoolHoliday {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+
+  title String
+  // vacances | ferie | fermeture
+  //   fermeture = une journée exceptionnelle (élections, intempéries) que
+  //   l'école décide seule, par opposition à un férié national.
+  kind String @default("vacances")
+
+  startDate DateTime // date seule, minuit UTC — INCLUSE
+  endDate   DateTime // date seule, minuit UTC — INCLUSE
+
+  // NULL = toute l'école. Renseigné, la fermeture ne vaut que pour ce cycle —
+  // une sortie du préscolaire ne ferme pas le collège.
+  cycle String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, academicYearId, startDate])
+  @@map("school_holidays")
+}
+
+// Le rythme d'une journée, défini UNE FOIS par (école, cycle).
+//
+// Calqué sur PeriodTemplate/PeriodTemplateSlot, et pour la même raison : c'est
+// un réglage, pas une donnée à ressaisir chaque année.
+//
+// `teachingDays` est en jours ISO — 1 = lundi … 7 = dimanche. Par cycle, parce
+// que le préscolaire ne fait pas forcément le samedi que fait le collège.
+model SeanceGrid {
+  id       String @id @default(cuid())
+  schoolId String
+  cycle    String // "Préscolaire" | "Primaire" | "Collège" | "Lycée"
+
+  teachingDays Int[] @default([1, 2, 3, 4, 5, 6])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  slots  SeanceSlot[]
+
+  @@unique([schoolId, cycle])
+  @@map("seance_grids")
+}
+
+// Une séance de la journée.
+//
+// `order` EST le numéro de séance, et c'est le seul repère que portera une
+// feuille d'appel. Les horaires ne sont qu'un LIBELLÉ : la 1re séance du
+// primaire et celle du collège ne commencent pas à la même heure, et l'ordinal
+// s'en moque.
+//
+// Ils sont stockés en TEXTE « HH:MM » et non en DateTime : ce sont des
+// étiquettes, pas des instants. Un DateTime pour 08:30 est un piège de fuseau —
+// même raisonnement que PeriodTemplateSlot, qui garde jour et mois en entiers.
+model SeanceSlot {
+  id     String @id @default(cuid())
+  gridId String
+
+  order     Int // 1..n — LE numéro de séance
+  label     String?
+  startTime String?
+  endTime   String?
+
+  grid SeanceGrid @relation(fields: [gridId], references: [id], onDelete: Cascade)
+
+  @@unique([gridId, order])
+  @@map("seance_slots")
+}
