@@ -17,7 +17,13 @@ const qs = (params) => {
   return s ? `?${s}` : '';
 };
 
-const KEYS = ['/calendrier/fermetures', '/calendrier/grilles', '/calendrier/jour', '/calendrier/jours'];
+const KEYS = [
+  '/calendrier/fermetures',
+  '/calendrier/grilles',
+  '/calendrier/jour',
+  '/calendrier/jours',
+  '/calendrier/mois',
+];
 const invalidateCalendrier = (qc) => {
   for (const k of KEYS) qc.invalidateQueries({ queryKey: [k] });
 };
@@ -74,5 +80,14 @@ export function useDayStatus(params) {
     queryKey: ['/calendrier/jour', params || {}],
     enabled: !!params?.date,
     queryFn: () => api.get(`/calendrier/jour${qs(params)}`),
+  });
+}
+
+/** Un mois entier, jour par jour — la grille du calendrier, en un appel. */
+export function useMonth(params) {
+  return useQuery({
+    queryKey: ['/calendrier/mois', params || {}],
+    enabled: !!params?.year && !!params?.month,
+    queryFn: () => api.get(`/calendrier/mois${qs(params)}`),
   });
 }

@@ -6,6 +6,7 @@ import {
   updateHolidaySchema,
   saveGridSchema,
   dayQuery,
+  monthQuery,
   HOLIDAY_KINDS,
   CYCLES,
 } from '../schemas/calendrier.schema.js';
@@ -80,6 +81,10 @@ export default async function calendrierRoutes(fastify) {
   /** « L'école est-elle ouverte le 12 janvier ? » — et sinon, pourquoi. */
   fastify.get('/jour', canRead, async (r) =>
     calendrierService.dayStatus(scope(r), dayQuery.parse(r.query)));
+
+  /** Un mois entier, jour par jour — la grille du calendrier, en un appel. */
+  fastify.get('/mois', canRead, async (r) =>
+    calendrierService.month(scope(r), monthQuery.parse(r.query)));
 
   /** Les jours d'école d'une plage — le dénominateur de tout taux d'assiduité. */
   fastify.get('/jours', canRead, async (r) =>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CalendarOff, CalendarRange, Clock, Plus, Trash2, X, Save, Info, CheckCircle2, MinusCircle,
+  CalendarOff, CalendarRange, Clock, Plus, Trash2, Save, Info, CheckCircle2, MinusCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
-import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
@@ -17,9 +16,9 @@ import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
 import {
-  useHolidays, useCreateHoliday, useRemoveHoliday,
-  useGrids, useSaveGrid, useDayStatus,
+  useHolidays, useRemoveHoliday, useGrids, useSaveGrid, useDayStatus,
 } from './calendrier.api';
+import HolidayDialog from './HolidayDialog';
 
 /**
  * Le calendrier scolaire — quand l'école a lieu, et sur quel rythme.
@@ -218,91 +217,6 @@ function FermeturesTab({ academicYearId }) {
 
       {adding && <HolidayDialog academicYearId={academicYearId} onClose={() => setAdding(false)} />}
     </div>
-  );
-}
-
-function HolidayDialog({ academicYearId, onClose }) {
-  const create = useCreateHoliday();
-  const [form, setForm] = useState({
-    title: '', kind: 'ferie', startDate: '', endDate: '', cycle: '',
-  });
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  // Un férié dure un jour : la fin suit le début tant qu'on ne l'a pas touchée.
-  const [endTouched, setEndTouched] = useState(false);
-  const endDate = endTouched && form.endDate ? form.endDate : form.startDate;
-  const valid = form.title.trim().length >= 2 && form.startDate && endDate >= form.startDate;
-
-  const submit = () =>
-    create.mutate(
-      {
-        academicYearId,
-        title: form.title.trim(),
-        kind: form.kind,
-        startDate: form.startDate,
-        endDate,
-        cycle: form.cycle || null,
-      },
-      {
-        onSuccess: () => { toast.success('Fermeture enregistrée'); onClose?.(); },
-        onError: (e) => toast.error(e.message || 'Échec'),
-      }
-    );
-
-  return (
-    <Dialog open onClose={onClose} className="max-w-lg">
-      <DialogHeader
-        title="Nouvelle fermeture"
-        description="Un jour férié, des vacances, ou une fermeture exceptionnelle."
-      />
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Titre</Label>
-          <Input autoFocus value={form.title} onChange={set('title')} placeholder="Vacances de mi-année" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <Label className="text-xs">Nature</Label>
-            <Select value={form.kind} onChange={set('kind')}>
-              {KINDS.map((k) => <option key={k.code} value={k.code}>{k.label}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Cycle</Label>
-            <Select value={form.cycle} onChange={set('cycle')}>
-              <option value="">Toute l'école</option>
-              {CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </Select>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <Label className="text-xs">Du</Label>
-            <Input type="date" value={form.startDate} onChange={set('startDate')} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Au</Label>
-            <Input
-              type="date"
-              value={endDate}
-              min={form.startDate || undefined}
-              onChange={(e) => { setEndTouched(true); setForm((f) => ({ ...f, endDate: e.target.value })); }}
-            />
-            <p className="text-xs text-muted-foreground">
-              Laissez la même date pour une fermeture d'un seul jour.
-            </p>
-          </div>
-        </div>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={create.isPending}>
-          <X className="h-4 w-4" /> Annuler
-        </Button>
-        <Button onClick={submit} disabled={!valid || create.isPending}>
-          <Save className="h-4 w-4" /> {create.isPending ? 'Enregistrement…' : 'Enregistrer'}
-        </Button>
-      </DialogFooter>
-    </Dialog>
   );
 }
 

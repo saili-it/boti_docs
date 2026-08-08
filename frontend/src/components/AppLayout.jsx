@@ -46,6 +46,10 @@ import { useAuthStore } from '@/stores/auth.store';
 // Top-level standalone links (not inside a group).
 const TOP_LINKS = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
+  // Le calendrier est une entrée de premier niveau : on le consulte tous les
+  // jours, et le ranger dans Paramétrage le rendrait introuvable pour ceux qui
+  // n'y vont jamais.
+  { to: '/calendrier', label: 'Calendrier', icon: CalendarDays, perm: 'academicYear:read' },
 ];
 
 /**

@@ -225,6 +225,57 @@ export const calendrierService = {
     return { days: days.map(dayKey), count: days.length };
   },
 
+  /**
+   * Un mois entier, jour par jour — ce que la vue calendrier affiche.
+   *
+   * Un seul appel plutôt que trente : l'écran a besoin de la RAISON de chaque
+   * fermeture pour la colorer et l'étiqueter, et interroger `/jour` par case
+   * ferait trente allers-retours pour peindre une grille.
+   *
+   * Et surtout, le statut vient du MÊME `schoolDayStatus` que celui qui
+   * refusera une absence saisie ce jour-là. Un calendrier qui se calculerait
+   * autrement finirait par montrer une journée ouverte que le serveur rejette.
+   */
+  async month(scope, { year, month, cycle, academicYearId }) {
+    const annee = academicYearId
+      ? await assertYear(scope, academicYearId)
+      : await currentYear(scope);
+
+    const [holidays, grid] = await Promise.all([
+      holidaysOf(scope, annee?.id),
+      cycle
+        ? prisma.seanceGrid.findUnique({
+            where: { schoolId_cycle: { schoolId: scope, cycle } },
+            include: GRID_INCLUDE,
+          })
+        : null,
+    ]);
+    const range = annee && cycle ? await teachingRange(annee.id, cycle) : null;
+
+    // Le dernier jour du mois : le jour 0 du mois suivant, l'idiome qui évite
+    // d'avoir à connaître les années bissextiles.
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const days = [];
+    for (let d = 1; d <= last; d += 1) {
+      const date = new Date(Date.UTC(year, month - 1, d));
+      const status = schoolDayStatus(date, {
+        teachingDays: grid?.teachingDays,
+        holidays,
+        range,
+        cycle,
+      });
+      days.push({ date: dayKey(date), ...status });
+    }
+
+    return {
+      year,
+      month,
+      days,
+      seanceCount: grid?.slots?.length ?? 0,
+      academicYearId: annee?.id ?? null,
+    };
+  },
+
   /** Le cycle d'un niveau — utile à l'écran pour choisir la bonne grille. */
   async cycleOf(levelId) {
     return { cycle: await cycleOfLevel(levelId) };

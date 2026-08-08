@@ -89,3 +89,11 @@ export const dayQuery = z.object({
   cycle: z.enum(CYCLES).optional(),
   academicYearId: z.string().min(1).optional(),
 });
+
+/** Un mois de calendrier — l'écran en peint la grille d'un seul appel. */
+export const monthQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2100),
+  month: z.coerce.number().int().min(1).max(12),
+  cycle: z.enum(CYCLES).optional(),
+  academicYearId: z.string().min(1).optional(),
+});

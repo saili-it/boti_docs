@@ -8,6 +8,7 @@ import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
 import ReferentielPedagogiquePage from '@/features/schooling/ReferentielPedagogiquePage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
+import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
 import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
@@ -67,6 +68,7 @@ function App() {
       >
         {/* Operational, per-établissement pages */}
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/calendrier" element={<CalendrierPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
         <Route path="/prospects" element={<ProspectsPage />} />
