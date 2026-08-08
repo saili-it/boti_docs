@@ -1,0 +1,122 @@
+// ============================================================================
+// La programmation pédagogique — comment un niveau est noté, période par
+// période.
+//
+// « Le CE1, au 2ᵉ semestre, en Éducation islamique : barème /10, coefficient
+//   interne 1, coefficient Massar 1, 3 contrôles continus de coefficient 1, une
+//   activité intégrée de coefficient 1. »
+//
+// C'est la pièce qui manque entre le référentiel (quelles matières existent) et
+// les bulletins (quelle note pour qui). Sans elle, un bulletin ne sait pas
+// combien de notes attendre ni comment les pondérer.
+// ============================================================================
+
+// Une unité, programmée pour un niveau et une période.
+//
+// PAR PÉRIODE et non par semestre codé en dur : les périodes sont déjà
+// modélisées, et elles sont PAR CYCLE — un cycle à 2 semestres et un cycle à
+// 3 trimestres coexistent dans la même école. Coder « 1er / 2ème semestre »
+// aurait rendu la programmation impossible pour le second.
+model ProgrammationUnite {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  levelId        String
+  periodId       String
+  uniteId        String
+
+  // Le barème sur lequel on note — /10, /20. Un entier : personne ne note sur
+  // 12,5, et un flottant inviterait à essayer.
+  base Int @default(10)
+
+  // Deux coefficients, et ce n'est pas une redondance : l'école pondère comme
+  // elle l'entend pour son propre bulletin, Massar impose le sien pour l'export
+  // officiel. Les confondre obligerait à choisir entre mentir à l'un ou à
+  // l'autre.
+  coefInterne Float @default(1)
+  coefMassar  Float @default(1)
+
+  order Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level        Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  period       Period       @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  unite        Unite        @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+
+  evaluations ProgrammationEvaluation[]
+  matieres    ProgrammationMatiere[]
+
+  // Une seule programmation par (niveau, période, unité). Sans ça, deux lignes
+  // « Arabe » pour le même semestre donneraient deux barèmes au même bulletin.
+  @@unique([levelId, periodId, uniteId])
+  @@index([schoolId, academicYearId, levelId, periodId])
+  @@map("programmation_unites")
+}
+
+// Combien d'évaluations de ce type, et avec quel coefficient.
+//
+// UNE LIGNE PAR TYPE, pas des colonnes fixes : les types affichés viennent des
+// `evaluationKinds` du NIVEAU. Un niveau qui déclare « Examen Régional » doit
+// voir sa colonne apparaître sans migration, et un niveau qui ne fait que du
+// contrôle continu ne doit pas traîner quatre colonnes vides. Des colonnes en
+// dur auraient contredit le paramétrage des niveaux à la première divergence.
+//
+// `nombre` à 0 est une réponse légitime — « pas d'activité intégrée ce
+// semestre-là » — et se distingue de l'absence de ligne, qui veut dire « ce
+// type n'est pas déclaré pour ce niveau ».
+model ProgrammationEvaluation {
+  id                   String @id @default(cuid())
+  programmationUniteId String
+
+  // controle_continu | activite_integree | examen_local | examen_regional |
+  // examen_national — le vocabulaire vit en code, avec celui des niveaux.
+  kind   String
+  nombre Int   @default(0)
+  coef   Float @default(1)
+
+  programmationUnite ProgrammationUnite @relation(fields: [programmationUniteId], references: [id], onDelete: Cascade)
+
+  @@unique([programmationUniteId, kind])
+  @@map("programmation_evaluations")
+}
+
+// Le détail d'une unité : quelles matières comptent, et pour combien.
+//
+// Une unité « Éducation islamique » regroupe plusieurs matières, dont certaines
+// ne sont PAS notées — elles existent au référentiel mais ne pèsent pas dans la
+// moyenne. D'où un interrupteur par coefficient plutôt qu'un coefficient à zéro :
+// zéro et « non pris en compte » se ressemblent à l'affichage mais pas au
+// calcul, et une matière désactivée doit garder sa valeur pour le jour où on la
+// réactive.
+//
+// Rattachée à l'UNITÉ PROGRAMMÉE, pas au niveau : retirer l'unité de la
+// programmation doit emporter son détail, sans quoi des lignes orphelines
+// reviendraient hanter la prochaine affectation.
+model ProgrammationMatiere {
+  id                   String @id @default(cuid())
+  schoolId             String
+  programmationUniteId String
+  subjectId            String
+
+  coefInterneActive Boolean @default(false)
+  coefInterne       Float   @default(1)
+  coefMassarActive  Boolean @default(false)
+  coefMassar        Float   @default(1)
+
+  order Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school             School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  programmationUnite ProgrammationUnite @relation(fields: [programmationUniteId], references: [id], onDelete: Cascade)
+  subject            Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([programmationUniteId, subjectId])
+  @@index([schoolId, subjectId])
+  @@map("programmation_matieres")
+}

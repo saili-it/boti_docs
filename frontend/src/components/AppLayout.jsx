@@ -52,6 +52,9 @@ const TOP_LINKS = [
   // jours, et le ranger dans Paramétrage le rendrait introuvable pour ceux qui
   // n'y vont jamais.
   { to: '/calendrier', label: 'Calendrier', icon: CalendarDays, perm: 'academicYear:read' },
+  // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
+  // pas une fois pour toutes à la rentrée.
+  { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
 ];
 
 /**

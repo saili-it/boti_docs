@@ -36,6 +36,8 @@ model School {
   postes               Poste[]
   employeeContracts    EmployeeContract[]
   employeeAvailability EmployeeAvailability[]
+  programmationUnites  ProgrammationUnite[]
+  programmationMatieres ProgrammationMatiere[]
   rolePermissions RolePermission[]
   students        Student[]
   classes         Class[]

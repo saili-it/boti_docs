@@ -80,6 +80,8 @@ model Unite {
 
   postes   Poste[]
 
+  programmationUnites ProgrammationUnite[]
+
 
   @@unique([schoolId, labelFr])
   @@index([schoolId, order])
@@ -116,6 +118,9 @@ model Subject {
   school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   unite       Unite                @relation(fields: [uniteId], references: [id], onDelete: Cascade)
   assignments TeachingAssignment[]
+
+  programmationMatieres ProgrammationMatiere[]
+
 
   @@unique([schoolId, ref])
   @@unique([schoolId, uniteId, labelFr])

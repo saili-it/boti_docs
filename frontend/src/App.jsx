@@ -8,6 +8,7 @@ import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
 import UnitesPage from '@/features/schooling/UnitesPage';
 import MatieresPage from '@/features/schooling/MatieresPage';
+import ProgrammationPage from '@/features/schooling/ProgrammationPage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
@@ -112,6 +113,7 @@ function App() {
         <Route path="/settings/tarification" element={<TarificationPage />} />
         <Route path="/settings/unites" element={<UnitesPage />} />
         <Route path="/settings/matieres" element={<MatieresPage />} />
+        <Route path="/programmation" element={<ProgrammationPage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/tests" element={<TestTemplatesPage />} />

@@ -118,6 +118,8 @@ export { dashboardService } from './services/dashboard.service.js';
 // source d'autorisation de la saisie d'absences : `assignedClassIds` en dérive
 // les classes qu'un enseignant a le droit d'ouvrir.
 export { default as teachingRoutes } from './routes/teaching.routes.js';
+export { default as programmationRoutes } from './routes/programmation.routes.js';
+export { programmationService } from './services/programmation.service.js';
 export { teachingService } from './services/teaching.service.js';
 
 // Calendrier scolaire — fermetures, rythme hebdomadaire, séances. La RÈGLE, elle,
