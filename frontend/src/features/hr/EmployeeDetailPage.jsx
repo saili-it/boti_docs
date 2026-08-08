@@ -231,7 +231,6 @@ function Champ({ label, children }) {
 /* ---------------------------------------------------------- enseignement -- */
 
 function EnseignementTab({ employee }) {
-  const navigate = useNavigate();
   const { data } = assignments.useList({ employeeId: employee.id });
   const rows = data?.assignments ?? [];
   const heures = rows.reduce((s, a) => s + (a.weeklyHours ?? 0), 0);
@@ -240,11 +239,11 @@ function EnseignementTab({ employee }) {
   if (!rows.length) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-          <p>Aucune classe affectée. Les affectations se saisissent dans le référentiel pédagogique.</p>
-          <Button variant="outline" size="sm" onClick={() => navigate('/settings/referentiel')}>
-            Ouvrir le référentiel
-          </Button>
+        <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
+          <p>
+            Aucune classe affectée. Les affectations viendront de l'emploi du temps : poser un
+            cours, c'est déclarer qui l'enseigne, à quelle classe et pour combien d'heures.
+          </p>
         </CardContent>
       </Card>
     );

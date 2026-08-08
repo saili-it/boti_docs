@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Layers3, BookOpen, UserCheck, Plus, Trash2, X, Save, FileSpreadsheet, ImageIcon, Info,
+  Layers3, BookOpen, Plus, Trash2, X, Save, FileSpreadsheet, ImageIcon, Info,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
@@ -16,15 +15,18 @@ import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/csv';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
-import { academicYearsResource, classesResource, employeesResource } from '@/lib/resources';
-import { disciplines, unites, subjects, assignments } from './teaching.api';
+import { disciplines, unites, subjects } from './teaching.api';
 
 /**
  * Référentiel pédagogique — trois niveaux, comme l'école les distingue.
  *
  *   Unité    « Français »            — ce que l'emploi du temps affiche et colore
  *   Matière  « Dictée/orthographe »  — ce qui reçoit une note
- *   Service  qui enseigne quoi, où
+ *
+ * « Qui enseigne quoi, où » a eu un onglet ici et n'en a plus : cette réponse
+ * sortira de l'emploi du temps. Poser un cours, c'est déclarer l'affectation —
+ * la saisir en plus à la main, c'était deux sources pour la même chose, et
+ * c'est la moins tenue à jour qui aurait fini par mentir.
  *
  * L'édition se fait EN LIGNE, pas dans un dialogue : on saisit un référentiel
  * d'une centaine de lignes d'un coup, et ouvrir une fenêtre par ligne rendrait
@@ -34,7 +36,6 @@ import { disciplines, unites, subjects, assignments } from './teaching.api';
 const TABS = [
   { key: 'unites', label: "Unités d'enseignement", icon: Layers3 },
   { key: 'matieres', label: 'Matières', icon: BookOpen },
-  { key: 'service', label: 'Service des enseignants', icon: UserCheck },
 ];
 
 export default function ReferentielPedagogiquePage() {
@@ -61,7 +62,6 @@ export default function ReferentielPedagogiquePage() {
 
       {active === 'unites' && <UnitesTab />}
       {active === 'matieres' && <MatieresTab />}
-      {active === 'service' && <ServiceTab />}
     </div>
   );
 }
@@ -720,242 +720,6 @@ function MatiereDialog({ unites: list, onClose }) {
         </Button>
         <Button onClick={submit} disabled={!form.uniteId || !form.labelFr.trim() || create.isPending}>
           <Save className="h-4 w-4" /> {create.isPending ? 'Création…' : 'Créer'}
-        </Button>
-      </DialogFooter>
-    </Dialog>
-  );
-}
-
-/* ---------------------------------------------------- service enseignants -- */
-
-function ServiceTab() {
-  const canWrite = useAuthStore((s) => s.can('teaching:write'));
-  const { data: years } = academicYearsResource.useList();
-  const { data: classes } = classesResource.useList();
-  const { data: employees } = employeesResource.useList();
-
-  const currentYear = useMemo(
-    () => (years ?? []).find((y) => y.isCurrent) ?? (years ?? [])[0],
-    [years]
-  );
-  const [academicYearId, setAcademicYearId] = useState('');
-  const [employeeId, setEmployeeId] = useState('');
-  const [adding, setAdding] = useState(false);
-
-  const yearId = academicYearId || currentYear?.id || '';
-  const { data, isLoading } = assignments.useList({ academicYearId: yearId, employeeId });
-  const remove = assignments.useRemove();
-  const rows = useMemo(() => data?.assignments ?? [], [data]);
-
-  const yearClasses = useMemo(
-    () => (classes ?? []).filter((c) => !yearId || c.academicYearId === yearId),
-    [classes, yearId]
-  );
-
-  const del = (a) =>
-    remove.mutate(a.id, {
-      onSuccess: () => toast.success('Affectation retirée'),
-      onError: (e) => toast.error(e.message || 'Échec'),
-    });
-
-  const exportCsv = () =>
-    downloadCsv(
-      'service-enseignants',
-      ['Enseignant', 'Classe', 'Niveau', 'Enseigne', 'Heures/semaine'],
-      rows.map((a) => [
-        `${a.employee?.lastName ?? ''} ${a.employee?.firstName ?? ''}`.trim(),
-        a.class?.displayName, a.class?.level?.labelFr, a.what, a.weeklyHours,
-      ])
-    );
-
-  return (
-    <div className="space-y-4">
-      <GestionHeader
-        title="Service des enseignants :"
-        missing={0}
-        total={rows.length}
-        what="affectation"
-        canWrite={canWrite && yearClasses.length > 0}
-        addLabel="Affecter un enseignant"
-        onAdd={() => setAdding(true)}
-        onExport={exportCsv}
-      />
-
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="space-y-1">
-            <Label className="text-xs">Année scolaire</Label>
-            <Select className="w-auto min-w-36" value={yearId} onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Enseignant</Label>
-            <Select className="w-auto min-w-48" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-              <option value="">Tous</option>
-              {(employees ?? []).map((e) => (
-                <option key={e.id} value={e.id}>{e.lastName} {e.firstName}</option>
-              ))}
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {!yearClasses.length ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Aucune classe pour cette année scolaire. Créez-en une, ou générez-les depuis
-            Planification, avant d'affecter des enseignants.
-          </CardContent>
-        </Card>
-      ) : isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
-      ) : !rows.length ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
-            <UserCheck className="h-8 w-8" />
-            <p>Aucune affectation. Personne n'enseigne encore officiellement.</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="overflow-hidden">
-          <CardContent className="overflow-x-auto p-0">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/30">
-                  <TableHead className={HEAD}>Enseignant</TableHead>
-                  <TableHead className={HEAD}>Classe</TableHead>
-                  <TableHead className={HEAD}>Enseigne</TableHead>
-                  <TableHead className={cn(HEAD, 'w-32')}>Heures / semaine</TableHead>
-                  <TableHead className={cn(HEAD, 'w-20')}>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((a) => (
-                  <TableRow key={a.id}>
-                    <TableCell className={cn(COL, 'font-medium')}>
-                      {a.employee?.lastName} {a.employee?.firstName}
-                      {a.employee?.jobTitle && (
-                        <div className="text-xs font-normal text-muted-foreground">{a.employee.jobTitle}</div>
-                      )}
-                    </TableCell>
-                    <TableCell className={COL}>
-                      {a.class?.displayName ?? '—'}
-                      <div className="text-xs text-muted-foreground">{a.class?.level?.labelFr}</div>
-                    </TableCell>
-                    <TableCell className={COL}>
-                      {a.subject ? (
-                        <span
-                          className="rounded px-2 py-0.5 text-xs font-medium"
-                          style={{
-                            background: a.subject.unite?.colorBg || '#e5e7eb',
-                            color: a.subject.unite?.colorText || '#111827',
-                          }}
-                        >
-                          {a.subject.labelFr}
-                        </span>
-                      ) : (
-                        <Badge variant="secondary">Titulaire — toutes les matières</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className={cn(COL, 'text-center tabular-nums')}>
-                      {a.weeklyHours != null ? `${a.weeklyHours} h` : '—'}
-                    </TableCell>
-                    <TableCell className={cn(COL, 'text-center')}>
-                      {canWrite && (
-                        <Button variant="ghost" size="icon" title="Retirer" onClick={() => del(a)}>
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-
-      <p className="flex items-start gap-2 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Ce tableau ne sert pas qu'à s'y retrouver : c'est lui qui décidera quelles classes chaque
-        enseignant pourra ouvrir pour faire l'appel. Un enseignant sans affectation n'en ouvrira
-        aucune.
-      </p>
-
-      {adding && (
-        <AssignmentDialog classes={yearClasses} employees={employees ?? []} onClose={() => setAdding(false)} />
-      )}
-    </div>
-  );
-}
-
-function AssignmentDialog({ classes, employees, onClose }) {
-  const create = assignments.useCreate();
-  const { data: subjectData } = subjects.useList();
-  const [employeeId, setEmployeeId] = useState('');
-  const [classId, setClassId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [weeklyHours, setWeeklyHours] = useState('');
-
-  const list = subjectData?.subjects ?? [];
-
-  const submit = () =>
-    create.mutate(
-      {
-        employeeId,
-        classId,
-        subjectId: subjectId || null,
-        weeklyHours: weeklyHours ? Number(weeklyHours) : null,
-      },
-      {
-        onSuccess: () => { toast.success('Affectation enregistrée'); onClose?.(); },
-        onError: (e) => toast.error(e.message || 'Échec'),
-      }
-    );
-
-  return (
-    <Dialog open onClose={onClose} className="max-w-lg">
-      <DialogHeader title="Affecter un enseignant" description="Qui enseigne quoi, à quelle classe." />
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Enseignant</Label>
-          <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Choisir…</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.lastName} {e.firstName}</option>)}
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Classe</Label>
-          <Select value={classId} onChange={(e) => setClassId(e.target.value)}>
-            <option value="">Choisir…</option>
-            {classes.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Matière</Label>
-          <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-            <option value="">Titulaire — enseigne toutes les matières</option>
-            {list.map((s) => (
-              <option key={s.id} value={s.id}>{s.unite?.labelFr} — {s.labelFr}</option>
-            ))}
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            Laissez vide pour un titulaire de primaire, qui enseigne tout.
-          </p>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Heures par semaine</Label>
-          <Input type="number" min={0} max={60} step="0.5" className="w-32"
-            value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} placeholder="Optionnel" />
-        </div>
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={create.isPending}>
-          <X className="h-4 w-4" /> Annuler
-        </Button>
-        <Button onClick={submit} disabled={!employeeId || !classId || create.isPending}>
-          <Save className="h-4 w-4" /> {create.isPending ? 'Enregistrement…' : 'Affecter'}
         </Button>
       </DialogFooter>
     </Dialog>
