@@ -1,0 +1,138 @@
+// ============================================================================
+// Le dossier d'un employé au-delà de son état civil : son poste, son contrat,
+// et quand il est disponible.
+//
+// Rien de tout cela n'existait. `Employee` portait un `jobTitle` en texte libre
+// et un `type` en quatre codes, et c'est tout : aucun moyen de dire qu'un
+// professeur est vacataire, ni qu'il est au lycée public le lundi matin.
+// L'emploi du temps ne peut pas se construire sans ces deux réponses.
+//
+// Ce qui n'est PAS ici, délibérément : la paie, le CNSS, le RIB, les congés.
+// C'est un autre module. Ce fichier ne porte que ce dont l'emploi du temps a
+// besoin, pour qu'il puisse être écrit maintenant plutôt qu'après un module RH
+// complet.
+// ============================================================================
+
+// Le poste occupé — « Professeur de mathématiques », « Agent de sortie ».
+//
+// En texte libre, la même fonction s'écrivait de trois façons et aucun compte
+// n'était possible. Même montage que `Discipline` : un référentiel par école,
+// que l'école range comme elle veut.
+//
+// `family` porte la nature du poste (teacher | admin | support | staff) et
+// c'est elle qui alimente `Employee.type`. Faire saisir les deux, c'était
+// demander deux fois la même chose et accepter qu'elles se contredisent — un
+// « Professeur de SVT » de type `admin` n'aurait jamais reçu de classe.
+model Poste {
+  id       String @id @default(cuid())
+  schoolId String
+
+  label  String
+  family String  @default("staff") // teacher | admin | support | staff
+  order  Int     @default(0)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employees Employee[]
+
+  @@unique([schoolId, label])
+  @@index([schoolId, order])
+  @@map("postes")
+}
+
+// Le contrat qui lie l'employé à l'école.
+//
+// UNE TABLE, PAS DES COLONNES. Un contrat se renouvelle : le CDD de cette année
+// remplace celui de l'an dernier, et le vacataire qui faisait 6 h en fait 9
+// cette année. Des colonnes sur `Employee` écraseraient la vérité de l'année
+// précédente, et on ne pourrait plus répondre à « combien lui devait-on en
+// 2025 ? » ni « depuis quand est-il chez nous ? ».
+//
+// Le contrat COURANT n'est pas un drapeau : il se déduit des dates. Un drapeau
+// se désynchronise dès qu'on oublie de l'éteindre, et deux contrats courants
+// donneraient deux volumes horaires à la même personne. Même raisonnement que
+// les impayés, qui ne sont jamais un booléen en base.
+model EmployeeContract {
+  id         String @id @default(cuid())
+  schoolId   String
+  employeeId String
+
+  // cdi | cdd | vacataire | stage — vocabulaire en code, jamais en enum Prisma :
+  // une école qui invente « auto-entrepreneur » ne doit pas attendre une
+  // migration.
+  kind String @default("cdi")
+
+  startDate DateTime // date seule, minuit UTC
+  endDate   DateTime? // NULL = à durée indéterminée
+
+  // Le volume hebdomadaire dû. NULL pour un poste administratif dont on ne
+  // compte pas les heures — et c'est différent de 0, qui voudrait dire
+  // « aucune heure », ce que l'emploi du temps refuserait.
+  weeklyHours Float?
+
+  // Le plafond journalier. Six heures d'affilée pour un vacataire qui enseigne
+  // ailleurs le matin, c'est un emploi du temps que personne ne pourra tenir.
+  maxHoursPerDay Float?
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, employeeId, startDate])
+  @@map("employee_contracts")
+}
+
+// Quand l'employé peut travailler chez nous.
+//
+// DES PLAGES HORAIRES RÉELLES, PAS DES RÉFÉRENCES À DES CRÉNEAUX. L'emploi du
+// temps n'existe pas encore, et le jour où sa grille changera — l'école passe
+// de 8h30 à 8h00 — une disponibilité rangée par numéro de créneau deviendrait
+// silencieusement fausse. Une plage « lundi 08:00–12:00 » reste vraie quoi
+// qu'il arrive.
+//
+// LA RÈGLE, en une phrase : des lignes existent = ce sont les SEULS moments
+// utilisables ; aucune ligne = disponible sur toute la journée d'école.
+//
+// Un permanent n'a donc rien à saisir. Un vacataire sans aucune ligne sera
+// REFUSÉ par l'emploi du temps avec « disponibilités non saisies » — pour lui,
+// vide veut dire inconnu, pas libre. C'est le même refus par défaut que pour le
+// périmètre des professeurs : un garde-fou qui échoue ouvert n'est pas un
+// garde-fou.
+//
+// Par ANNÉE SCOLAIRE : le vacataire apporte chaque rentrée l'emploi du temps
+// qu'il a avec l'État, et le responsable pédagogique en déduit ce qu'il peut
+// prendre. Ranger par année évite d'avoir à purger.
+model EmployeeAvailability {
+  id             String @id @default(cuid())
+  schoolId       String
+  employeeId     String
+  academicYearId String
+
+  weekday Int // ISO : 1 = lundi … 7 = dimanche
+
+  // « HH:MM », des étiquettes murales et non des instants : un DateTime pour
+  // 08h30 est un piège de fuseau, et ces heures ne portent aucune date.
+  startTime String
+  endTime   String
+
+  // D'où vient la contrainte — « Lycée Al Khawarizmi ». Le responsable
+  // pédagogique le relit l'an prochain et sait pourquoi le créneau est pris.
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, employeeId, academicYearId, weekday])
+  @@map("employee_availability")
+}

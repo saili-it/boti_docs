@@ -86,6 +86,21 @@ export {
   summarize,
 } from './seances/index.js';
 
+// Qui peut travailler, quand. Partagé avec l'écran via @boti/core/hr — l'emploi
+// du temps refuse un cours hors disponibilités, l'écran grise le créneau, et
+// c'est la MÊME règle.
+export {
+  minutes,
+  hhmm,
+  overlaps,
+  durationHours,
+  currentContract,
+  requiresAvailability,
+  availabilityOn,
+  canWorkAt,
+  weeklyAvailableHours,
+} from './hr/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

@@ -6,7 +6,16 @@ import {
   deleteEmployeeSchema,
   listEmployeeQuery,
 } from '../schemas/employee.schema.js';
+import {
+  createContractSchema,
+  updateContractSchema,
+  saveAvailabilitySchema,
+  availabilityQuery,
+  CONTRACT_KINDS,
+  CONTRACT_LABELS,
+} from '../schemas/contrat.schema.js';
 import { employeeService } from '../services/employee.service.js';
+import { contratService } from '../services/contrat.service.js';
 
 /** CRUD for Employees — scoped to the active établissement. */
 export default async function employeeRoutes(fastify) {
@@ -53,4 +62,53 @@ export default async function employeeRoutes(fastify) {
     await employeeService.remove(activeSchoolId(request), request.params.id, reason);
     return reply.code(204).send();
   });
+/* --------------------------------------------------------------- contrats */
+
+  /**
+   * Imbriqués sous l'employé : un contrat n'existe pas seul, et l'URL le dit.
+   * Elle porte aussi le contrôle du périmètre — on n'atteint pas le contrat
+   * d'une autre école sans passer par un employé qu'on a le droit de lire.
+   */
+  fastify.get('/contrats/vocabulaires', canRead, async () => ({
+    kinds: CONTRACT_KINDS.map((code) => ({ code, label: CONTRACT_LABELS[code] })),
+  }));
+
+  fastify.get('/:id/contrats', canRead, async (request) =>
+    contratService.list(activeSchoolId(request), request.params.id));
+
+  fastify.post('/:id/contrats', canWrite, async (request, reply) => {
+    const body = createContractSchema.parse(request.body);
+    const contract = await contratService.create(activeSchoolId(request), request.params.id, body);
+    return reply.code(201).send({ contract });
+  });
+
+  fastify.put('/contrats/:contractId', canWrite, async (request) => ({
+    contract: await contratService.update(
+      activeSchoolId(request),
+      request.params.contractId,
+      updateContractSchema.parse(request.body)
+    ),
+  }));
+
+  fastify.delete('/contrats/:contractId', canWrite, async (request, reply) => {
+    await contratService.remove(activeSchoolId(request), request.params.contractId);
+    return reply.code(204).send();
+  });
+
+  /* --------------------------------------------------------- disponibilités */
+
+  fastify.get('/:id/disponibilites', canRead, async (request) =>
+    contratService.listAvailability(
+      activeSchoolId(request),
+      request.params.id,
+      availabilityQuery.parse(request.query)
+    ));
+
+  /** La semaine entière, d'un seul geste — jamais plage par plage. */
+  fastify.put('/:id/disponibilites', canWrite, async (request) =>
+    contratService.saveAvailability(
+      activeSchoolId(request),
+      request.params.id,
+      saveAvailabilitySchema.parse(request.body)
+    ));
 }

@@ -7,7 +7,13 @@ export const createEmployeeSchema = z.object({
   lastName: z.string().min(1).max(80),
   email: z.string().email().optional().nullable().or(z.literal('')),
   phone: z.string().max(40).optional().nullable(),
+  // Le poste est une RÉFÉRENCE. `jobTitle` reste accepté pour les imports et
+  // l'historique, mais l'écran ne le propose plus : le référentiel existe
+  // précisément pour que la même fonction ne s'écrive pas de trois façons.
+  posteId: z.string().min(1).optional().nullable(),
   jobTitle: z.string().max(120).optional().nullable(),
+  // Dérivé de la famille du poste quand un poste est choisi ; saisi seulement
+  // pour les fiches sans poste.
   type: z.enum(EMPLOYEE_TYPES).default('staff'),
   hireDate: z.coerce.date().optional().nullable(),
   isActive: z.boolean().optional(),

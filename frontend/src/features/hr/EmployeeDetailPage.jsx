@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useParams, useNavigate } from 'react-router';
+import {
+  ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users,
+  Save, AlertTriangle, CircleDot,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/select';
+import {
+  Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { toast } from '@/stores/toast.store';
+import { useAuthStore } from '@/stores/auth.store';
+import { employeesResource } from '@/lib/resources';
+import { assignments } from '@/features/schooling/teaching.api';
+import { usePostes, useEmployee } from './rh.api';
+import ContratsTab from './ContratsTab';
+import DisponibilitesTab from './DisponibilitesTab';
+import EmployeeAccountsDialog from './EmployeeAccountsDialog';
+
+/**
+ * La fiche d'un employé.
+ *
+ * Elle existe parce qu'un employé n'est plus quatre champs dans un dialogue :
+ * il a un poste, une suite de contrats, une semaine de disponibilités et des
+ * classes. Tout empiler dans le formulaire de la liste l'aurait rendu
+ * illisible, et les disponibilités demandent la place d'une semaine entière.
+ *
+ * L'onglet « Enseignement » est en LECTURE : les affectations se saisissent
+ * dans le référentiel pédagogique, où l'on travaille classe par classe. Deux
+ * endroits pour la même écriture, c'est deux écrans à corriger le jour où la
+ * règle change ; ici on montre le résultat et on renvoie là-bas.
+ */
+
+const TABS = [
+  { key: 'infos', label: 'Informations', icon: IdCard },
+  { key: 'contrats', label: 'Contrats', icon: FileText },
+  { key: 'dispos', label: 'Disponibilités', icon: CalendarClock },
+  { key: 'enseignement', label: 'Enseignement', icon: GraduationCap },
+];
+
+export default function EmployeeDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const canWrite = useAuthStore((s) => s.can('employee:write'));
+  const canLinkUsers = useAuthStore((s) => s.can('user:write'));
+  const [active, setActive] = useState('infos');
+  const [accounts, setAccounts] = useState(false);
+
+  const { data: employee, isLoading } = useEmployee(id);
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
+  if (!employee) return <p className="text-sm text-muted-foreground">Employé introuvable.</p>;
+
+  const current = employee.currentContract;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Button variant="ghost" size="icon" title="Retour" onClick={() => navigate('/employees')}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">
+              {employee.lastName} {employee.firstName}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{employee.posteLabel || employee.jobTitle || 'Poste non renseigné'}</span>
+              {current ? (
+                <Badge variant={current.kind === 'vacataire' ? 'secondary' : 'muted'}>
+                  {current.kind === 'vacataire' ? 'Vacataire' : current.kind.toUpperCase()}
+                  {current.weeklyHours ? ` · ${current.weeklyHours} h/sem` : ''}
+                </Badge>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-amber-700">
+                  <AlertTriangle className="h-3.5 w-3.5" /> Aucun contrat en cours
+                </span>
+              )}
+              {employee.status === 'archived' && <Badge variant="muted">Archivé</Badge>}
+            </div>
+          </div>
+        </div>
+        {canLinkUsers && (
+          <Button variant="outline" onClick={() => setAccounts(true)}>
+            <Users className="h-4 w-4" /> Comptes ({employee._count?.users ?? 0})
+          </Button>
+        )}
+      </div>
+
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
+        {TABS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setActive(key)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+              active === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Icon className="h-4 w-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {active === 'infos' && <InfosTab employee={employee} canWrite={canWrite} />}
+      {active === 'contrats' && <ContratsTab employee={employee} />}
+      {active === 'dispos' && <DisponibilitesTab employee={employee} />}
+      {active === 'enseignement' && <EnseignementTab employee={employee} />}
+
+      {accounts && (
+        <EmployeeAccountsDialog employee={employee} open onClose={() => setAccounts(false)} />
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------- informations -- */
+
+function InfosTab({ employee, canWrite }) {
+  const update = employeesResource.useUpdate();
+  const { data: postesData } = usePostes();
+  const postes = postesData?.postes ?? [];
+
+  const [form, setForm] = useState(employee);
+  useEffect(() => setForm(employee), [employee]);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const dirty = useMemo(
+    () => ['firstName', 'lastName', 'email', 'phone', 'posteId', 'hireDate'].some((k) => {
+      const a = form[k] ?? '';
+      const b = employee[k] ?? '';
+      return String(a).slice(0, 10) !== String(b).slice(0, 10);
+    }),
+    [form, employee]
+  );
+
+  const posteChoisi = postes.find((p) => p.id === form.posteId);
+
+  const save = () =>
+    update.mutate(
+      {
+        id: employee.id,
+        firstName: form.firstName,
+        lastName: form.lastName,
+        email: form.email || null,
+        phone: form.phone || null,
+        posteId: form.posteId || null,
+        hireDate: form.hireDate ? String(form.hireDate).slice(0, 10) : null,
+      },
+      {
+        onSuccess: () => toast.success('Fiche enregistrée'),
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          <Champ label="Prénom">
+            <Input value={form.firstName ?? ''} onChange={set('firstName')} disabled={!canWrite} />
+          </Champ>
+          <Champ label="Nom">
+            <Input value={form.lastName ?? ''} onChange={set('lastName')} disabled={!canWrite} />
+          </Champ>
+          <Champ label="Poste">
+            <Select value={form.posteId ?? ''} onChange={set('posteId')} disabled={!canWrite}>
+              <option value="">— Aucun —</option>
+              {postes.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </Select>
+          </Champ>
+          <Champ label="Nature du poste">
+            {/* Dérivée, jamais saisie : faire choisir les deux, c'est accepter
+                qu'ils se contredisent — et un professeur rangé en administratif
+                ne reçoit jamais de classe. */}
+            <div className="flex h-10 items-center gap-2 rounded-md border border-dashed border-border/60 px-3 text-sm text-muted-foreground">
+              <CircleDot className="h-3.5 w-3.5" />
+              {posteChoisi
+                ? { teacher: 'Enseignant', admin: 'Administratif', support: 'Personnel de service', staff: 'Autre' }[posteChoisi.family]
+                : 'Déduite du poste choisi'}
+            </div>
+          </Champ>
+          <Champ label="Email">
+            <Input value={form.email ?? ''} onChange={set('email')} disabled={!canWrite} />
+          </Champ>
+          <Champ label="Téléphone">
+            <Input value={form.phone ?? ''} onChange={set('phone')} disabled={!canWrite} />
+          </Champ>
+          <Champ label="Date d'embauche">
+            <Input
+              type="date"
+              value={form.hireDate ? String(form.hireDate).slice(0, 10) : ''}
+              onChange={set('hireDate')}
+              disabled={!canWrite}
+            />
+          </Champ>
+        </div>
+
+        {canWrite && (
+          <div className="flex justify-end">
+            <Button onClick={save} disabled={!dirty || update.isPending}>
+              <Save className="h-4 w-4" /> {update.isPending ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Champ({ label, children }) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------- enseignement -- */
+
+function EnseignementTab({ employee }) {
+  const navigate = useNavigate();
+  const { data } = assignments.useList({ employeeId: employee.id });
+  const rows = data?.assignments ?? [];
+  const heures = rows.reduce((s, a) => s + (a.weeklyHours ?? 0), 0);
+  const du = employee.currentContract?.weeklyHours ?? null;
+
+  if (!rows.length) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
+          <p>Aucune classe affectée. Les affectations se saisissent dans le référentiel pédagogique.</p>
+          <Button variant="outline" size="sm" onClick={() => navigate('/settings/referentiel')}>
+            Ouvrir le référentiel
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Classe</TableHead>
+                <TableHead>Matière</TableHead>
+                <TableHead className="text-right">Heures/semaine</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((a) => (
+                <TableRow key={a.id}>
+                  <TableCell className="font-medium">{a.class?.name ?? '—'}</TableCell>
+                  <TableCell>
+                    {a.subject?.labelFr ?? (
+                      <span className="text-muted-foreground">Titulaire (toutes matières)</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{a.weeklyHours ?? '—'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <span className="text-muted-foreground">
+            <strong className="text-foreground tabular-nums">{heures} h</strong> affectées
+            {du != null && ` sur ${du} h dues au contrat`}
+          </span>
+          {du != null && heures > du && (
+            <span className="inline-flex items-center gap-1.5 text-amber-800">
+              <AlertTriangle className="h-4 w-4" />
+              Service dépassé de {Math.round((heures - du) * 100) / 100} h.
+            </span>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

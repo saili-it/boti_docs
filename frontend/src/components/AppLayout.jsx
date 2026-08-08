@@ -37,6 +37,7 @@ import {
   Search,
   Settings,
   ArrowLeft,
+  IdCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -160,6 +161,7 @@ const SETTINGS_GROUPS = [
     icon: BookOpen,
     items: [
       { to: '/settings/referentiel-pedagogique', label: 'Matières & enseignement', icon: BookOpen, perm: 'teaching:read' },
+      { to: '/settings/postes', label: 'Postes', icon: IdCard, perm: 'employee:read' },
     ],
   },
   {
@@ -187,6 +189,9 @@ const EXTRA_TITLES = [
   { to: '/prospects/new', label: 'Nouveau prospect' },
   { to: '/students/', label: "Fiche élève" },
   { to: '/classes/', label: 'Détail de la classe' },
+  // `perm` explicite : la fiche employé porte contrats et disponibilités, et
+  // une adresse sans entrée de menu n'est PAS restreinte.
+  { to: '/employees/', label: 'Fiche employé', perm: 'employee:read' },
   { to: '/profile', label: 'Mon profil' },
 ];
 

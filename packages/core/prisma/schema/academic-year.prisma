@@ -28,6 +28,7 @@ model AcademicYear {
   eoyToDecisions   EndOfYearDecision[] @relation("EoyToYear")
   teachingAssignments TeachingAssignment[]
   holidays            SchoolHoliday[]
+  employeeAvailability EmployeeAvailability[]
 
   // A label ("2025/2026") is unique per établissement — enables safe auto-create.
   @@unique([schoolId, label])

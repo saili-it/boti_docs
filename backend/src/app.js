@@ -48,7 +48,7 @@ import {
   teachingRoutes,
   calendrierRoutes,
 } from '@boti/schooling';
-import { employeeRoutes } from '@boti/hr';
+import { employeeRoutes, posteRoutes } from '@boti/hr';
 
 /**
  * Build and wire the Fastify app WITHOUT starting it.
@@ -171,6 +171,7 @@ export async function buildApp(opts = {}) {
 
   // HR: staff records
   await app.register(employeeRoutes, { prefix: '/api/employees' });
+  await app.register(posteRoutes, { prefix: '/api/postes' });
 
   return app;
 }

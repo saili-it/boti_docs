@@ -37,6 +37,8 @@ import PublicTestPage from '@/features/schooling/PublicTestPage';
 import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
 import EmployeesPage from '@/features/hr/EmployeesPage';
+import EmployeeDetailPage from '@/features/hr/EmployeeDetailPage';
+import PostesPage from '@/features/hr/PostesPage';
 import UsersPage from '@/features/auth/UsersPage';
 import RolesPage from '@/features/auth/RolesPage';
 import AppLayout from '@/components/AppLayout';
@@ -98,6 +100,7 @@ function App() {
         <Route path="/finance/depenses" element={<DepensesPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
+        <Route path="/employees/:id" element={<EmployeeDetailPage />} />
 
         {/* Settings: org & access configuration (each a full-width page) */}
         <Route path="/settings" element={<Navigate to="/settings/groups" replace />} />
@@ -105,6 +108,7 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
+        <Route path="/settings/postes" element={<PostesPage />} />
         <Route path="/settings/referentiel-pedagogique" element={<ReferentielPedagogiquePage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />

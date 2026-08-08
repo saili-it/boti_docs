@@ -12,7 +12,8 @@
     "./auth": "./src/auth/index.js",
     "./config": "./src/config/index.js",
     "./errors": "./src/errors/index.js",
-    "./seances": "./src/seances/index.js"
+    "./seances": "./src/seances/index.js",
+    "./hr": "./src/hr/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"
