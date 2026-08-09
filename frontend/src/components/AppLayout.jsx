@@ -56,9 +56,6 @@ const TOP_LINKS = [
   // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
   // pas une fois pour toutes à la rentrée.
   { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
-  // Écran de TRAVAIL : on y revient à chaque départ ou arrivée de professeur,
-  // pas une fois pour toutes à la rentrée.
-  { to: '/affectation-prof', label: 'Affectation profs', icon: UserCheck, perm: 'teaching:read' },
 ];
 
 /**
@@ -175,6 +172,9 @@ const SETTINGS_GROUPS = [
       { to: '/settings/unites', label: "Unités d'enseignement", icon: Layers3, perm: 'teaching:read' },
       { to: '/settings/matieres', label: 'Matières', icon: BookOpen, perm: 'teaching:read' },
       { to: '/settings/maquette', label: 'Maquette horaire', icon: Clock, perm: 'teaching:read' },
+      // Juste après la maquette, dont elle part : chaque ligne à pourvoir est
+      // une unité que la maquette a déclarée.
+      { to: '/settings/affectation-prof', label: 'Affectation des professeurs', icon: UserCheck, perm: 'teaching:read' },
     ],
   },
   {

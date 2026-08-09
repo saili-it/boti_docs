@@ -97,7 +97,6 @@ function App() {
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
-        <Route path="/affectation-prof" element={<AffectationProfPage />} />
         <Route path="/finance/nouveau-paiement" element={<NouveauPaiementPage />} />
         <Route path="/finance/encaissements" element={<EncaissementsPage />} />
         <Route path="/finance/recus" element={<SuiviFinancierPage />} />
@@ -117,6 +116,10 @@ function App() {
         <Route path="/settings/unites" element={<UnitesPage />} />
         <Route path="/settings/matieres" element={<MatieresPage />} />
         <Route path="/settings/maquette" element={<MaquetteHorairePage />} />
+        <Route path="/settings/affectation-prof" element={<AffectationProfPage />} />
+        {/* L'écran a d'abord vécu à la racine : la redirection garde les liens
+            déjà posés ailleurs dans le produit. */}
+        <Route path="/affectation-prof" element={<Navigate to="/settings/affectation-prof" replace />} />
         <Route path="/programmation" element={<ProgrammationPage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />

@@ -262,7 +262,7 @@ function EnseignementTab({ employee }) {
             Aucune classe affectée. Les affectations se saisissent classe par classe, à partir de
             ce que la maquette de son niveau exige.
           </p>
-          <Button variant="outline" size="sm" onClick={() => navigate('/affectation-prof')}>
+          <Button variant="outline" size="sm" onClick={() => navigate('/settings/affectation-prof')}>
             Ouvrir l'affectation des professeurs
           </Button>
         </CardContent>
