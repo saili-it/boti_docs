@@ -41,6 +41,23 @@ export const saveMaquetteSchema = z
             uniteId: z.string().min(1),
             heures,
             note: z.string().trim().max(200).optional().nullable(),
+            // Le découpage en séances placeables. EN MINUTES, alors que les
+            // heures sont un flottant : un bloc à poser doit être exact, et une
+            // séance d'1 h 20 vaut 80 minutes là où 1,3333 heure n'existe pas.
+            //
+            // Le rang n'est pas envoyé : le service renumérote de 0 à n-1, sans
+            // quoi supprimer la troisième de six laisserait un trou.
+            seances: z
+              .array(
+                z
+                  .object({
+                    minutes: z.coerce.number().int().min(5).max(480),
+                    label: z.string().trim().max(80).optional().nullable(),
+                  })
+                  .strict()
+              )
+              .max(20)
+              .optional(),
           })
           .strict()
       )

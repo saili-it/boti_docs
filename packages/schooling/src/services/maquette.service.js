@@ -41,6 +41,22 @@ async function assertYear(scope, academicYearId) {
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+/**
+ * Les séances d'une ligne, renumérotées de 0 à n-1.
+ *
+ * Le rang est REFAIT à chaque enregistrement plutôt que repris du client :
+ * supprimer la troisième séance de six laisserait sinon un trou, et deux
+ * séances au même rang violeraient la contrainte d'unicité sans que
+ * l'utilisateur comprenne pourquoi.
+ */
+function seancesDe(ligne) {
+  return (ligne.seances ?? []).map((x, i) => ({
+    order: i,
+    minutes: Math.round(Number(x.minutes) || 0),
+    label: x.label ?? null,
+  }));
+}
+
 export const maquetteService = {
   /**
    * La grille d'un niveau : toutes les unités actives, avec leurs heures.
@@ -63,13 +79,32 @@ export const maquetteService = {
         orderBy: [{ order: 'asc' }, { labelFr: 'asc' }, { id: 'asc' }],
         select: { id: true, labelFr: true, labelAr: true, colorBg: true, colorText: true },
       }),
-      prisma.maquetteHoraire.findMany({ where: { schoolId: scope, academicYearId, levelId } }),
+      prisma.maquetteHoraire.findMany({
+        where: { schoolId: scope, academicYearId, levelId },
+        include: { seances: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+      }),
     ]);
 
     const byUnite = new Map(rows.map((r) => [r.uniteId, r]));
     const lignes = unites.map((u) => {
       const r = byUnite.get(u.id);
-      return { unite: u, heures: r?.heures ?? 0, note: r?.note ?? null, id: r?.id ?? null };
+      const seances = (r?.seances ?? []).map((x) => ({
+        order: x.order, minutes: x.minutes, label: x.label ?? null,
+      }));
+      const heures = r?.heures ?? 0;
+      // L'écart est CALCULÉ, jamais stocké : il se déduit des deux colonnes, et
+      // une valeur figée mentirait dès la première correction.
+      const minutesPlacees = seances.reduce((sum, x) => sum + x.minutes, 0);
+      return {
+        unite: u,
+        heures,
+        note: r?.note ?? null,
+        id: r?.id ?? null,
+        seances,
+        minutesPlacees,
+        // Positif = il manque des séances ; négatif = on en a mis trop.
+        ecartMinutes: Math.round(heures * 60) - minutesPlacees,
+      };
     });
 
     return {
@@ -77,6 +112,12 @@ export const maquetteService = {
       level,
       lignes,
       total: round2(lignes.reduce((s, l) => s + l.heures, 0)),
+      // Combien de lignes ne tombent pas juste. JAMAIS bloquant — une école
+      // saisit sa grille en plusieurs fois, et refuser l'enregistrement
+      // l'empêcherait de sauvegarder un travail à moitié fait. C'est un
+      // avertissement, et c'est ce chiffre que l'écran affiche.
+      incoherentes: lignes.filter((l) => l.heures > 0 && l.ecartMinutes !== 0).length,
+      seancesTotal: lignes.reduce((s, l) => s + l.seances.length, 0),
       // Combien d'unités sont réellement enseignées — le chiffre qu'on regarde
       // pour savoir si la grille a été remplie ou juste ouverte.
       enseignees: lignes.filter((l) => l.heures > 0).length,
@@ -132,8 +173,16 @@ export const maquetteService = {
             uniteId: l.uniteId,
             heures: round2(l.heures),
             note: l.note ?? null,
+            seances: { create: seancesDe(l) },
           },
-          update: { heures: round2(l.heures), note: l.note ?? null },
+          update: {
+            heures: round2(l.heures),
+            note: l.note ?? null,
+            // REMPLACÉES, pas fusionnées : passer de six séances à quatre est
+            // UNE décision, et une fusion laisserait les deux dernières
+            // orphelines sans que personne ne les voie.
+            seances: { deleteMany: {}, create: seancesDe(l) },
+          },
         })),
     ]);
 
@@ -162,6 +211,7 @@ export const maquetteService = {
     const [source, cible] = await Promise.all([
       prisma.maquetteHoraire.findMany({
         where: { schoolId: scope, academicYearId, levelId: fromLevelId },
+        include: { seances: { orderBy: { order: 'asc' } } },
       }),
       prisma.maquetteHoraire.count({
         where: { schoolId: scope, academicYearId, levelId: toLevelId },
@@ -174,17 +224,28 @@ export const maquetteService = {
       );
     }
 
-    await prisma.maquetteHoraire.createMany({
-      data: source.map((r) => ({
-        schoolId: scope,
-        academicYearId,
-        levelId: toLevelId,
-        uniteId: r.uniteId,
-        heures: r.heures,
-        order: r.order,
-        note: r.note,
-      })),
-    });
+    // `createMany` ne sait pas créer les enfants : une création par ligne,
+    // dans une transaction. Recopier la grille sans ses séances aurait donné
+    // une maquette qui a l'air complète et qu'aucun générateur ne peut lire.
+    await prisma.$transaction(
+      source.map((r) =>
+        prisma.maquetteHoraire.create({
+          data: {
+            schoolId: scope,
+            academicYearId,
+            levelId: toLevelId,
+            uniteId: r.uniteId,
+            heures: r.heures,
+            order: r.order,
+            note: r.note,
+            seances: {
+              create: r.seances.map((x) => ({
+                order: x.order, minutes: x.minutes, label: x.label,
+              })),
+            },
+          },
+        })),
+    );
 
     return this.get(scope, { academicYearId, levelId: toLevelId });
   },

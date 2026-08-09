@@ -50,10 +50,51 @@ model MaquetteHoraire {
   level        Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
   unite        Unite        @relation(fields: [uniteId], references: [id], onDelete: Cascade)
 
+  seances MaquetteSeance[]
+
   // Une seule ligne par (année, niveau, unité). Sans ça, deux lignes « Arabe »
   // donneraient deux volumes au même niveau, et l'emploi du temps ne saurait
   // pas lequel remplir.
   @@unique([academicYearId, levelId, uniteId])
   @@index([schoolId, academicYearId, levelId])
   @@map("maquette_horaire")
+}
+
+// Le découpage des heures en SÉANCES placeables.
+//
+// La maquette dit « Arabe : 8 h par semaine ». Ça ne suffit pas à un
+// générateur d'emploi du temps : il ne sait pas s'il doit poser huit blocs
+// d'une heure ou quatre blocs de deux heures. Ces lignes le lui disent.
+//
+// DES DURÉES LIBRES, une ligne par séance : l'école a demandé de pouvoir dire
+// « Arabe = 2 séances de 2 h + 4 séances de 1 h ». Un nombre et une durée
+// uniforme auraient été deux cases au lieu d'une liste, mais auraient rendu ce
+// cas-là inexprimable.
+//
+// EN MINUTES, alors que `heures` est un flottant — et c'est délibéré. Le quota
+// hebdomadaire s'écrit comme le ministère l'écrit (« 8 h ») ; un bloc à poser
+// doit être EXACT, et une séance d'1 h 20 vaut 80 minutes là où 1,3333 heure
+// n'existe pas. Mélanger les deux unités dans la même famille de tables est un
+// petit défaut assumé : la conversion se fait à un seul endroit, la
+// comparaison `somme(minutes) = heures × 60`.
+//
+// L'écart entre les deux n'est JAMAIS bloqué, seulement signalé : une école
+// saisit sa grille en plusieurs fois, et refuser l'enregistrement l'empêcherait
+// de sauvegarder un travail à moitié fait.
+model MaquetteSeance {
+  id                String @id @default(cuid())
+  maquetteHoraireId String
+
+  order   Int
+  minutes Int
+
+  // « Dédoublement », « salle informatique » — ce qui distingue cette séance
+  // des autres et que le générateur ou l'humain relira.
+  label String?
+
+  maquetteHoraire MaquetteHoraire @relation(fields: [maquetteHoraireId], references: [id], onDelete: Cascade)
+
+  @@unique([maquetteHoraireId, order])
+  @@index([maquetteHoraireId])
+  @@map("maquette_seances")
 }
