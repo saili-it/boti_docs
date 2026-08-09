@@ -48,6 +48,7 @@ import {
   teachingRoutes,
   calendrierRoutes,
   programmationRoutes,
+  maquetteRoutes,
 } from '@boti/schooling';
 import { employeeRoutes, posteRoutes } from '@boti/hr';
 
@@ -159,6 +160,7 @@ export async function buildApp(opts = {}) {
   await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
   await app.register(teachingRoutes, { prefix: '/api/teaching' });
   await app.register(programmationRoutes, { prefix: '/api/programmation' });
+  await app.register(maquetteRoutes, { prefix: '/api/maquette' });
   await app.register(calendrierRoutes, { prefix: '/api/calendrier' });
   // Signature de la facture (Reçu + création de l'élève) — même préfixe que
   // billing pour garder l'API inchangée.

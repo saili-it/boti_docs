@@ -81,6 +81,7 @@ model Unite {
   postes   Poste[]
 
   programmationUnites ProgrammationUnite[]
+  maquetteHoraire     MaquetteHoraire[]
 
 
   @@unique([schoolId, labelFr])

@@ -1,0 +1,59 @@
+// ============================================================================
+// La maquette horaire — combien d'heures chaque niveau doit à chaque unité,
+// par semaine.
+//
+// « Le CE1 fait 8 h d'arabe, 8 h de français, 5 h de mathématiques… »
+//
+// C'est la grille officielle de l'école : réglée UNE FOIS par le responsable
+// pédagogique, puis consommée. L'emploi du temps y lira ce qu'il doit placer,
+// et pourra dire « CE1 doit 24 h, 19 h sont posées ». Sans elle, un emploi du
+// temps ne sait pas quand il est complet.
+//
+// PAR UNITÉ et non par matière : c'est « Arabe » qu'un créneau affiche et
+// qu'un professeur enseigne. Les matières en dessous — القراءة, الإملاء —
+// servent à la NOTE, pas à l'horaire, et les compter ici obligerait à placer
+// vingt-deux choses par niveau au lieu de sept.
+// ============================================================================
+
+// Les heures dues par un niveau à une unité, sur une semaine.
+//
+// PAR ANNÉE SCOLAIRE : la grille du ministère change, et une école qui passe
+// l'arabe de 8 h à 7 h ne doit pas réécrire l'histoire de l'an dernier. Ranger
+// par année évite aussi d'avoir à purger.
+//
+// PAS PAR PÉRIODE, contrairement à la programmation des évaluations : un
+// volume horaire hebdomadaire ne change pas entre le premier et le deuxième
+// semestre. Le découper par période aurait doublé la saisie pour rien, et
+// invité à des incohérences que personne n'aurait remarquées.
+model MaquetteHoraire {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  levelId        String
+  uniteId        String
+
+  // Un FLOTTANT, à la différence du barème : une heure et demie de sport est
+  // banale, et forcer un entier obligerait à mentir ou à saisir des minutes.
+  heures Float @default(0)
+
+  // L'ordre d'affichage suit celui de l'unité par défaut ; ce champ permet à
+  // l'école de ranger sa grille comme le fait le document officiel.
+  order Int @default(0)
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  level        Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  unite        Unite        @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+
+  // Une seule ligne par (année, niveau, unité). Sans ça, deux lignes « Arabe »
+  // donneraient deux volumes au même niveau, et l'emploi du temps ne saurait
+  // pas lequel remplir.
+  @@unique([academicYearId, levelId, uniteId])
+  @@index([schoolId, academicYearId, levelId])
+  @@map("maquette_horaire")
+}

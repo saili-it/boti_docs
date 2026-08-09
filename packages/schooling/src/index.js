@@ -119,6 +119,8 @@ export { dashboardService } from './services/dashboard.service.js';
 // les classes qu'un enseignant a le droit d'ouvrir.
 export { default as teachingRoutes } from './routes/teaching.routes.js';
 export { default as programmationRoutes } from './routes/programmation.routes.js';
+export { default as maquetteRoutes } from './routes/maquette.routes.js';
+export { maquetteService } from './services/maquette.service.js';
 export { programmationService } from './services/programmation.service.js';
 export { teachingService } from './services/teaching.service.js';
 

@@ -37,6 +37,7 @@ model School {
   employeeContracts    EmployeeContract[]
   employeeAvailability EmployeeAvailability[]
   programmationUnites  ProgrammationUnite[]
+  maquetteHoraire      MaquetteHoraire[]
   programmationMatieres ProgrammationMatiere[]
   rolePermissions RolePermission[]
   students        Student[]

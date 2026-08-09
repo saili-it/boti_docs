@@ -17,6 +17,7 @@ import {
   LogOut,
   Baby,
   ClipboardList,
+  Clock,
   Wand2,
   FileText,
   UserCheck,
@@ -170,6 +171,7 @@ const SETTINGS_GROUPS = [
     items: [
       { to: '/settings/unites', label: "Unités d'enseignement", icon: Layers3, perm: 'teaching:read' },
       { to: '/settings/matieres', label: 'Matières', icon: BookOpen, perm: 'teaching:read' },
+      { to: '/settings/maquette', label: 'Maquette horaire', icon: Clock, perm: 'teaching:read' },
     ],
   },
   {

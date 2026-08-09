@@ -7,10 +7,12 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-boti_password}
       POSTGRES_DB: boti_dev
     ports:
-      # Host 5433 → container 5432: a native Windows Postgres service occupies
-      # localhost:5432 on this machine and would intercept connections meant
-      # for this container. Inside the docker network it stays postgres:5432.
-      - "${DB_BIND:-0.0.0.0}:5433:5432"
+      # Host 5434 → container 5432: native Windows Postgres services occupy
+      # localhost:5432 and :5433 on this machine and would intercept
+      # connections meant for this container. This mapping only exists for
+      # external DB tools — inside the docker network it stays postgres:5432,
+      # so the app works regardless of which host port is chosen.
+      - "${DB_BIND:-0.0.0.0}:${DB_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

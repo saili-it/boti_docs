@@ -49,6 +49,7 @@ model Level {
   tuitions        LevelTuition[]
   testTemplates   TestTemplate[]
   programmationUnites ProgrammationUnite[]
+  maquetteHoraire     MaquetteHoraire[]
 
   @@map("levels")
 }
