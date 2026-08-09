@@ -1,0 +1,53 @@
+import { activeSchoolId } from '@boti/core';
+import {
+  classQuery,
+  candidatesQuery,
+  teacherQuery,
+  overviewQuery,
+  assignSchema,
+  titulaireSchema,
+} from '../schemas/affectation-prof.schema.js';
+import { affectationProfService } from '../services/affectation-prof.service.js';
+
+/**
+ * L'affectation des professeurs — montée sous /api/affectation-prof.
+ *
+ * Gardée par `teaching:read` / `teaching:write`, avec le référentiel, la
+ * maquette et la programmation : c'est le même responsable pédagogique qui
+ * règle les quatre.
+ */
+export default async function affectationProfRoutes(fastify) {
+  const canRead = { preHandler: [fastify.authenticate, fastify.authorize('teaching:read')] };
+  const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('teaching:write')] };
+  const scope = (r) => activeSchoolId(r);
+
+  /** Toutes les classes et leur taux de couverture. */
+  fastify.get('/apercu', canRead, async (r) =>
+    affectationProfService.overview(scope(r), overviewQuery.parse(r.query)));
+
+  /** Une classe : ce que sa maquette exige, et qui l'assure. */
+  fastify.get('/classe', canRead, async (r) =>
+    affectationProfService.getClass(scope(r), classQuery.parse(r.query)));
+
+  /** Les professeurs affectables, avec leur charge actuelle. */
+  fastify.get('/candidats', canRead, async (r) =>
+    affectationProfService.candidates(scope(r), candidatesQuery.parse(r.query)));
+
+  /** Le service d'un professeur : ses classes, ses unités, son total. */
+  fastify.get('/enseignant', canRead, async (r) =>
+    affectationProfService.getTeacher(scope(r), teacherQuery.parse(r.query)));
+
+  fastify.post('/', canWrite, async (r, reply) => {
+    const assignment = await affectationProfService.assign(scope(r), assignSchema.parse(r.body));
+    return reply.code(201).send({ assignment });
+  });
+
+  fastify.delete('/:id', canWrite, async (r, reply) => {
+    await affectationProfService.unassign(scope(r), r.params.id);
+    return reply.code(204).send();
+  });
+
+  fastify.put('/titulaire', canWrite, async (r) => ({
+    class: await affectationProfService.setTitulaire(scope(r), titulaireSchema.parse(r.body)),
+  }));
+}

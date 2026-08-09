@@ -56,6 +56,9 @@ const TOP_LINKS = [
   // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
   // pas une fois pour toutes à la rentrée.
   { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
+  // Écran de TRAVAIL : on y revient à chaque départ ou arrivée de professeur,
+  // pas une fois pour toutes à la rentrée.
+  { to: '/affectation-prof', label: 'Affectation profs', icon: UserCheck, perm: 'teaching:read' },
 ];
 
 /**

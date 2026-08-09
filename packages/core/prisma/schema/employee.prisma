@@ -34,6 +34,7 @@ model Employee {
   users  User[] // one employee can have several login accounts
   recouvrementActions RecouvrementAction[]
   teachingAssignments TeachingAssignment[]
+  classesTitulaire    Class[]              @relation("ClassTitulaire")
 
   @@index([schoolId])
   @@map("employees")

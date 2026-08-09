@@ -10,6 +10,7 @@ import UnitesPage from '@/features/schooling/UnitesPage';
 import MatieresPage from '@/features/schooling/MatieresPage';
 import ProgrammationPage from '@/features/schooling/ProgrammationPage';
 import MaquetteHorairePage from '@/features/schooling/MaquetteHorairePage';
+import AffectationProfPage from '@/features/schooling/AffectationProfPage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
@@ -96,6 +97,7 @@ function App() {
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/:id" element={<ClassDetailPage />} />
         <Route path="/affectation" element={<AffectationPage />} />
+        <Route path="/affectation-prof" element={<AffectationProfPage />} />
         <Route path="/finance/nouveau-paiement" element={<NouveauPaiementPage />} />
         <Route path="/finance/encaissements" element={<EncaissementsPage />} />
         <Route path="/finance/recus" element={<SuiviFinancierPage />} />

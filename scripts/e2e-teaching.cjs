@@ -9,7 +9,11 @@
  * que supprimer une unité emporte ses matières mais soit refusée si l'une
  * d'elles est enseignée.
  *
- * Il couvre aussi les DEUX contraintes d'unicité de l'affectation, dont celle
+ * Les affectations ont leur propre suite (`e2e-affectation-prof.cjs`) depuis
+ * qu'elles portent l'UNITÉ et non la matière. Ce fichier vérifie seulement que
+ * leurs anciennes routes ne répondent plus.
+ *
+ * Il couvrait les DEUX contraintes d'unicité de l'affectation, dont celle
  * que Prisma ne sait pas exprimer : l'index partiel qui interdit deux titulaires
  * sur une même classe, Postgres traitant les NULL comme distincts.
  *
@@ -107,64 +111,40 @@ const check = (l, a, e) => {
   });
   check('un numéro supprimé n’est PAS réutilisé', s3.subject?.ref > s2.subject.ref, true);
 
-  // --- 4. Les affectations, et leurs deux contraintes ---
-  let cls = (await call('/classes')).classes?.find((c) => c.section === 'ZTEST');
-  if (!cls) {
-    const r = await call('/classes', {
-      method: 'POST',
-      body: JSON.stringify({
-        levelId: level.id, academicYearId: year.id, section: 'ZTEST',
-        displayName: `${level.labelFr} ZTEST`, capacity: 30,
-      }),
-    });
-    cls = r.class ?? r;
-  }
+  // --- 4. Les affectations ont déménagé ---
+  //
+  // Elles vivent dans `e2e-affectation-prof.cjs`, avec leurs propres
+  // garde-fous : une unité hors maquette est refusée, un non-enseignant aussi,
+  // et le titulaire doit enseigner à la classe. Ce qui était éprouvé ici — deux
+  // contraintes d'unicité dont un index partiel — a disparu avec le
+  // `subjectId` nullable qui le rendait nécessaire.
+  //
+  // On vérifie tout de même que les anciennes routes ne répondent PLUS : une
+  // route oubliée continuerait à écrire des affectations que plus aucun écran
+  // ne montre.
+  const ancienne = await call('/teaching/assignments');
+  check('l’ancienne route des affectations a disparu', ancienne.error, 'Not Found');
 
-  const a1 = await call('/teaching/assignments', {
-    method: 'POST',
-    body: JSON.stringify({ employeeId: emp.id, classId: cls.id, subjectId: s1.subject.id, weeklyHours: 6 }),
-  });
-  check('affectation matière créée', a1.assignment?.subject?.labelFr, 'ZZ Lecture');
-  check('l’année vient de la classe', a1.assignment?.academicYearId, cls.academicYearId);
-
-  const a1b = await call('/teaching/assignments', {
-    method: 'POST',
-    body: JSON.stringify({ employeeId: emp.id, classId: cls.id, subjectId: s1.subject.id }),
-  });
-  check('même enseignant + classe + matière refusé', a1b.error, 'CONFLICT');
-
-  const t1 = await call('/teaching/assignments', {
-    method: 'POST',
-    body: JSON.stringify({ employeeId: emp.id, classId: cls.id }),
-  });
-  check('titulaire créé (sans matière)', t1.assignment?.isTitulaire, true);
-  const t2 = await call('/teaching/assignments', {
-    method: 'POST',
-    body: JSON.stringify({ employeeId: emp.id, classId: cls.id }),
-  });
-  check('DEUXIÈME titulaire refusé (index partiel)', t2.error, 'CONFLICT');
-
-  // --- 5. Les suppressions protégées ---
+  // --- 5. Une matière enseignée reste supprimable ---
+  //
+  // Le refus qui vivait ici gardait une ligne d'affectation d'un `subjectId`
+  // passé à NULL, qui se serait relue « titulaire ». Les affectations portent
+  // désormais l'unité : ce garde-fou n'a plus rien à garder.
   const delS = await call(`/teaching/subjects/${s1.subject.id}`, { method: 'DELETE' });
-  check('matière enseignée non supprimable', delS.error, 'CONFLICT');
-  const delU = await call(`/teaching/unites/${u1.unite.id}`, { method: 'DELETE' });
-  check('unité dont une matière est enseignée non supprimable', delU.error, 'CONFLICT');
+  check('une matière se supprime sans blocage', delS.error, undefined);
 
   // --- 6. Le périmètre, la vraie raison d'être ---
   const mine = await call('/teaching/mes-classes');
   check('l’admin n’a AUCUNE classe affectée (échoue fermé)', mine.count, 0);
 
-  const svc = await call(`/teaching/employees/${emp.id}/service?academicYearId=${cls.academicYearId}`);
-  check('le service compte les classes', svc.classCount, 1);
-  check('le service somme les heures', svc.weeklyHours, 6);
+  // Le service d'un enseignant se lit désormais par
+  // `/affectation-prof/enseignant`, dont les heures viennent de la maquette.
+  const ancienService = await call(`/teaching/employees/${emp.id}/service`);
+  check('l’ancienne route « service » a disparu', ancienService.error, 'Not Found');
 
   // --- ménage ---
-  for (const a of [a1.assignment?.id, t1.assignment?.id]) {
-    if (a) await call(`/teaching/assignments/${a}`, { method: 'DELETE' });
-  }
-  // Supprimer l'unité emporte ses matières — une fois qu'aucune n'est enseignée.
+  // Supprimer l'unité emporte ses matières.
   await call(`/teaching/unites/${u1.unite.id}`, { method: 'DELETE' });
-  await call(`/classes/${cls.id}`, { method: 'DELETE' });
 
   const leftU = (await call('/teaching/unites?q=ZZ')).count;
   const leftS = (await call('/teaching/subjects?q=ZZ')).count;

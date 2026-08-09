@@ -22,7 +22,6 @@ const KEYS = [
   '/teaching/disciplines',
   '/teaching/unites',
   '/teaching/subjects',
-  '/teaching/assignments',
   '/teaching/mes-classes',
 ];
 
@@ -66,4 +65,3 @@ function resource(path) {
 export const disciplines = resource('/teaching/disciplines');
 export const unites = resource('/teaching/unites');
 export const subjects = resource('/teaching/subjects');
-export const assignments = resource('/teaching/assignments');

@@ -8,9 +8,6 @@ import {
   subjectsQuery,
   createSubjectSchema,
   updateSubjectSchema,
-  assignmentsQuery,
-  createAssignmentSchema,
-  updateAssignmentSchema,
 } from '../schemas/teaching.schema.js';
 import { teachingService } from '../services/teaching.service.js';
 
@@ -98,29 +95,6 @@ export default async function teachingRoutes(fastify) {
 
   /* -------------------------------------------------------- affectations */
 
-  fastify.get('/assignments', canRead, async (r) =>
-    teachingService.listAssignments(scope(r), assignmentsQuery.parse(r.query)));
-
-  fastify.post('/assignments', canWrite, async (r, reply) => {
-    const assignment = await teachingService.createAssignment(
-      scope(r),
-      createAssignmentSchema.parse(r.body)
-    );
-    return reply.code(201).send({ assignment });
-  });
-
-  fastify.put('/assignments/:id', canWrite, async (r) => ({
-    assignment: await teachingService.updateAssignment(
-      scope(r),
-      r.params.id,
-      updateAssignmentSchema.parse(r.body)
-    ),
-  }));
-
-  fastify.delete('/assignments/:id', canWrite, async (r, reply) => {
-    await teachingService.removeAssignment(scope(r), r.params.id);
-    return reply.code(204).send();
-  });
 
   /* ---------------------------------------------------------- mon service */
 
@@ -141,7 +115,8 @@ export default async function teachingRoutes(fastify) {
     return { classIds, count: classIds.length };
   });
 
-  /** Le service d'un enseignant — volume horaire et classes. */
-  fastify.get('/employees/:employeeId/service', canRead, async (r) =>
-    teachingService.serviceOf(scope(r), r.params.employeeId, r.query?.academicYearId));
+  // Le service d'un enseignant a déménagé vers
+  // `GET /api/affectation-prof/enseignant` : ses heures viennent de la
+  // maquette, et deux calculs séparés auraient fini par donner deux totaux à la
+  // même personne.
 }

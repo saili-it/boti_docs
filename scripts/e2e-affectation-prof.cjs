@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+/**
+ * L'affectation des professeurs aux classes.
+ *
+ * Ce que ce script protège au-delà du CRUD :
+ *  - que l'écran parte de la MAQUETTE, donc sache dire ce qui MANQUE
+ *  - que les heures viennent de la maquette et ne soient jamais saisies
+ *  - qu'une unité hors maquette soit refusée
+ *  - qu'un non-enseignant soit refusé
+ *  - qu'un seul professeur tienne une (classe, unité), et que réaffecter
+ *    REMPLACE au lieu d'échouer
+ *  - que le titulaire doive enseigner à la classe
+ *  - que le dépassement de contrat soit SIGNALÉ, jamais bloquant
+ */
+
+const BASE = process.env.API_URL || 'http://localhost:3003/api';
+const MARK = 'ZZ-E2E';
+
+const ok = [];
+const ko = [];
+const check = (label, got, want) => {
+  const pass = JSON.stringify(got) === JSON.stringify(want);
+  (pass ? ok : ko).push(
+    `${pass ? 'OK ' : 'KO'}  ${label} — attendu ${JSON.stringify(want)}, obtenu ${JSON.stringify(got)}`
+  );
+};
+
+let T = null;
+async function call(path, opts = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(T ? { Authorization: `Bearer ${T}` } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  if (res.status === 204) return {};
+  return res.json().catch(() => ({}));
+}
+
+(async () => {
+  T = (await call('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'admin@boti.test', password: 'admin123' }),
+  })).token;
+  const school = (await call('/schools')).schools[0].id;
+  T = (await call('/auth/select-school', { method: 'POST', body: JSON.stringify({ schoolId: school }) })).token;
+  const year = (await call('/academic-years')).academicYears.find((y) => y.isCurrent);
+
+  /* --------------------------------------------------------- le décor -- */
+
+  const uArabe = (await call('/teaching/unites', {
+    method: 'POST', body: JSON.stringify({ labelFr: `${MARK} Arabe` }),
+  })).unite;
+  const uSport = (await call('/teaching/unites', {
+    method: 'POST', body: JSON.stringify({ labelFr: `${MARK} Sport` }),
+  })).unite;
+  const uHors = (await call('/teaching/unites', {
+    method: 'POST', body: JSON.stringify({ labelFr: `${MARK} Hors maquette` }),
+  })).unite;
+
+  const niveau = (await call('/levels', {
+    method: 'POST',
+    body: JSON.stringify({ cycle: 'Primaire', code: 'zza', labelFr: `${MARK} Niveau A`, order: 970 }),
+  })).level;
+
+  const classe = (await call('/classes', {
+    method: 'POST',
+    body: JSON.stringify({
+      levelId: niveau.id, academicYearId: year.id, section: 'ZZE',
+      displayName: `${MARK} Classe A`, capacity: 20,
+    }),
+  })).class;
+  check('classe de test créée', !!classe?.id, true);
+
+  // Un poste d'enseignant rattaché à l'arabe, et un poste administratif.
+  const pProf = (await call('/postes', {
+    method: 'POST',
+    body: JSON.stringify({ label: `${MARK} Prof arabe`, family: 'teacher', uniteId: uArabe.id }),
+  })).poste;
+  const pAdmin = (await call('/postes', {
+    method: 'POST',
+    body: JSON.stringify({ label: `${MARK} Secrétaire`, family: 'admin' }),
+  })).poste;
+
+  const prof = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Assia`, lastName: 'FAHINE', posteId: pProf.id }),
+  })).employee;
+  const prof2 = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Karim`, lastName: 'IDRISSI', posteId: pProf.id }),
+  })).employee;
+  const secretaire = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Nadia`, lastName: 'BENALI', posteId: pAdmin.id }),
+  })).employee;
+  check('le type est déduit du poste', [prof?.type, secretaire?.type], ['teacher', 'admin']);
+
+  // Un contrat de 6 h : le dépassement doit être visible, pas bloquant.
+  await call(`/employees/${prof.id}/contrats`, {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'vacataire', startDate: '2020-09-01', weeklyHours: 6 }),
+  });
+
+  // La maquette : 8 h d'arabe, 2 h de sport. L'unité « hors maquette » n'y est pas.
+  const vueMaq = await call(`/maquette?academicYearId=${year.id}&levelId=${niveau.id}`);
+  await call('/maquette', {
+    method: 'PUT',
+    body: JSON.stringify({
+      academicYearId: year.id,
+      levelId: niveau.id,
+      lignes: vueMaq.lignes.map((l) => ({
+        uniteId: l.unite.id,
+        heures: l.unite.id === uArabe.id ? 8 : l.unite.id === uSport.id ? 2 : 0,
+        seances: l.unite.id === uArabe.id
+          ? [{ minutes: 60 }, { minutes: 60 }, { minutes: 60 }, { minutes: 60 },
+             { minutes: 60 }, { minutes: 60 }, { minutes: 60 }, { minutes: 60 }]
+          : l.unite.id === uSport.id ? [{ minutes: 120 }] : [],
+      })),
+    }),
+  });
+
+  const q = `classId=${classe.id}&academicYearId=${year.id}`;
+
+  /* ------------------------------------------- l'écran part de la maquette */
+
+  const vide = await call(`/affectation-prof/classe?${q}`);
+  check('une ligne par unité de la MAQUETTE', vide.lignes?.length, 2);
+  check('les heures viennent de la maquette', vide.lignes?.find((l) => l.unite.id === uArabe.id)?.heures, 8);
+  check('le nombre de séances suit', vide.lignes?.find((l) => l.unite.id === uArabe.id)?.seances, 8);
+  check('rien n’est pourvu', vide.couvertes, 0);
+  check('… et l’écran sait combien d’heures n’ont personne', vide.heuresNonCouvertes, 10);
+
+  /* --------------------------------------------------------- les refus -- */
+
+  const horsMaquette = await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe.id, uniteId: uHors.id, employeeId: prof.id, academicYearId: year.id,
+    }),
+  });
+  check('une unité hors maquette est refusée', horsMaquette.error, 'BAD_REQUEST');
+
+  const pasProf = await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe.id, uniteId: uArabe.id, employeeId: secretaire.id, academicYearId: year.id,
+    }),
+  });
+  check('un non-enseignant est refusé', pasProf.error, 'BAD_REQUEST');
+
+  /* ---------------------------------------------------------- affecter -- */
+
+  const aff = await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe.id, uniteId: uArabe.id, employeeId: prof.id, academicYearId: year.id,
+    }),
+  });
+  check('professeur affecté', !!aff.assignment?.id, true);
+
+  const apres = await call(`/affectation-prof/classe?${q}`);
+  check('la ligne porte son professeur', apres.lignes.find((l) => l.unite.id === uArabe.id)?.employee?.id, prof.id);
+  check('une unité pourvue', apres.couvertes, 1);
+  check('il reste 2 h sans personne', apres.heuresNonCouvertes, 2);
+
+  // RÉAFFECTER REMPLACE : changer de professeur est le geste normal, et obliger
+  // à retirer puis réaffecter serait deux clics pour une intention.
+  const remplace = await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe.id, uniteId: uArabe.id, employeeId: prof2.id, academicYearId: year.id,
+    }),
+  });
+  check('réaffecter REMPLACE au lieu d’échouer', remplace.assignment?.employeeId, prof2.id);
+  const uneSeule = await call(`/affectation-prof/classe?${q}`);
+  check('… et il n’y a toujours qu’une affectation', uneSeule.couvertes, 1);
+
+  // On remet la première pour la suite.
+  await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe.id, uniteId: uArabe.id, employeeId: prof.id, academicYearId: year.id,
+    }),
+  });
+
+  /* -------------------------------------------- le service et le contrat */
+
+  const service = await call(`/affectation-prof/enseignant?employeeId=${prof.id}&academicYearId=${year.id}`);
+  check('le service est calculé depuis la maquette', service.total, 8);
+  check('… sur une classe', service.classes, 1);
+  // SIGNALÉ, JAMAIS BLOQUANT : 8 h affectées pour un contrat de 6 h.
+  check('le dépassement de contrat est SIGNALÉ', service.depassement, true);
+  check('… et chiffré', service.restant, -2);
+
+  const cands = await call(`/affectation-prof/candidats?academicYearId=${year.id}&uniteId=${uArabe.id}`);
+  const moi = cands.candidates.find((c) => c.id === prof.id);
+  check('le candidat porte sa charge', moi?.heuresAffectees, 8);
+  check('… et son dépassement', moi?.depassement, true);
+  check('sa spécialité est marquée, pas filtrée', moi?.specialiste, true);
+  check(
+    'un professeur d’une autre spécialité reste proposé',
+    cands.candidates.some((c) => c.id === prof2.id),
+    true
+  );
+  check('la secrétaire n’est PAS proposée', cands.candidates.some((c) => c.id === secretaire.id), false);
+
+  /* -------------------------------------------------------- le titulaire */
+
+  const pasEnseignant = await call('/affectation-prof/titulaire', {
+    method: 'PUT',
+    body: JSON.stringify({ classId: classe.id, employeeId: prof2.id, academicYearId: year.id }),
+  });
+  check('un titulaire qui n’enseigne pas à la classe est refusé', pasEnseignant.error, 'CONFLICT');
+
+  const tit = await call('/affectation-prof/titulaire', {
+    method: 'PUT',
+    body: JSON.stringify({ classId: classe.id, employeeId: prof.id, academicYearId: year.id }),
+  });
+  check('titulaire désigné', tit.class?.titulaire?.id, prof.id);
+
+  const retire = await call('/affectation-prof/titulaire', {
+    method: 'PUT',
+    body: JSON.stringify({ classId: classe.id, employeeId: null, academicYearId: year.id }),
+  });
+  check('… et retirable', retire.class?.titulaire, null);
+
+  /* ----------------------------------------------------------- l'aperçu */
+
+  const ap = await call(`/affectation-prof/apercu?academicYearId=${year.id}`);
+  const ligne = ap.classes.find((c) => c.id === classe.id);
+  check('l’aperçu compte les unités pourvues', [ligne?.pourvues, ligne?.attendues], [1, 2]);
+  check('… et ce qui manque', ligne?.manquantes, 1);
+
+  /* ------------------------------------------------------------ ménage -- */
+
+  await call(`/affectation-prof/${aff.assignment.id}`, { method: 'DELETE' });
+  const fin = await call(`/affectation-prof/classe?${q}`);
+  check('l’affectation est retirée', fin.couvertes, 0);
+
+  await call(`/classes/${classe.id}`, { method: 'DELETE' });
+  for (const id of [prof.id, prof2.id, secretaire.id]) {
+    await call(`/employees/${id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'e2e' }) });
+  }
+  await call(`/levels/${niveau.id}`, { method: 'DELETE' });
+  for (const id of [pProf.id, pAdmin.id]) await call(`/postes/${id}`, { method: 'DELETE' });
+  for (const id of [uArabe.id, uSport.id, uHors.id]) {
+    await call(`/teaching/unites/${id}`, { method: 'DELETE' });
+  }
+
+  const restes = (await call('/levels')).levels.filter((l) => l.labelFr.includes(MARK)).length
+    + (await call('/teaching/unites')).unites.filter((u) => u.labelFr.includes(MARK)).length
+    + (await call('/employees')).employees.filter((e) => e.firstName?.includes(MARK)).length;
+  check('décor de test retiré', restes, 0);
+
+  console.log([...ko, ...ok].join('\n'));
+  console.log(`\n${ok.length} passées, ${ko.length} échouées`);
+  process.exit(ko.length ? 1 : 0);
+})();

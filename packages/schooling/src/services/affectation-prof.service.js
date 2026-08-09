@@ -1,0 +1,386 @@
+import {
+  prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError,
+  assertYearWritable, currentContract,
+} from '@boti/core';
+
+/**
+ * L'affectation des professeurs aux classes.
+ *
+ * L'écran ne part PAS d'une liste vide où l'on ajoute des lignes : il part de
+ * la MAQUETTE. « Le CE1 doit 8 h d'arabe » devient une ligne à pourvoir, et
+ * l'affectation la remplit. C'est ce qui permet de dire « il manque un
+ * professeur de français au CE1 RED » — une liste d'affectations, seule, ne
+ * peut pas dire ce qui manque.
+ *
+ * LE VOLUME HORAIRE N'EST JAMAIS SAISI. Il vient de la maquette, et le service
+ * d'un professeur est la somme des heures des unités qu'on lui a confiées. Le
+ * stocker sur l'affectation, c'était accepter qu'un jour les deux se
+ * contredisent sans que personne ne sache laquelle croire — même raisonnement
+ * que pour le contrat courant, déduit des dates, ou le total de la maquette.
+ */
+
+const EMPLOYEE_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  posteLabel: true,
+  poste: { select: { id: true, family: true, unite: { select: { id: true, labelFr: true } } } },
+  contracts: { orderBy: [{ startDate: 'desc' }, { id: 'desc' }] },
+};
+
+async function assertClass(scope, classId) {
+  const klass = await prisma.class.findUnique({
+    where: { id: classId },
+    include: {
+      level: { select: { id: true, labelFr: true, cycle: true } },
+      titulaire: { select: { id: true, firstName: true, lastName: true } },
+    },
+  });
+  if (!klass) throw new NotFoundError('Classe introuvable');
+  if (klass.schoolId !== scope) {
+    throw new ForbiddenError('La classe appartient à un autre établissement');
+  }
+  return klass;
+}
+
+async function assertTeacher(scope, employeeId) {
+  const emp = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { ...EMPLOYEE_SELECT, schoolId: true, status: true, type: true },
+  });
+  if (!emp) throw new NotFoundError('Employé introuvable');
+  if (emp.schoolId !== scope) {
+    throw new ForbiddenError("L'employé appartient à un autre établissement");
+  }
+  if (emp.status === 'archived') {
+    throw new BadRequestError('Cet employé est archivé : restaurez-le avant de l\'affecter');
+  }
+  // Refus explicite plutôt qu'acceptation silencieuse : la famille du poste
+  // décide qui peut recevoir une classe, et affecter un agent de sortie à
+  // l'arabe produirait un service que personne ne comprendrait en le relisant.
+  if (emp.type !== 'teacher') {
+    throw new BadRequestError(
+      'Seul un employé dont le poste est de nature « Enseignant » peut recevoir une classe'
+    );
+  }
+  return emp;
+}
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export const affectationProfService = {
+  /**
+   * Une classe : ce que sa maquette exige, et qui l'assure.
+   *
+   * Une ligne par unité de la maquette du NIVEAU — pas par affectation
+   * existante. C'est la différence entre « voici ce qui est affecté » et
+   * « voici ce qui manque », et seule la seconde sert à quelque chose en
+   * septembre.
+   */
+  async getClass(scope, { classId, academicYearId }) {
+    const klass = await assertClass(scope, classId);
+
+    const [maquette, assignments] = await Promise.all([
+      prisma.maquetteHoraire.findMany({
+        where: { schoolId: scope, academicYearId, levelId: klass.levelId },
+        include: {
+          unite: { select: { id: true, labelFr: true, labelAr: true, colorBg: true, colorText: true } },
+          seances: { orderBy: { order: 'asc' } },
+        },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.teachingAssignment.findMany({
+        where: { schoolId: scope, classId, academicYearId },
+        include: { employee: { select: EMPLOYEE_SELECT } },
+      }),
+    ]);
+
+    const byUnite = new Map(assignments.map((a) => [a.uniteId, a]));
+    const lignes = maquette.map((m) => {
+      const a = byUnite.get(m.uniteId);
+      return {
+        unite: m.unite,
+        heures: m.heures,
+        seances: m.seances.length,
+        assignmentId: a?.id ?? null,
+        employee: a ? shape(a.employee) : null,
+      };
+    });
+
+    // Une affectation sur une unité que la maquette ne demande plus. Ça arrive :
+    // on retire l'arabe du CE1 après avoir affecté quelqu'un. La taire ferait
+    // disparaître un professeur de son propre service sans qu'il le sache.
+    const uniteIds = new Set(maquette.map((m) => m.uniteId));
+    const orphelines = assignments.filter((a) => !uniteIds.has(a.uniteId));
+
+    return {
+      class: {
+        id: klass.id,
+        displayName: klass.displayName,
+        level: klass.level,
+        titulaire: klass.titulaire,
+      },
+      lignes,
+      orphelines: orphelines.map((a) => ({ id: a.id, uniteId: a.uniteId })),
+      total: round2(lignes.reduce((s, l) => s + l.heures, 0)),
+      couvertes: lignes.filter((l) => l.employee).length,
+      // Le chiffre qu'on regarde : combien d'unités n'ont personne.
+      manquantes: lignes.filter((l) => !l.employee).length,
+      heuresNonCouvertes: round2(
+        lignes.filter((l) => !l.employee).reduce((s, l) => s + l.heures, 0)
+      ),
+      maquetteVide: maquette.length === 0,
+    };
+  },
+
+  /**
+   * Les professeurs affectables, avec leur charge actuelle.
+   *
+   * Ceux dont le POSTE porte l'unité demandée sont marqués : « Professeur
+   * d'arabe » pour de l'arabe. Marqués, pas filtrés — une école manque de
+   * monde et confie régulièrement une unité à quelqu'un dont ce n'est pas la
+   * spécialité. Filtrer aurait rendu ce cas impossible ; le signaler le rend
+   * visible.
+   */
+  async candidates(scope, { academicYearId, uniteId }) {
+    const employees = await prisma.employee.findMany({
+      where: { schoolId: scope, status: 'active', type: 'teacher' },
+      select: EMPLOYEE_SELECT,
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+    });
+
+    const charges = await this.chargeParEmploye(scope, academicYearId);
+
+    return {
+      candidates: employees.map((e) => {
+        const c = charges.get(e.id) ?? { heures: 0, classes: 0 };
+        const shaped = shape(e);
+        return {
+          ...shaped,
+          heuresAffectees: c.heures,
+          classesAffectees: c.classes,
+          // Sa spécialité correspond-elle ?
+          specialiste: uniteId ? e.poste?.unite?.id === uniteId : null,
+          // Dépasse-t-il déjà son contrat ? Signalé, jamais bloquant : une école
+          // affecte d'abord et négocie ensuite.
+          depassement: shaped.contractWeeklyHours != null
+            && c.heures > shaped.contractWeeklyHours,
+        };
+      }),
+    };
+  },
+
+  /** La charge de chaque professeur, déduite de la maquette de ses classes. */
+  async chargeParEmploye(scope, academicYearId) {
+    const rows = await prisma.teachingAssignment.findMany({
+      where: { schoolId: scope, academicYearId },
+      select: { employeeId: true, classId: true, uniteId: true, class: { select: { levelId: true } } },
+    });
+    if (!rows.length) return new Map();
+
+    const maquette = await prisma.maquetteHoraire.findMany({
+      where: { schoolId: scope, academicYearId },
+      select: { levelId: true, uniteId: true, heures: true },
+    });
+    const heuresDe = new Map(maquette.map((m) => [`${m.levelId}|${m.uniteId}`, m.heures]));
+
+    const out = new Map();
+    for (const r of rows) {
+      const acc = out.get(r.employeeId) ?? { heures: 0, classes: new Set() };
+      acc.heures += heuresDe.get(`${r.class.levelId}|${r.uniteId}`) ?? 0;
+      acc.classes.add(r.classId);
+      out.set(r.employeeId, acc);
+    }
+    for (const [k, v] of out) out.set(k, { heures: round2(v.heures), classes: v.classes.size });
+    return out;
+  },
+
+  /**
+   * Affecter un professeur à une unité d'une classe.
+   *
+   * On REMPLACE si la case est déjà prise : changer de professeur est le geste
+   * normal, et obliger à retirer puis réaffecter serait deux clics pour une
+   * intention. La contrainte d'unicité l'exige de toute façon.
+   */
+  async assign(scope, { classId, uniteId, employeeId, academicYearId }) {
+    const klass = await assertClass(scope, classId);
+    await assertTeacher(scope, employeeId);
+    await assertYearWritable(academicYearId, scope);
+
+    // L'unité doit figurer à la maquette du niveau : affecter quelqu'un à une
+    // unité que la classe ne suit pas produit un service qui ne se placera
+    // jamais dans un emploi du temps.
+    const ligne = await prisma.maquetteHoraire.findUnique({
+      where: { academicYearId_levelId_uniteId: { academicYearId, levelId: klass.levelId, uniteId } },
+    });
+    if (!ligne) {
+      throw new BadRequestError(
+        "Cette unité ne figure pas à la maquette du niveau. Ajoutez-la d'abord à la maquette horaire."
+      );
+    }
+
+    return prisma.teachingAssignment.upsert({
+      where: { classId_uniteId: { classId, uniteId } },
+      create: { schoolId: scope, academicYearId, classId, uniteId, employeeId },
+      update: { employeeId },
+      include: { employee: { select: EMPLOYEE_SELECT } },
+    });
+  },
+
+  async unassign(scope, id) {
+    const row = await prisma.teachingAssignment.findUnique({ where: { id } });
+    if (!row) throw new NotFoundError('Affectation introuvable');
+    if (row.schoolId !== scope) {
+      throw new ForbiddenError("L'affectation appartient à un autre établissement");
+    }
+    await assertYearWritable(row.academicYearId, scope);
+    await prisma.teachingAssignment.delete({ where: { id } });
+  },
+
+  /**
+   * Désigner le professeur principal.
+   *
+   * Il doit enseigner à la classe : un titulaire qui n'y met jamais les pieds
+   * ne peut ni signer un bulletin en connaissance de cause ni recevoir les
+   * parents. `null` le retire.
+   */
+  async setTitulaire(scope, { classId, employeeId, academicYearId }) {
+    const klass = await assertClass(scope, classId);
+    await assertYearWritable(academicYearId ?? klass.academicYearId, scope);
+
+    if (employeeId) {
+      await assertTeacher(scope, employeeId);
+      const enseigne = await prisma.teachingAssignment.count({
+        where: { schoolId: scope, classId, employeeId },
+      });
+      if (!enseigne) {
+        throw new ConflictError(
+          "Le titulaire doit enseigner à cette classe. Affectez-lui d'abord une unité."
+        );
+      }
+    }
+
+    return prisma.class.update({
+      where: { id: classId },
+      data: { titulaireId: employeeId ?? null },
+      include: { titulaire: { select: { id: true, firstName: true, lastName: true } } },
+    });
+  },
+
+  /**
+   * Le service d'un professeur : ses classes, ses unités, son total.
+   *
+   * L'écran de l'employé le lit aussi. Les heures viennent de la maquette, donc
+   * ce total ne peut pas diverger de la répartition officielle.
+   */
+  async getTeacher(scope, { employeeId, academicYearId }) {
+    const emp = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { ...EMPLOYEE_SELECT, schoolId: true },
+    });
+    if (!emp) throw new NotFoundError('Employé introuvable');
+    if (emp.schoolId !== scope) {
+      throw new ForbiddenError("L'employé appartient à un autre établissement");
+    }
+
+    const rows = await prisma.teachingAssignment.findMany({
+      where: { schoolId: scope, academicYearId, employeeId },
+      include: {
+        class: { select: { id: true, displayName: true, levelId: true } },
+        unite: { select: { id: true, labelFr: true, colorBg: true } },
+      },
+      orderBy: [{ classId: 'asc' }, { id: 'asc' }],
+    });
+
+    const maquette = await prisma.maquetteHoraire.findMany({
+      where: { schoolId: scope, academicYearId },
+      select: { levelId: true, uniteId: true, heures: true },
+    });
+    const heuresDe = new Map(maquette.map((m) => [`${m.levelId}|${m.uniteId}`, m.heures]));
+
+    const lignes = rows.map((r) => ({
+      id: r.id,
+      class: r.class,
+      unite: r.unite,
+      heures: heuresDe.get(`${r.class.levelId}|${r.uniteId}`) ?? 0,
+    }));
+    const total = round2(lignes.reduce((s, l) => s + l.heures, 0));
+    const shaped = shape(emp);
+
+    return {
+      employee: shaped,
+      lignes,
+      total,
+      classes: new Set(rows.map((r) => r.classId)).size,
+      // Signalé, jamais bloquant : une école affecte d'abord et négocie ensuite.
+      depassement: shaped.contractWeeklyHours != null && total > shaped.contractWeeklyHours,
+      restant: shaped.contractWeeklyHours != null
+        ? round2(shaped.contractWeeklyHours - total)
+        : null,
+    };
+  },
+
+  /**
+   * Toutes les classes d'un coup d'œil : combien d'unités sont pourvues.
+   *
+   * C'est le tableau qu'on ouvre en septembre. Classe par classe, une unité
+   * oubliée reste invisible jusqu'à la première semaine de cours.
+   */
+  async overview(scope, { academicYearId }) {
+    const classes = await prisma.class.findMany({
+      where: { schoolId: scope, academicYearId },
+      include: {
+        level: { select: { id: true, labelFr: true } },
+        titulaire: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+    });
+    if (!classes.length) return { classes: [] };
+
+    const [maquette, assignments] = await Promise.all([
+      prisma.maquetteHoraire.groupBy({
+        by: ['levelId'],
+        where: { schoolId: scope, academicYearId },
+        _count: { _all: true },
+      }),
+      prisma.teachingAssignment.groupBy({
+        by: ['classId'],
+        where: { schoolId: scope, academicYearId },
+        _count: { _all: true },
+      }),
+    ]);
+    const attendues = new Map(maquette.map((m) => [m.levelId, m._count._all]));
+    const pourvues = new Map(assignments.map((a) => [a.classId, a._count._all]));
+
+    return {
+      classes: classes.map((c) => {
+        const total = attendues.get(c.levelId) ?? 0;
+        const faites = pourvues.get(c.id) ?? 0;
+        return {
+          id: c.id,
+          displayName: c.displayName,
+          level: c.level,
+          titulaire: c.titulaire,
+          attendues: total,
+          pourvues: faites,
+          manquantes: Math.max(0, total - faites),
+          // Sans maquette, on ne sait pas ce qui manque — et le dire vaut mieux
+          // que d'afficher « 0 manquante », qui se lirait comme « tout va bien ».
+          sansMaquette: total === 0,
+        };
+      }),
+    };
+  },
+};
+
+/** Le contrat courant est DÉDUIT des dates ; le client n'a pas à refaire la règle. */
+function shape(employee) {
+  if (!employee) return null;
+  const { contracts, ...rest } = employee;
+  const courant = currentContract(contracts ?? []);
+  return {
+    ...rest,
+    contractKind: courant?.kind ?? null,
+    contractWeeklyHours: courant?.weeklyHours ?? null,
+  };
+}

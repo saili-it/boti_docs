@@ -16,8 +16,8 @@ import {
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
-import { employeesResource } from '@/lib/resources';
-import { assignments } from '@/features/schooling/teaching.api';
+import { employeesResource, academicYearsResource } from '@/lib/resources';
+import { useServiceEnseignant } from '@/features/schooling/affectation-prof.api';
 import { usePostes, useEmployee } from './rh.api';
 import ContratsTab from './ContratsTab';
 import DisponibilitesTab from './DisponibilitesTab';
@@ -230,20 +230,41 @@ function Champ({ label, children }) {
 
 /* ---------------------------------------------------------- enseignement -- */
 
+/**
+ * Le service de l'employé, en LECTURE.
+ *
+ * Les affectations se saisissent sur l'écran « Affectation des professeurs »,
+ * où l'on travaille classe par classe en partant de sa maquette. Deux endroits
+ * pour la même écriture, ce serait deux écrans à corriger le jour où la règle
+ * change ; ici on montre le résultat et on renvoie là-bas.
+ *
+ * Les heures viennent de la MAQUETTE, jamais d'une saisie : le total ne peut
+ * donc pas diverger de la répartition officielle du niveau.
+ */
 function EnseignementTab({ employee }) {
-  const { data } = assignments.useList({ employeeId: employee.id });
-  const rows = data?.assignments ?? [];
-  const heures = rows.reduce((s, a) => s + (a.weeklyHours ?? 0), 0);
-  const du = employee.currentContract?.weeklyHours ?? null;
+  const navigate = useNavigate();
+  const { data: years } = academicYearsResource.useList();
+  const year = useMemo(
+    () => (years ?? []).find((y) => y.isCurrent) ?? (years ?? [])[0],
+    [years]
+  );
+  const { data } = useServiceEnseignant(
+    year ? { employeeId: employee.id, academicYearId: year.id } : undefined
+  );
+
+  const rows = data?.lignes ?? [];
 
   if (!rows.length) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted-foreground">
+        <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
           <p>
-            Aucune classe affectée. Les affectations viendront de l'emploi du temps : poser un
-            cours, c'est déclarer qui l'enseigne, à quelle classe et pour combien d'heures.
+            Aucune classe affectée. Les affectations se saisissent classe par classe, à partir de
+            ce que la maquette de son niveau exige.
           </p>
+          <Button variant="outline" size="sm" onClick={() => navigate('/affectation-prof')}>
+            Ouvrir l'affectation des professeurs
+          </Button>
         </CardContent>
       </Card>
     );
@@ -257,20 +278,24 @@ function EnseignementTab({ employee }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Classe</TableHead>
-                <TableHead>Matière</TableHead>
+                <TableHead>Unité</TableHead>
                 <TableHead className="text-right">Heures/semaine</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="font-medium">{a.class?.name ?? '—'}</TableCell>
+                  <TableCell className="font-medium">{a.class?.displayName ?? '—'}</TableCell>
                   <TableCell>
-                    {a.subject?.labelFr ?? (
-                      <span className="text-muted-foreground">Titulaire (toutes matières)</span>
-                    )}
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-sm"
+                        style={{ background: a.unite?.colorBg || 'var(--muted)' }}
+                      />
+                      {a.unite?.labelFr ?? '—'}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{a.weeklyHours ?? '—'}</TableCell>
+                  <TableCell className="text-right tabular-nums">{a.heures} h</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -281,15 +306,19 @@ function EnseignementTab({ employee }) {
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <span className="text-muted-foreground">
-            <strong className="text-foreground tabular-nums">{heures} h</strong> affectées
-            {du != null && ` sur ${du} h dues au contrat`}
+            <strong className="text-foreground tabular-nums">{data.total} h</strong> sur{' '}
+            {data.classes} classe{data.classes > 1 ? 's' : ''}
+            {data.employee?.contractWeeklyHours != null
+              && ` — ${data.employee.contractWeeklyHours} h dues au contrat`}
           </span>
-          {du != null && heures > du && (
+          {data.depassement ? (
             <span className="inline-flex items-center gap-1.5 text-amber-800">
               <AlertTriangle className="h-4 w-4" />
-              Service dépassé de {Math.round((heures - du) * 100) / 100} h.
+              Service dépassé de {Math.round((data.total - data.employee.contractWeeklyHours) * 100) / 100} h.
             </span>
-          )}
+          ) : data.restant != null && data.restant > 0 ? (
+            <span className="text-muted-foreground">{data.restant} h encore disponibles.</span>
+          ) : null}
         </CardContent>
       </Card>
     </div>

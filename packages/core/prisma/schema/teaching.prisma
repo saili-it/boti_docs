@@ -82,6 +82,7 @@ model Unite {
 
   programmationUnites ProgrammationUnite[]
   maquetteHoraire     MaquetteHoraire[]
+  teachingAssignments TeachingAssignment[]
 
 
   @@unique([schoolId, labelFr])
@@ -118,7 +119,6 @@ model Subject {
 
   school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   unite       Unite                @relation(fields: [uniteId], references: [id], onDelete: Cascade)
-  assignments TeachingAssignment[]
 
   programmationMatieres ProgrammationMatiere[]
 
@@ -137,10 +137,25 @@ model Subject {
 // elle, la permission d'absence, déjà détenue par huit rôles, donnerait toutes
 // les classes de l'école à tout le monde.
 //
-// `subjectId` est NULLABLE, et c'est délibéré : en primaire, un titulaire
-// enseigne tout. L'exiger obligerait à inventer une matière « Toutes », et à
-// faire dépendre l'affectation d'un référentiel que l'école n'a peut-être pas
-// encore saisi.
+// Qui enseigne quoi, à quelle classe.
+//
+// PAR UNITÉ, et non par matière. Ce champ pointait vers `Subject` — une
+// erreur de ma part, faite avant que l'unité ne devienne l'échelle de tout le
+// reste : la maquette compte des heures d'unité, un poste de professeur porte
+// une unité, et l'emploi du temps posera des blocs d'unité. Rattachée à la
+// matière, l'affectation ne savait pas répondre à « qui enseigne l'arabe au
+// CE1 RED ? » — elle ne connaissait que القراءة.
+//
+// UN TITULAIRE QUI ENSEIGNE TOUT reçoit simplement plusieurs affectations, une
+// par unité. C'était auparavant un `subjectId` NULL, ce qui obligeait à un
+// index partiel écrit à la main — Postgres traitant les NULL comme distincts,
+// la contrainte d'unicité ne protégeait rien. Une ligne par unité supprime le
+// cas particulier ET le rustine.
+//
+// LE VOLUME HORAIRE N'EST PAS ICI : il vient de la maquette
+// (niveau × unité → heures). Le stocker en double, c'était accepter qu'un jour
+// l'affectation dise 8 h quand la maquette en dit 6, sans que personne ne
+// sache laquelle croire.
 model TeachingAssignment {
   id String @id @default(cuid())
 
@@ -149,11 +164,9 @@ model TeachingAssignment {
   // traverser par la classe ferait une jointure sur chaque écran.
   academicYearId String
 
-  employeeId  String
-  classId     String
-  subjectId   String? // NULL = titulaire, « enseigne tout »
-  isTitulaire Boolean @default(false)
-  weeklyHours Decimal? @db.Decimal(4, 1)
+  employeeId String
+  classId    String
+  uniteId    String
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -164,15 +177,14 @@ model TeachingAssignment {
   // Cascade ici, et c'est l'INVERSE du choix que fera la feuille d'appel : une
   // affectation à une classe supprimée ne veut rien dire, alors qu'une absence
   // qu'on y a saisie reste de l'histoire.
-  class   Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  subject Subject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  class  Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  unite  Unite @relation(fields: [uniteId], references: [id], onDelete: Cascade)
 
-  // ATTENTION : Postgres traite les NULL comme DISTINCTS, donc cette contrainte
-  // n'empêche PAS deux titulaires sur la même classe. Un index partiel le fait,
-  // ajouté à la main dans la migration :
-  //   CREATE UNIQUE INDEX teaching_assignments_titulaire_unique
-  //     ON teaching_assignments ("classId", "employeeId") WHERE "subjectId" IS NULL;
-  @@unique([classId, employeeId, subjectId])
+  // UN professeur par (classe, unité). Deux professeurs d'arabe sur le même
+  // CE1 RED, c'est un dédoublement — un vrai besoin, mais qui demande de dire
+  // qui prend quel demi-groupe. Tant que cette question n'est pas posée,
+  // l'accepter produirait des services faux des deux côtés.
+  @@unique([classId, uniteId])
   @@index([schoolId, academicYearId])
   // « Quelles classes cet enseignant a-t-il le droit d'ouvrir ? » — la requête
   // que fait chaque appel.

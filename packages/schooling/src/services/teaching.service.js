@@ -3,7 +3,6 @@ import {
   NotFoundError,
   ForbiddenError,
   ConflictError,
-  assertYearWritable,
   nextSequenceValue,
 } from '@boti/core';
 
@@ -35,22 +34,10 @@ const UNITE_BRIEF = {
   discipline: { select: { id: true, label: true } },
 };
 
-const ASSIGNMENT_INCLUDE = {
-  employee: { select: { id: true, firstName: true, lastName: true, jobTitle: true, type: true } },
-  class: {
-    select: {
-      id: true,
-      displayName: true,
-      section: true,
-      academicYearId: true,
-      level: { select: { id: true, labelFr: true, cycle: true } },
-    },
-  },
-  subject: { select: { id: true, ref: true, labelFr: true, unite: { select: UNITE_BRIEF } } },
-};
-
-/** Le service dit ce qu'il enseigne : une matière, ou tout. */
-const assignmentLabel = (a) => a.subject?.labelFr ?? 'Toutes les matières (titulaire)';
+// L'include et le libellé des affectations sont partis avec leur CRUD, vers
+// `affectation-prof.service.js`. Ils décrivaient une affectation rattachée à
+// une MATIÈRE, avec un « Toutes les matières (titulaire) » pour le cas où
+// elle était nulle — deux notions que le passage à l'unité a supprimées.
 
 /**
  * Charger une ligne et vérifier qu'elle appartient bien à l'établissement actif.
@@ -174,13 +161,15 @@ export const teachingService = {
    */
   async removeUnite(scope, id) {
     const u = await own(prisma.unite, scope, id, 'Unité');
-    const used = await prisma.teachingAssignment.count({
-      where: { subject: { uniteId: u.id } },
-    });
+    // Sur l'UNITÉ directement, plus par ses matières : depuis que
+    // l'affectation porte l'unité, passer par `subject` interrogeait une
+    // relation qui n'existe plus — la requête levait, et la suppression
+    // échouait en silence derrière un 500.
+    const used = await prisma.teachingAssignment.count({ where: { uniteId: u.id } });
     if (used > 0) {
       throw new ConflictError(
-        `Les matières de « ${u.labelFr} » sont enseignées dans ${used} affectation(s). `
-          + "Désactivez l'unité plutôt que de la supprimer."
+        `« ${u.labelFr} » est enseignée dans ${used} affectation(s). `
+          + "Retirez-les, ou désactivez l'unité plutôt que de la supprimer."
       );
     }
     await prisma.unite.delete({ where: { id: u.id } });
@@ -264,127 +253,28 @@ export const teachingService = {
   },
 
   /**
-   * Supprimer une matière enseignée est refusé : la ligne d'affectation
-   * survivrait avec un `subjectId` à NULL et se lirait « titulaire », ce qui
-   * est faux. Désactiver est le geste juste, et l'écran le propose.
+   * Supprimer une matière.
+   *
+   * Le refus qui vivait ici gardait une ligne d'affectation d'un `subjectId`
+   * passé à NULL, qui se serait relue « titulaire ». Les affectations portent
+   * désormais l'UNITÉ — comme la maquette, les postes et l'emploi du temps —
+   * donc ce garde-fou n'a plus rien à garder.
    */
   async removeSubject(scope, id) {
     const subject = await own(prisma.subject, scope, id, 'Matière');
-    const used = await prisma.teachingAssignment.count({ where: { subjectId: subject.id } });
-    if (used > 0) {
-      throw new ConflictError(
-        `« ${subject.labelFr} » est enseignée dans ${used} affectation(s). `
-          + 'Désactivez-la plutôt que de la supprimer.'
-      );
-    }
     await prisma.subject.delete({ where: { id: subject.id } });
   },
 
   /* ------------------------------------------------------- affectations -- */
 
-  async listAssignments(
-    scope,
-    { academicYearId, classId, employeeId, subjectId, q, take = 200, skip = 0 } = {}
-  ) {
-    const needle = q?.trim();
-    const where = {
-      schoolId: scope,
-      ...(academicYearId ? { academicYearId } : {}),
-      ...(classId ? { classId } : {}),
-      ...(employeeId ? { employeeId } : {}),
-      ...(subjectId ? { subjectId } : {}),
-      ...(needle
-        ? {
-            OR: [
-              { employee: { firstName: { contains: needle, mode: 'insensitive' } } },
-              { employee: { lastName: { contains: needle, mode: 'insensitive' } } },
-              { class: { displayName: { contains: needle, mode: 'insensitive' } } },
-              { subject: { labelFr: { contains: needle, mode: 'insensitive' } } },
-            ],
-          }
-        : {}),
-    };
-
-    const [rows, count] = await Promise.all([
-      prisma.teachingAssignment.findMany({
-        where,
-        // Départage par `id` : sans lui, deux affectations du même enseignant
-        // sortent dans un ordre arbitraire et la pagination répète des lignes.
-        orderBy: [
-          { employee: { lastName: 'asc' } },
-          { class: { displayName: 'asc' } },
-          { id: 'asc' },
-        ],
-        take: Number(take),
-        skip: Number(skip),
-        include: ASSIGNMENT_INCLUDE,
-      }),
-      prisma.teachingAssignment.count({ where }),
-    ]);
-
-    return { assignments: rows.map((a) => ({ ...a, what: assignmentLabel(a) })), count };
-  },
-
-  async createAssignment(scope, data) {
-    const cls = await assertClass(scope, data.classId);
-    const employee = await assertEmployee(scope, data.employeeId);
-    // L'année vient de la CLASSE, jamais du client : la laisser au client
-    // permettrait d'affecter à une classe d'une année et d'enregistrer sur une
-    // autre.
-    await assertYearWritable(cls.academicYearId, scope);
-    if (data.subjectId) await own(prisma.subject, scope, data.subjectId, 'Matière');
-
-    try {
-      return await prisma.teachingAssignment.create({
-        data: {
-          schoolId: scope,
-          academicYearId: cls.academicYearId,
-          employeeId: employee.id,
-          classId: cls.id,
-          subjectId: data.subjectId ?? null,
-          isTitulaire: data.isTitulaire ?? !data.subjectId,
-          weeklyHours: data.weeklyHours ?? null,
-        },
-        include: ASSIGNMENT_INCLUDE,
-      });
-    } catch (e) {
-      throw assignmentConflict(e, employee, cls, data.subjectId);
-    }
-  },
-
-  async updateAssignment(scope, id, patch) {
-    const current = await this.getAssignment(scope, id);
-    await assertYearWritable(current.academicYearId, scope);
-    if (patch.subjectId) await own(prisma.subject, scope, patch.subjectId, 'Matière');
-
-    try {
-      return await prisma.teachingAssignment.update({
-        where: { id: current.id },
-        data: patch,
-        include: ASSIGNMENT_INCLUDE,
-      });
-    } catch (e) {
-      throw assignmentConflict(e, current.employee, current.class, patch.subjectId);
-    }
-  },
-
-  async getAssignment(scope, id) {
-    const row = await prisma.teachingAssignment.findUnique({
-      where: { id },
-      include: ASSIGNMENT_INCLUDE,
-    });
-    if (!row) throw new NotFoundError('Affectation introuvable');
-    if (row.schoolId !== scope) {
-      throw new ForbiddenError('Affectation appartient à un autre établissement');
-    }
-    return row;
-  },
-
-  async removeAssignment(scope, id) {
-    const row = await this.getAssignment(scope, id);
-    await assertYearWritable(row.academicYearId, scope);
-    await prisma.teachingAssignment.delete({ where: { id: row.id } });
-  },
+  // Le CRUD des affectations vit désormais dans `affectation-prof.service.js`.
+  // Il partait d'une liste vide où l'on ajoutait des lignes ; il part maintenant
+  // de la MAQUETTE, ce qui permet de dire ce qui MANQUE — une liste
+  // d'affectations, seule, ne le peut pas.
+  //
+  // Ce qui reste ici est le PÉRIMÈTRE : quelles classes un enseignant a le droit
+  // d'ouvrir. C'est une question d'autorisation, pas de paramétrage, et c'est la
+  // saisie d'absences qui la lira.
 
   /* --------------------------------------------------------- périmètre -- */
 
@@ -420,52 +310,21 @@ export const teachingService = {
     return [...new Set(rows.map((r) => r.classId))];
   },
 
-  /** Le service d'un enseignant, tel qu'il le lit sur sa propre fiche. */
-  async serviceOf(scope, employeeId, academicYearId) {
-    const { assignments } = await this.listAssignments(scope, {
-      employeeId,
-      academicYearId,
-      take: 500,
-    });
-    const hours = assignments.reduce((s, a) => s + Number(a.weeklyHours ?? 0), 0);
-    return {
-      assignments,
-      classCount: new Set(assignments.map((a) => a.classId)).size,
-      weeklyHours: Math.round(hours * 10) / 10,
-    };
-  },
+  /**
+   * Le service d'un enseignant.
+   *
+   * Délégué à `affectationProfService.getTeacher` : les heures viennent de la
+   * maquette, et deux calculs séparés auraient fini par donner deux totaux à la
+   * même personne.
+   */
 };
 
 /* ------------------------------------------------------------- helpers -- */
 
-async function assertClass(scope, classId) {
-  const cls = await prisma.class.findUnique({
-    where: { id: classId },
-    select: {
-      id: true,
-      schoolId: true,
-      levelId: true,
-      academicYearId: true,
-      displayName: true,
-      level: { select: { id: true, labelFr: true, cycle: true } },
-    },
-  });
-  if (!cls) throw new NotFoundError('Classe introuvable');
-  if (cls.schoolId !== scope) throw new ForbiddenError('Classe appartient à un autre établissement');
-  return cls;
-}
-
-async function assertEmployee(scope, employeeId) {
-  const employee = await prisma.employee.findUnique({
-    where: { id: employeeId },
-    select: { id: true, schoolId: true, firstName: true, lastName: true },
-  });
-  if (!employee) throw new NotFoundError('Employé introuvable');
-  if (employee.schoolId !== scope) {
-    throw new ForbiddenError('Employé appartient à un autre établissement');
-  }
-  return employee;
-}
+// `assertClass` et `assertEmployee` sont partis avec le CRUD des
+// affectations, vers  qui a les siens — avec
+// deux garde-fous de plus : l'employé doit être actif, et de nature
+// « Enseignant ».
 
 /** Traduire une violation d'unicité Prisma en phrase utile. */
 function dupe(e, message) {
@@ -478,13 +337,3 @@ function dupe(e, message) {
  * PARTIEL qui interdit deux titulaires sur une même classe — celui que Prisma
  * ne sait pas exprimer, parce que Postgres traite les NULL comme distincts.
  */
-function assignmentConflict(e, employee, cls, subjectId) {
-  if (e?.code !== 'P2002') return e;
-  const who = `${employee?.lastName ?? ''} ${employee?.firstName ?? ''}`.trim() || 'Cet enseignant';
-  const where = cls?.displayName ?? 'cette classe';
-  return new ConflictError(
-    subjectId
-      ? `${who} enseigne déjà cette matière à ${where}`
-      : `${who} est déjà titulaire de ${where}`
-  );
-}

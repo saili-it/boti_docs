@@ -81,38 +81,7 @@ export const updateSubjectSchema = createSubjectSchema
 
 /* --------------------------------------------------------- affectations -- */
 
-export const assignmentsQuery = z.object({
-  academicYearId: z.string().min(1).optional(),
-  classId: z.string().min(1).optional(),
-  employeeId: z.string().min(1).optional(),
-  subjectId: z.string().min(1).optional(),
-  q: z.string().max(120).optional(),
-  take: z.coerce.number().int().min(1).max(500).optional(),
-  skip: z.coerce.number().int().min(0).optional(),
-});
-
-/**
- * Une affectation d'enseignement.
- *
- * `subjectId` est facultatif, et c'est tout l'intérêt : en primaire un titulaire
- * enseigne tout. L'exiger obligerait à inventer une matière « Toutes ».
- *
- * `academicYearId` est ABSENT : il se déduit de la classe côté serveur. Le
- * laisser au client permettrait d'affecter à une classe d'une année et de
- * l'enregistrer sur une autre.
- */
-export const createAssignmentSchema = z.object({
-  employeeId: z.string().min(1),
-  classId: z.string().min(1),
-  subjectId: z.string().min(1).optional().nullable(),
-  isTitulaire: z.boolean().optional(),
-  weeklyHours: z.coerce.number().min(0).max(60).optional().nullable(),
-});
-
-export const updateAssignmentSchema = createAssignmentSchema
-  .partial()
-  // Ni la classe ni l'enseignant : changer l'un des deux, c'est une autre
-  // affectation. On supprime et on recrée, ce qui garde la contrainte
-  // d'unicité lisible.
-  .omit({ employeeId: true, classId: true })
-  .strict();
+// Les schémas d'affectation vivent désormais dans `affectation-prof.schema.js`.
+// Ils portaient un `subjectId` facultatif — le titulaire « qui enseigne tout »
+// — et un `weeklyHours` saisi à la main. Les deux ont disparu : l'affectation
+// porte l'UNITÉ comme tout le reste, et le volume vient de la maquette.
