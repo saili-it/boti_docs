@@ -11,9 +11,11 @@ import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
+import { Input } from '@/components/ui/input';
 import {
   useAffectationClasse, useAffectationApercu, useCandidats,
   useAssign, useUnassign, useSetTitulaire,
+  useRegleAffectation, useSetRegleAffectation,
 } from './affectation-prof.api';
 
 /**
@@ -29,10 +31,66 @@ import {
  * d'un professeur est la somme des unités qu'on lui confie, et ne peut donc
  * pas diverger de la répartition officielle.
  *
- * Le dépassement de contrat est SIGNALÉ, jamais bloquant : une école affecte
- * d'abord et négocie ensuite, et refuser l'enregistrement laisserait des
- * classes sans professeur pendant la négociation.
+ * Deux plafonds cohabitent, et ils ne disent pas la même chose : les HEURES du
+ * contrat, et le NOMBRE DE CLASSES que l'école tolère. Un professeur peut tenir
+ * ses heures et se retrouver éparpillé sur cinq classes — c'est le second qui
+ * use une équipe, et c'est pour ça qu'il apparaît au moment de choisir, dans la
+ * liste elle-même, et pas seulement en récapitulatif.
+ *
+ * Les deux sont SIGNALÉS, jamais bloquants : une école affecte d'abord et
+ * négocie ensuite, et le jour où un professeur part en cours d'année il faut
+ * pouvoir confier sa classe à quelqu'un qui a déjà son compte.
  */
+
+/**
+ * La règle de l'école : combien de classes au plus par professeur.
+ *
+ * Réglée ICI, sur l'écran où elle sert, et non dans un paramétrage lointain :
+ * c'est en affectant qu'on se dit « en fait chez nous c'est trois maximum », et
+ * une école qui doit chercher où le saisir ne le saisira pas.
+ *
+ * Vide = pas de règle. Toutes les écoles n'en ont pas, et un plafond par défaut
+ * ferait clignoter des avertissements chez celles qui n'ont rien demandé.
+ */
+function ReglePlafond({ canWrite }) {
+  const { data } = useRegleAffectation();
+  const save = useSetRegleAffectation();
+  const [value, setValue] = useState(null);
+
+  const courant = data?.maxClassesPerTeacher ?? null;
+  const affiche = value ?? (courant == null ? '' : String(courant));
+  const dirty = value != null && (value === '' ? courant != null : Number(value) !== courant);
+
+  const submit = () =>
+    save.mutate(
+      { maxClassesPerTeacher: affiche === '' ? null : Number(affiche) },
+      {
+        onSuccess: () => { toast.success('Règle enregistrée'); setValue(null); },
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
+
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-2">
+      <span className="flex-1 text-xs text-muted-foreground">Maximum de classes par professeur</span>
+      <Input
+        type="number"
+        min="1"
+        max="20"
+        placeholder="—"
+        className="h-8 w-16 text-center tabular-nums"
+        value={affiche}
+        disabled={!canWrite}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      {canWrite && dirty && (
+        <Button size="sm" className="h-8" onClick={submit} disabled={save.isPending}>
+          OK
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export default function AffectationProfPage() {
   const canWrite = useAuthStore((s) => s.can('teaching:write'));
@@ -60,6 +118,7 @@ export default function AffectationProfPage() {
   const setTitulaire = useSetTitulaire();
 
   const candidats = candidatsData?.candidates ?? [];
+  const plafond = candidatsData?.maxClassesPerTeacher ?? null;
   const nomDe = (e) => (e ? `${e.lastName} ${e.firstName}` : '—');
 
   const affecter = (uniteId, employeeId) => {
@@ -204,6 +263,9 @@ export default function AffectationProfPage() {
                                       {c.poste?.unite?.id === l.unite.id ? ' ★' : ''}
                                       {` · ${c.heuresAffectees} h`}
                                       {c.contractWeeklyHours != null ? `/${c.contractWeeklyHours} h` : ''}
+                                      {` · ${c.classesAffectees} cl.`}
+                                      {plafond != null ? `/${plafond}` : ''}
+                                      {c.depassementClasses ? ' ⚠' : ''}
                                     </option>
                                   ))}
                                 </Select>
@@ -339,9 +401,11 @@ export default function AffectationProfPage() {
                     <Users className="h-4 w-4" /> Charge des professeurs
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Heures affectées face au contrat. Le dépassement est signalé, jamais bloqué.
+                    Heures et nombre de classes. Les deux plafonds sont signalés, jamais bloqués.
                   </p>
                 </div>
+
+                <ReglePlafond canWrite={canWrite} />
                 <div className="space-y-1">
                   {candidats.map((c) => (
                     <div
@@ -354,15 +418,30 @@ export default function AffectationProfPage() {
                           <Badge variant="secondary" className="ml-1.5">vac.</Badge>
                         )}
                       </span>
-                      <span className={cn(
-                        'shrink-0 tabular-nums',
-                        c.depassement ? 'font-semibold text-amber-700' : 'text-muted-foreground'
-                      )}>
-                        {c.heuresAffectees} h
-                        {c.contractWeeklyHours != null && ` / ${c.contractWeeklyHours} h`}
+                      <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                        <span className={cn(
+                          c.depassement ? 'font-semibold text-amber-700' : 'text-muted-foreground'
+                        )}>
+                          {c.heuresAffectees} h
+                          {c.contractWeeklyHours != null && `/${c.contractWeeklyHours}`}
+                        </span>
+                        <span className={cn(
+                          'text-xs',
+                          c.depassementClasses ? 'font-semibold text-amber-700' : 'text-muted-foreground'
+                        )}>
+                          {c.classesAffectees}
+                          {plafond != null && `/${plafond}`} cl.
+                        </span>
                       </span>
                     </div>
                   ))}
+                  {plafond != null && candidats.some((c) => c.depassementClasses) && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      {candidats.filter((c) => c.depassementClasses).length} professeur(s)
+                      au-delà de {plafond} classe{plafond > 1 ? 's' : ''}. La règle est un repère,
+                      pas un verrou — mais c'est elle qui use une équipe.
+                    </p>
+                  )}
                   {!candidats.length && (
                     <p className="space-y-1 py-4 text-center text-xs text-muted-foreground">
                       Aucun employé de nature « Enseignant ».{' '}

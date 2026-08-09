@@ -6,6 +6,7 @@ import {
   overviewQuery,
   assignSchema,
   titulaireSchema,
+  regleSchema,
 } from '../schemas/affectation-prof.schema.js';
 import { affectationProfService } from '../services/affectation-prof.service.js';
 
@@ -46,6 +47,12 @@ export default async function affectationProfRoutes(fastify) {
     await affectationProfService.unassign(scope(r), r.params.id);
     return reply.code(204).send();
   });
+
+  /** La règle de l'école : combien de classes au plus par professeur. */
+  fastify.get('/regle', canRead, async (r) => affectationProfService.getRegle(scope(r)));
+
+  fastify.put('/regle', canWrite, async (r) =>
+    affectationProfService.setRegle(scope(r), regleSchema.parse(r.body)));
 
   fastify.put('/titulaire', canWrite, async (r) => ({
     class: await affectationProfService.setTitulaire(scope(r), titulaireSchema.parse(r.body)),

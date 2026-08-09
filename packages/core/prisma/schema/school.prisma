@@ -24,6 +24,19 @@ model School {
   // deux listes d'impayés différentes le même jour. C'est une politique
   // d'école, elle vit ici.
   paymentGraceDays Int @default(0)
+
+  // Combien de classes au plus un professeur peut prendre. NULL = pas de règle.
+  //
+  // C'est une politique d'école — « chez nous, un professeur ne dépasse pas
+  // trois classes » — et elle vit donc ici, à côté de la tolérance de paiement,
+  // plutôt que d'être un chiffre que chacun garde en tête.
+  //
+  // SIGNALÉE, JAMAIS BLOQUANTE, comme le dépassement d'heures : le jour où un
+  // professeur part en cours d'année, il faut pouvoir confier sa classe à
+  // quelqu'un qui a déjà son compte, et un refus laisserait une classe sans
+  // personne. L'avertissement au moment de choisir suffit à l'éviter le reste
+  // du temps.
+  maxClassesPerTeacher Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

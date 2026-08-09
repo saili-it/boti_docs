@@ -80,3 +80,21 @@ export function useSetTitulaire() {
     onSuccess: () => invalidate(qc),
   });
 }
+
+/** La règle de l'école : combien de classes au plus par professeur. */
+export function useRegleAffectation() {
+  return useQuery({
+    queryKey: [KEY, 'regle'],
+    queryFn: () => api.get(`${KEY}/regle`),
+  });
+}
+
+export function useSetRegleAffectation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.put(`${KEY}/regle`, body),
+    // Changer le plafond change TOUS les avertissements de l'écran, pas
+    // seulement la ligne réglée.
+    onSuccess: () => invalidate(qc),
+  });
+}

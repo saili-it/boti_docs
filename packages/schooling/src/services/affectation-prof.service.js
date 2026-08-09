@@ -68,6 +68,21 @@ async function assertTeacher(scope, employeeId) {
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+/**
+ * La règle de l'école : combien de classes au plus par professeur.
+ *
+ * NULL = pas de règle, et c'est le défaut. Toutes les écoles n'en ont pas, et
+ * inventer un plafond par défaut aurait fait clignoter des avertissements chez
+ * celles qui n'ont rien demandé.
+ */
+async function maxClasses(scope) {
+  const school = await prisma.school.findUnique({
+    where: { id: scope },
+    select: { maxClassesPerTeacher: true },
+  });
+  return school?.maxClassesPerTeacher ?? null;
+}
+
 export const affectationProfService = {
   /**
    * Une classe : ce que sa maquette exige, et qui l'assure.
@@ -149,9 +164,13 @@ export const affectationProfService = {
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
     });
 
-    const charges = await this.chargeParEmploye(scope, academicYearId);
+    const [charges, plafond] = await Promise.all([
+      this.chargeParEmploye(scope, academicYearId),
+      maxClasses(scope),
+    ]);
 
     return {
+      maxClassesPerTeacher: plafond,
       candidates: employees.map((e) => {
         const c = charges.get(e.id) ?? { heures: 0, classes: 0 };
         const shaped = shape(e);
@@ -165,6 +184,14 @@ export const affectationProfService = {
           // affecte d'abord et négocie ensuite.
           depassement: shaped.contractWeeklyHours != null
             && c.heures > shaped.contractWeeklyHours,
+          // Et la règle de l'école sur le NOMBRE de classes. Un professeur peut
+          // tenir ses heures et se retrouver éparpillé sur cinq classes : les
+          // deux plafonds ne disent pas la même chose, et le second est celui
+          // qui use une équipe.
+          depassementClasses: plafond != null && c.classes > plafond,
+          // Il l'atteindrait en prenant celle-ci — l'avertissement qui compte,
+          // parce qu'il arrive AVANT la faute.
+          atteintPlafond: plafond != null && c.classes >= plafond,
         };
       }),
     };
@@ -267,6 +294,20 @@ export const affectationProfService = {
     });
   },
 
+  /** Lire et écrire la règle — elle vit sur l'école, elle se règle ici. */
+  async getRegle(scope) {
+    return { maxClassesPerTeacher: await maxClasses(scope) };
+  },
+
+  async setRegle(scope, { maxClassesPerTeacher }) {
+    const school = await prisma.school.update({
+      where: { id: scope },
+      data: { maxClassesPerTeacher: maxClassesPerTeacher ?? null },
+      select: { maxClassesPerTeacher: true },
+    });
+    return school;
+  },
+
   /**
    * Le service d'un professeur : ses classes, ses unités, son total.
    *
@@ -306,12 +347,16 @@ export const affectationProfService = {
     }));
     const total = round2(lignes.reduce((s, l) => s + l.heures, 0));
     const shaped = shape(emp);
+    const plafond = await maxClasses(scope);
+    const nbClasses = new Set(rows.map((r) => r.classId)).size;
 
     return {
       employee: shaped,
       lignes,
       total,
-      classes: new Set(rows.map((r) => r.classId)).size,
+      classes: nbClasses,
+      maxClassesPerTeacher: plafond,
+      depassementClasses: plafond != null && nbClasses > plafond,
       // Signalé, jamais bloquant : une école affecte d'abord et négocie ensuite.
       depassement: shaped.contractWeeklyHours != null && total > shaped.contractWeeklyHours,
       restant: shaped.contractWeeklyHours != null
@@ -352,7 +397,19 @@ export const affectationProfService = {
     const attendues = new Map(maquette.map((m) => [m.levelId, m._count._all]));
     const pourvues = new Map(assignments.map((a) => [a.classId, a._count._all]));
 
+    const [plafond, charges] = await Promise.all([
+      maxClasses(scope),
+      this.chargeParEmploye(scope, academicYearId),
+    ]);
+    const surcharges = plafond == null
+      ? 0
+      : [...charges.values()].filter((c) => c.classes > plafond).length;
+
     return {
+      maxClassesPerTeacher: plafond,
+      // Le chiffre qu'on regarde après avoir tout affecté : combien de
+      // professeurs la règle déborde.
+      professeursEnSurcharge: surcharges,
       classes: classes.map((c) => {
         const total = attendues.get(c.levelId) ?? 0;
         const faites = pourvues.get(c.id) ?? 0;

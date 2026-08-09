@@ -53,3 +53,15 @@ export const titulaireSchema = z
     academicYearId: z.string().min(1).optional(),
   })
   .strict();
+
+/**
+ * La règle de l'école : combien de classes au plus par professeur.
+ *
+ * `null` la retire. Le plafond à 20 est un garde-fou de frappe — une école qui
+ * en déclare 200 s'est trompée de champ.
+ */
+export const regleSchema = z
+  .object({
+    maxClassesPerTeacher: z.coerce.number().int().min(1).max(20).nullable(),
+  })
+  .strict();

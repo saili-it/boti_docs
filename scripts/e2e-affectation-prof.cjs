@@ -11,6 +11,8 @@
  *    REMPLACE au lieu d'échouer
  *  - que le titulaire doive enseigner à la classe
  *  - que le dépassement de contrat soit SIGNALÉ, jamais bloquant
+ *  - que la règle « N classes au plus par professeur » compte les CLASSES,
+ *    distinctement des heures, et signale sans bloquer
  */
 
 const BASE = process.env.API_URL || 'http://localhost:3003/api';
@@ -206,6 +208,73 @@ async function call(path, opts = {}) {
     true
   );
   check('la secrétaire n’est PAS proposée', cands.candidates.some((c) => c.id === secretaire.id), false);
+
+  /* --------------------------- la règle « N classes par professeur » ---- */
+
+  // Sans règle, aucun avertissement : toutes les écoles n'en ont pas, et un
+  // plafond par défaut ferait clignoter des alertes chez celles qui n'ont rien
+  // demandé.
+  const sansRegle = await call(`/affectation-prof/candidats?academicYearId=${year.id}`);
+  check('sans règle, aucun plafond', sansRegle.maxClassesPerTeacher, null);
+  check('… et personne en dépassement', sansRegle.candidates.some((c) => c.depassementClasses), false);
+
+  await call('/affectation-prof/regle', {
+    method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: 1 }),
+  });
+
+  // Une seconde classe pour le même professeur : il passe à 2, au-delà de 1.
+  const classe2 = (await call('/classes', {
+    method: 'POST',
+    body: JSON.stringify({
+      levelId: niveau.id, academicYearId: year.id, section: 'ZZF',
+      displayName: `${MARK} Classe B`, capacity: 20,
+    }),
+  })).class;
+  await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe2.id, uniteId: uArabe.id, employeeId: prof.id, academicYearId: year.id,
+    }),
+  });
+
+  const avecRegle = await call(`/affectation-prof/candidats?academicYearId=${year.id}`);
+  check('la règle est servie à l’écran', avecRegle.maxClassesPerTeacher, 1);
+  const surcharge = avecRegle.candidates.find((c) => c.id === prof.id);
+  check('deux classes pour un plafond de 1', surcharge?.classesAffectees, 2);
+  check('… le dépassement de CLASSES est signalé', surcharge?.depassementClasses, true);
+
+  // Les deux plafonds sont INDÉPENDANTS : 16 h pour un contrat de 6 h, et
+  // 2 classes pour un plafond de 1 — deux signaux distincts.
+  check('… distinct du dépassement d’heures', surcharge?.depassement, true);
+  check('… sur des heures qui, elles, viennent de la maquette', surcharge?.heuresAffectees, 16);
+
+  const svcSurcharge = await call(`/affectation-prof/enseignant?employeeId=${prof.id}&academicYearId=${year.id}`);
+  check('la fiche du professeur porte la même règle', svcSurcharge.maxClassesPerTeacher, 1);
+  check('… et le même dépassement', svcSurcharge.depassementClasses, true);
+
+  const ap0 = await call(`/affectation-prof/apercu?academicYearId=${year.id}`);
+  check('l’aperçu compte les professeurs en surcharge', ap0.professeursEnSurcharge, 1);
+
+  // SIGNALÉ, JAMAIS BLOQUANT : on peut encore affecter par-dessus la règle.
+  const encore = await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classe2.id, uniteId: uSport.id, employeeId: prof.id, academicYearId: year.id,
+    }),
+  });
+  check('affecter au-delà de la règle reste POSSIBLE', !!encore.assignment?.id, true);
+
+  const troisCents = await call('/affectation-prof/regle', {
+    method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: 300 }),
+  });
+  check('un plafond de 300 est une faute de frappe', troisCents.error, 'BAD_REQUEST');
+
+  // On retire la règle et la seconde classe pour la suite.
+  await call('/affectation-prof/regle', {
+    method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: null }),
+  });
+  check('la règle se retire', (await call('/affectation-prof/regle')).maxClassesPerTeacher, null);
+  await call(`/classes/${classe2.id}`, { method: 'DELETE' });
 
   /* -------------------------------------------------------- le titulaire */
 
