@@ -82,6 +82,10 @@ export const authService = {
     if (!ok) {
       throw new UnauthorizedError('Email ou mot de passe invalide');
     }
+    // La connexion est datée ICI, après vérification du mot de passe : la
+    // dater avant ferait passer une tentative ratée pour une connexion.
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+
     // Re-fetch the public shape (with employee) so the display name resolves.
     const safe = await prisma.user.findUnique({ where: { id: user.id }, select: PUBLIC_USER_SELECT });
     return withDisplayName(safe);

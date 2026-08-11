@@ -45,8 +45,14 @@ import {
   fileRoutes,
   endOfYearRoutes,
   dashboardRoutes,
+  teachingRoutes,
+  calendrierRoutes,
+  programmationRoutes,
+  maquetteRoutes,
+  affectationProfRoutes,
+  edtRoutes,
 } from '@boti/schooling';
-import { employeeRoutes } from '@boti/hr';
+import { employeeRoutes, posteRoutes } from '@boti/hr';
 
 /**
  * Build and wire the Fastify app WITHOUT starting it.
@@ -154,6 +160,12 @@ export async function buildApp(opts = {}) {
   await app.register(reinscriptionRoutes, { prefix: '/api/reinscriptions' });
   await app.register(endOfYearRoutes, { prefix: '/api/end-of-year' });
   await app.register(dashboardRoutes, { prefix: '/api/dashboard' });
+  await app.register(teachingRoutes, { prefix: '/api/teaching' });
+  await app.register(programmationRoutes, { prefix: '/api/programmation' });
+  await app.register(maquetteRoutes, { prefix: '/api/maquette' });
+  await app.register(affectationProfRoutes, { prefix: '/api/affectation-prof' });
+  await app.register(edtRoutes, { prefix: '/api/edt' });
+  await app.register(calendrierRoutes, { prefix: '/api/calendrier' });
   // Signature de la facture (Reçu + création de l'élève) — même préfixe que
   // billing pour garder l'API inchangée.
   await app.register(signingRoutes, { prefix: '/api/billing' });
@@ -167,6 +179,7 @@ export async function buildApp(opts = {}) {
 
   // HR: staff records
   await app.register(employeeRoutes, { prefix: '/api/employees' });
+  await app.register(posteRoutes, { prefix: '/api/postes' });
 
   return app;
 }

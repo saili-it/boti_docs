@@ -1,0 +1,194 @@
+// ============================================================================
+// Référentiel pédagogique — ce qui s'enseigne, et qui l'enseigne.
+//
+// TROIS NIVEAUX, parce que l'école en distingue trois :
+//
+//   Discipline  « Matières littéraires »        — la famille, ~7
+//   Unité       « Français »                    — ce qui porte la couleur de
+//                                                 l'emploi du temps, ~90
+//   Matière     « Dictée/orthographe »          — la feuille, ~185
+//
+// C'est la forme de la plateforme de référence, et elle n'est pas décorative :
+// l'emploi du temps colore une UNITÉ (« Français » en bleu), tandis que les
+// notes se saisissent par MATIÈRE (« Lecture », « Vocabulaire » séparément).
+// Les aplatir obligerait à choisir entre un emploi du temps illisible et un
+// bulletin sans détail.
+//
+// Ni l'unité ni la matière ne sont portées par un NIVEAU : le catalogue est
+// celui de l'école. Ce qui est propre à un niveau, c'est le programme — quelles
+// unités y sont enseignées, avec quels coefficients — et cela appartient aux
+// Évaluations, qui ne sont pas construites.
+//
+// La table `subjects` avait été créée par 0_init puis supprimée par
+// 20260717150000_drop_unused_skeleton_tables, dont le commentaire annonçait que
+// le futur module pédagogique définirait son propre schéma « quand il serait
+// vraiment construit ».
+// ============================================================================
+
+// La famille : « Matières scientifiques », « Matières littéraires »,
+// « Matières sportives »… Sert à regrouper dans les rapports et à trier les
+// écrans ; une unité peut s'en passer.
+model Discipline {
+  id       String  @id @default(cuid())
+  schoolId String
+  label    String
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  unites Unite[]
+
+  @@unique([schoolId, label])
+  @@index([schoolId, order])
+  @@map("disciplines")
+}
+
+// L'unité d'enseignement — « Arabe », « Français », « Mathématiques ».
+//
+// C'est elle que l'emploi du temps affiche et colore, d'où `colorBg` et
+// `colorText` : deux couleurs et pas une, parce qu'un fond sombre demande un
+// texte clair et qu'un contraste choisi au hasard rend la grille illisible.
+//
+// `isRtl` n'est pas un détail de présentation : une unité d'arabe s'écrit de
+// droite à gauche, et le bulletin comme l'emploi du temps doivent le savoir.
+model Unite {
+  id           String  @id @default(cuid())
+  schoolId     String
+  disciplineId String?
+
+  labelFr     String
+  labelAr     String?
+  labelMassar String? // titre Massar, nécessaire à l'export des notes
+
+  isRtl     Boolean @default(false)
+  colorBg   String? // "#0051f1" — le fond du bloc dans l'emploi du temps
+  colorText String? // "#ffffff" — la couleur du texte par-dessus
+  logo      String? // vignette, stockée comme le logo d'école
+
+  order    Int     @default(0)
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  discipline Discipline? @relation(fields: [disciplineId], references: [id], onDelete: SetNull)
+  subjects   Subject[]
+
+  programmationUnites ProgrammationUnite[]
+  maquetteHoraire     MaquetteHoraire[]
+  teachingAssignments TeachingAssignment[]
+  employeeUnites      EmployeeUnite[]
+  cours               Cours[]
+
+
+  @@unique([schoolId, labelFr])
+  @@index([schoolId, order])
+  @@map("unites")
+}
+
+// La matière — la feuille de l'arbre, celle qui reçoit une note.
+//
+// `ref` est le NUMÉRO que l'école manipule (« ID Matière » sur l'écran de
+// référence). Il est séquentiel par établissement et ne se réutilise pas : les
+// enseignants s'y réfèrent sur des documents papier, et le voir changer parce
+// qu'une matière a été supprimée serait pire que de laisser un trou.
+//
+// `isPrincipale` distingue la matière qui porte le nom de l'unité — « Français »
+// dans l'unité Français — de ses composantes (dictée, lecture, vocabulaire).
+// C'est elle qu'on affiche quand la place manque.
+model Subject {
+  id       String @id @default(cuid())
+  schoolId String
+  uniteId  String
+
+  ref         Int // numéro affiché, unique par école
+  labelFr     String
+  labelAr     String?
+  labelMassar String?
+
+  isPrincipale Boolean @default(false)
+  order        Int     @default(0)
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  unite       Unite                @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+
+  programmationMatieres ProgrammationMatiere[]
+
+
+  @@unique([schoolId, ref])
+  @@unique([schoolId, uniteId, labelFr])
+  @@index([schoolId, uniteId, order])
+  @@map("subjects")
+}
+
+// « Qui enseigne quoi, à quelle classe. »
+//
+// C'est la table qui rend applicable la décision de l'école — l'enseignant fait
+// l'appel de SA classe — et la source d'autorisation de la saisie d'absences :
+// `assignedClassIds()` en dérive les classes qu'un enseignant peut ouvrir. Sans
+// elle, la permission d'absence, déjà détenue par huit rôles, donnerait toutes
+// les classes de l'école à tout le monde.
+//
+// Qui enseigne quoi, à quelle classe.
+//
+// PAR UNITÉ, et non par matière. Ce champ pointait vers `Subject` — une
+// erreur de ma part, faite avant que l'unité ne devienne l'échelle de tout le
+// reste : la maquette compte des heures d'unité, un poste de professeur porte
+// une unité, et l'emploi du temps posera des blocs d'unité. Rattachée à la
+// matière, l'affectation ne savait pas répondre à « qui enseigne l'arabe au
+// CE1 RED ? » — elle ne connaissait que القراءة.
+//
+// UN TITULAIRE QUI ENSEIGNE TOUT reçoit simplement plusieurs affectations, une
+// par unité. C'était auparavant un `subjectId` NULL, ce qui obligeait à un
+// index partiel écrit à la main — Postgres traitant les NULL comme distincts,
+// la contrainte d'unicité ne protégeait rien. Une ligne par unité supprime le
+// cas particulier ET le rustine.
+//
+// LE VOLUME HORAIRE N'EST PAS ICI : il vient de la maquette
+// (niveau × unité → heures). Le stocker en double, c'était accepter qu'un jour
+// l'affectation dise 8 h quand la maquette en dit 6, sans que personne ne
+// sache laquelle croire.
+model TeachingAssignment {
+  id String @id @default(cuid())
+
+  schoolId String
+  // Dénormalisée depuis la classe : toute requête filtre dessus, et la
+  // traverser par la classe ferait une jointure sur chaque écran.
+  academicYearId String
+
+  employeeId String
+  classId    String
+  uniteId    String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // Cascade ici, et c'est l'INVERSE du choix que fera la feuille d'appel : une
+  // affectation à une classe supprimée ne veut rien dire, alors qu'une absence
+  // qu'on y a saisie reste de l'histoire.
+  class  Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  unite  Unite @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+
+  // UN professeur par (classe, unité). Deux professeurs d'arabe sur le même
+  // CE1 RED, c'est un dédoublement — un vrai besoin, mais qui demande de dire
+  // qui prend quel demi-groupe. Tant que cette question n'est pas posée,
+  // l'accepter produirait des services faux des deux côtés.
+  @@unique([classId, uniteId])
+  @@index([schoolId, academicYearId])
+  // « Quelles classes cet enseignant a-t-il le droit d'ouvrir ? » — la requête
+  // que fait chaque appel.
+  @@index([employeeId, academicYearId])
+  @@index([classId])
+  @@map("teaching_assignments")
+}

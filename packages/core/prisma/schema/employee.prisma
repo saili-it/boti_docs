@@ -9,7 +9,12 @@ model Employee {
   lastName   String
   email      String?
   phone      String?
-  jobTitle   String? // free-text role/title, e.g. "Professeur de maths"
+  // Le poste, référencé. `posteLabel` est RECOPIÉ à l'enregistrement : un
+  // poste retiré du référentiel ne doit pas effacer le métier de la fiche.
+  // Même montage que `Expense.rubriqueLabel`.
+  posteId    String?
+  posteLabel String?
+  jobTitle   String? // texte libre historique — repris dans posteLabel
   type       String    @default("staff") // "teacher", "admin", "support", "staff", ...
   hireDate   DateTime?
   isActive   Boolean   @default(true)
@@ -21,9 +26,17 @@ model Employee {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  school School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  poste  Poste?  @relation(fields: [posteId], references: [id], onDelete: SetNull)
+
+  contracts    EmployeeContract[]
+  availability EmployeeAvailability[]
+  unites       EmployeeUnite[]
+  cours        Cours[]
   users  User[] // one employee can have several login accounts
   recouvrementActions RecouvrementAction[]
+  teachingAssignments TeachingAssignment[]
+  classesTitulaire    Class[]              @relation("ClassTitulaire")
 
   @@index([schoolId])
   @@map("employees")

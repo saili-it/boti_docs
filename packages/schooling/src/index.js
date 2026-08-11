@@ -113,3 +113,22 @@ export { endOfYearService } from './services/end-of-year.service.js';
 // Dashboard — aggregated overview (counts, gender, revenue, recent).
 export { default as dashboardRoutes } from './routes/dashboard.routes.js';
 export { dashboardService } from './services/dashboard.service.js';
+
+// Référentiel pédagogique — matières et service des enseignants. C'est aussi la
+// source d'autorisation de la saisie d'absences : `assignedClassIds` en dérive
+// les classes qu'un enseignant a le droit d'ouvrir.
+export { default as teachingRoutes } from './routes/teaching.routes.js';
+export { default as programmationRoutes } from './routes/programmation.routes.js';
+export { default as maquetteRoutes } from './routes/maquette.routes.js';
+export { default as affectationProfRoutes } from './routes/affectation-prof.routes.js';
+export { default as edtRoutes } from './routes/edt.routes.js';
+export { edtService } from './services/edt.service.js';
+export { affectationProfService } from './services/affectation-prof.service.js';
+export { maquetteService } from './services/maquette.service.js';
+export { programmationService } from './services/programmation.service.js';
+export { teachingService } from './services/teaching.service.js';
+
+// Calendrier scolaire — fermetures, rythme hebdomadaire, séances. La RÈGLE, elle,
+// vit dans @boti/core/seances et est lue par le serveur comme par l'écran.
+export { default as calendrierRoutes } from './routes/calendrier.routes.js';
+export { calendrierService } from './services/calendrier.service.js';

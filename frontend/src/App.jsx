@@ -6,6 +6,14 @@ import DashboardPage from '@/features/dashboard/DashboardPage';
 import GroupsPage from '@/features/structure/GroupsPage';
 import EtablissementPage from '@/features/structure/EtablissementPage';
 import TarificationPage from '@/features/finance/TarificationPage';
+import UnitesPage from '@/features/schooling/UnitesPage';
+import MatieresPage from '@/features/schooling/MatieresPage';
+import ProgrammationPage from '@/features/schooling/ProgrammationPage';
+import MaquetteHorairePage from '@/features/schooling/MaquetteHorairePage';
+import AffectationProfPage from '@/features/schooling/AffectationProfPage';
+import EmploiDuTempsPage from '@/features/schooling/EmploiDuTempsPage';
+import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
+import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
 import EncaissementsPage from '@/features/finance/EncaissementsPage';
 import NouveauPaiementPage from '@/features/finance/NouveauPaiementPage';
@@ -34,6 +42,10 @@ import PublicTestPage from '@/features/schooling/PublicTestPage';
 import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
 import EmployeesPage from '@/features/hr/EmployeesPage';
+import EnseignantsPage from '@/features/hr/EnseignantsPage';
+import FicheEnseignantPage from '@/features/hr/FicheEnseignantPage';
+import EmployeeDetailPage from '@/features/hr/EmployeeDetailPage';
+import PostesPage from '@/features/hr/PostesPage';
 import UsersPage from '@/features/auth/UsersPage';
 import RolesPage from '@/features/auth/RolesPage';
 import AppLayout from '@/components/AppLayout';
@@ -65,6 +77,7 @@ function App() {
       >
         {/* Operational, per-établissement pages */}
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/calendrier" element={<CalendrierPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/levels" element={<Navigate to="/settings/niveaux" replace />} />
         <Route path="/prospects" element={<ProspectsPage />} />
@@ -93,7 +106,11 @@ function App() {
         <Route path="/finance/journal" element={<PaymentsJournalPage />} />
         <Route path="/finance/depenses" element={<DepensesPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />
+        <Route path="/rh/enseignants" element={<EnseignantsPage />} />
+        <Route path="/rh/enseignants/:id" element={<FicheEnseignantPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
+        <Route path="/employees/:id" element={<EmployeeDetailPage />} />
+        <Route path="/rh/postes" element={<PostesPage />} />
 
         {/* Settings: org & access configuration (each a full-width page) */}
         <Route path="/settings" element={<Navigate to="/settings/groups" replace />} />
@@ -101,11 +118,21 @@ function App() {
         <Route path="/settings/etablissement" element={<EtablissementPage />} />
         <Route path="/settings/niveaux" element={<LevelsPage />} />
         <Route path="/settings/tarification" element={<TarificationPage />} />
+        <Route path="/settings/unites" element={<UnitesPage />} />
+        <Route path="/settings/matieres" element={<MatieresPage />} />
+        <Route path="/settings/maquette" element={<MaquetteHorairePage />} />
+        <Route path="/settings/affectation-prof" element={<AffectationProfPage />} />
+        <Route path="/emploi-du-temps" element={<EmploiDuTempsPage />} />
+        {/* L'écran a d'abord vécu à la racine : la redirection garde les liens
+            déjà posés ailleurs dans le produit. */}
+        <Route path="/affectation-prof" element={<Navigate to="/settings/affectation-prof" replace />} />
+        <Route path="/programmation" element={<ProgrammationPage />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/tests" element={<TestTemplatesPage />} />
         <Route path="/settings/salles" element={<RoomsPage />} />
         <Route path="/settings/academic-years" element={<AcademicYearsPage />} />
+        <Route path="/settings/calendrier" element={<CalendrierScolairePage />} />
         <Route path="/settings/planification" element={<PlanificationPage />} />
         <Route path="/settings/users" element={<UsersPage />} />
         <Route path="/settings/roles" element={<RolesPage />} />

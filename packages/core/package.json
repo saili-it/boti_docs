@@ -11,7 +11,11 @@
     "./db": "./src/db/index.js",
     "./auth": "./src/auth/index.js",
     "./config": "./src/config/index.js",
-    "./errors": "./src/errors/index.js"
+    "./errors": "./src/errors/index.js",
+    "./seances": "./src/seances/index.js",
+    "./hr": "./src/hr/index.js",
+    "./affectation": "./src/affectation/index.js",
+    "./edt": "./src/edt/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"

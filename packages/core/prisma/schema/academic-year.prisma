@@ -26,6 +26,12 @@ model AcademicYear {
   enrollmentObjectives EnrollmentObjective[]
   eoyFromDecisions EndOfYearDecision[] @relation("EoyFromYear")
   eoyToDecisions   EndOfYearDecision[] @relation("EoyToYear")
+  teachingAssignments TeachingAssignment[]
+  holidays            SchoolHoliday[]
+  employeeAvailability EmployeeAvailability[]
+  programmationUnites ProgrammationUnite[]
+  maquetteHoraire     MaquetteHoraire[]
+  cours               Cours[]
 
   // A label ("2025/2026") is unique per établissement — enables safe auto-create.
   @@unique([schoolId, label])
@@ -48,6 +54,8 @@ model Period {
   updatedAt      DateTime @updatedAt
 
   academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  programmationUnites ProgrammationUnite[]
 
   // One row per (année, cycle, order) — idempotent regeneration from the template.
   @@unique([academicYearId, cycle, order])

@@ -8,12 +8,17 @@ import {
   Building2,
   School,
   CalendarDays,
+  CalendarOff,
   UserCog,
+  BookOpen,
+  Layers3,
   ShieldCheck,
   ChevronDown,
   LogOut,
   Baby,
   ClipboardList,
+  CalendarRange,
+  Clock,
   Wand2,
   FileText,
   UserCheck,
@@ -35,6 +40,7 @@ import {
   Search,
   Settings,
   ArrowLeft,
+  IdCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -44,6 +50,15 @@ import { useAuthStore } from '@/stores/auth.store';
 // Top-level standalone links (not inside a group).
 const TOP_LINKS = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
+  // Le calendrier est une entrée de premier niveau : on le consulte tous les
+  // jours, et le ranger dans Paramétrage le rendrait introuvable pour ceux qui
+  // n'y vont jamais.
+  { to: '/calendrier', label: 'Calendrier', icon: CalendarDays, perm: 'academicYear:read' },
+  // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
+  // pas une fois pour toutes à la rentrée.
+  { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
+  // Écran de TRAVAIL : on y revient toute l'année, pas une fois à la rentrée.
+  { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
 ];
 
 /**
@@ -104,7 +119,14 @@ const WORK_GROUPS = [
     label: 'Ressources humaines',
     icon: Users,
     items: [
+      // Avant la liste générale : c'est celle qu'on ouvre le plus, et elle
+      // porte les colonnes qui n'ont de sens que pour un enseignant.
+      { to: '/rh/enseignants', label: "Base d'enseignants", icon: GraduationCap, perm: 'employee:read' },
       { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
+      // Le référentiel des métiers vit AVEC les employés, pas dans la
+      // pédagogie : c'est le vocabulaire des fiches RH, et on y revient en
+      // embauchant, pas en réglant l'année.
+      { to: '/rh/postes', label: 'Postes & fonctions', icon: IdCard, perm: 'employee:read' },
     ],
   },
 ];
@@ -136,6 +158,7 @@ const SETTINGS_GROUPS = [
     icon: CalendarDays,
     items: [
       { to: '/settings/academic-years', label: 'Années scolaires', icon: CalendarDays, perm: 'academicYear:read' },
+      { to: '/settings/calendrier', label: 'Jours fériés & vacances', icon: CalendarOff, perm: 'academicYear:read' },
       { to: '/settings/planification', label: 'Planification', icon: ClipboardList, perm: 'academicYear:read' },
     ],
   },
@@ -145,6 +168,19 @@ const SETTINGS_GROUPS = [
     icon: ReceiptText,
     items: [
       { to: '/settings/tarification', label: 'Tarification', icon: ReceiptText, perm: 'finance:read' },
+    ],
+  },
+  {
+    key: 'pedagogie',
+    label: 'Pédagogie',
+    icon: BookOpen,
+    items: [
+      { to: '/settings/unites', label: "Unités d'enseignement", icon: Layers3, perm: 'teaching:read' },
+      { to: '/settings/matieres', label: 'Matières', icon: BookOpen, perm: 'teaching:read' },
+      { to: '/settings/maquette', label: 'Maquette horaire', icon: Clock, perm: 'teaching:read' },
+      // Juste après la maquette, dont elle part : chaque ligne à pourvoir est
+      // une unité que la maquette a déclarée.
+      { to: '/settings/affectation-prof', label: 'Affectation des professeurs', icon: UserCheck, perm: 'teaching:read' },
     ],
   },
   {
@@ -172,6 +208,10 @@ const EXTRA_TITLES = [
   { to: '/prospects/new', label: 'Nouveau prospect' },
   { to: '/students/', label: "Fiche élève" },
   { to: '/classes/', label: 'Détail de la classe' },
+  // `perm` explicite : la fiche employé porte contrats et disponibilités, et
+  // une adresse sans entrée de menu n'est PAS restreinte.
+  { to: '/employees/', label: 'Fiche employé', perm: 'employee:read' },
+  { to: '/rh/enseignants/', label: 'Fiche enseignant', perm: 'employee:read' },
   { to: '/profile', label: 'Mon profil' },
 ];
 

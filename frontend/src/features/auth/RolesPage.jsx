@@ -55,6 +55,22 @@ function levelOf(group, draft) {
 /** Les privilèges d'un module : tout ce qui n'est pas sur l'échelle. */
 const extrasOf = (group) => group.actions.filter((a) => !LADDER.includes(a));
 
+/**
+ * Ce qu'une action veut dire POUR CE MODULE.
+ *
+ * Le dictionnaire global suffit tant qu'une action n'existe que sur une
+ * ressource. « Valider » a cessé d'être dans ce cas : il veut dire « constater
+ * un chèque en banque » en finance, et voudra dire autre chose ailleurs.
+ * Afficher le texte financier sur un autre module ferait précisément ce que cet
+ * écran cherche à empêcher — accorder un droit qu'on croit comprendre.
+ */
+const metaFor = (group, action, dictionary) => {
+  const base = dictionary?.[action] ?? { label: action, hint: '' };
+  const own = group?.actionHints?.[action];
+  if (!own) return base;
+  return { ...base, ...(typeof own === 'string' ? { hint: own } : own) };
+};
+
 export default function RolesPage() {
   const can = useAuthStore((s) => s.can);
   const canWrite = can('role:write');
@@ -372,7 +388,12 @@ export default function RolesPage() {
                                   {extras.map((a) => {
                                     const perm = `${group.resource}:${a}`;
                                     const on = draft.has(perm);
-                                    const meta = actionMeta[a] ?? { label: a, hint: '' };
+                                    // Le sens d'une action peut dépendre de sa
+                                    // ressource : « valider » n'a rien à voir
+                                    // entre un chèque et un justificatif. Le
+                                    // catalogue peut donc surcharger le texte,
+                                    // et c'est cette surcharge qui gagne.
+                                    const meta = metaFor(group, a, actionMeta);
                                     return (
                                       <label
                                         key={a}

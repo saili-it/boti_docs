@@ -1,0 +1,11 @@
+-- La dernière connexion d'un compte.
+--
+-- Elle répond à une question que personne ne pouvait poser : « ce professeur
+-- se sert-il du produit ? ». Une école qui ouvre trente comptes en septembre
+-- veut savoir en novembre lesquels n'ont jamais servi — sans quoi elle
+-- reproche à l'outil un silence qui vient de ses propres comptes dormants.
+--
+-- NULLABLE, et ça veut dire « jamais connecté ». Mettre la date de création par
+-- défaut ferait passer trente comptes jamais ouverts pour trente comptes actifs
+-- le jour de leur création.
+ALTER TABLE "users" ADD COLUMN "lastLoginAt" TIMESTAMP(3);

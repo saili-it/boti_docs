@@ -85,6 +85,26 @@ export const PERMISSION_ACTIONS = Object.freeze({
 });
 
 /**
+ * Ce que l'action veut dire POUR CETTE RESSOURCE.
+ *
+ * `PERMISSION_ACTIONS` est indexé par action seule, ce qui suffisait tant qu'une
+ * action n'existait que sur une ressource. Ça a cessé d'être vrai : « valider »
+ * veut dire « constater un chèque en banque » en finance et voudra dire tout
+ * autre chose ailleurs. Afficher le libellé financier sur une autre ressource
+ * ferait exactement ce que cet écran cherche à empêcher — accorder un droit
+ * qu'on croit comprendre.
+ *
+ * Une entrée du catalogue peut donc porter `actionHints: { validate: '…' }`,
+ * que la grille des rôles préfère au dictionnaire global. Rien à faire pour les
+ * ressources dont les actions gardent leur sens ordinaire.
+ */
+export function actionMetaFor(group, action) {
+  const base = PERMISSION_ACTIONS[action] ?? { label: action, hint: '' };
+  const own = group?.actionHints?.[action];
+  return own ? { ...base, ...(typeof own === 'string' ? { hint: own } : own) } : base;
+}
+
+/**
  * Catalog of every permission the app understands, grouped by resource.
  * Drives the admin UI grid and validates incoming permission writes.
  * `*` is intentionally NOT listed here — it's reserved for the admin role.
@@ -120,11 +140,28 @@ export const PERMISSION_CATALOG = Object.freeze([
   { section: 'scolarite', resource: 'class', label: 'Classes', actions: ['read', 'write', 'delete'] },
   { section: 'scolarite', resource: 'preinscription', label: 'Prospects & préinscriptions', actions: ['read', 'write'] },
   { section: 'scolarite', resource: 'enrollment', label: 'Inscriptions & affectations', actions: ['read', 'write', 'delete'] },
-  // RÉSERVÉES — les modules Absences et Évaluations ne sont pas construits.
-  // Elles restent au catalogue parce que les rôles teacher et encadrant sont
-  // pré-configurés pour eux ; les retirer viderait ces rôles et il faudrait
-  // tout ré-attribuer à la livraison des modules. `reserved` permet à l'écran
+  // Matières, affectations d'enseignement — et l'emploi du temps quand il
+  // viendra. UNE ressource et pas trois : personne n'accorderait « les matières
+  // oui, les affectations non », et le dépôt a déjà supprimé `report:read` au
+  // motif qu'une permission qui ne contrôle rien est pire qu'absente.
+  //
+  // Et pas `class:write` non plus : le responsable pédagogique qui bâtit le
+  // service des enseignants n'a pas à créer ou supprimer des classes.
+  {
+    section: 'scolarite',
+    resource: 'teaching',
+    label: 'Matières & enseignement',
+    actions: ['read', 'write'],
+  },
+  // RÉSERVÉES — les modules Absences et Évaluations ne sont pas encore
+  // construits. Elles restent au catalogue parce que les rôles teacher et
+  // encadrant sont pré-configurés pour eux ; les retirer viderait ces rôles et
+  // il faudrait tout ré-attribuer à la livraison. `reserved` permet à l'écran
   // des rôles de le dire, au lieu de laisser croire qu'une case cochée agit.
+  //
+  // `attendance` perdra son `reserved` à la livraison de la saisie d'absences,
+  // et gagnera alors deux actions : `allClasses` (voir au-delà de ses propres
+  // classes) et `justify` (décider d'une demande de justificatif).
   { section: 'scolarite', resource: 'attendance', label: 'Absences', actions: ['read', 'write'], reserved: true },
   { section: 'scolarite', resource: 'evaluation', label: 'Évaluations', actions: ['read', 'write'], reserved: true },
   // discountAdmin: grant a remise marked "réservée à l'admin", and reduce the
@@ -213,8 +250,14 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     // Constater les chèques et virements, et annuler un règlement. C'est le
     // contrôle que le comptable ne peut pas s'accorder à lui-même.
     'finance:validate',
+    // Le référentiel pédagogique : matières et service des enseignants.
+    'teaching:read',
+    'teaching:write',
   ],
   [ROLES.TEACHER]: [
+    // Voir SON service — les matières et les classes qui lui sont affectées.
+    // En lecture seule : un enseignant ne s'attribue pas une classe.
+    'teaching:read',
     'school:read',
     'site:read',
     'level:read',
@@ -278,6 +321,9 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   // Le chef de la pédagogie : les élèves, les classes, la vie scolaire.
   // Aucun accès à l'argent.
   [ROLES.RESPONSABLE_PEDAGOGIQUE]: [
+    // C'est lui qui bâtit le service des enseignants.
+    'teaching:read',
+    'teaching:write',
     'employee:read',
     'level:read',
     'academicYear:read',
@@ -323,6 +369,8 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'preinscription:read',
   ],
   [ROLES.SURVEILLANT_GENERAL]: [
+    // Savoir qui enseigne où, sans y toucher.
+    'teaching:read',
     'student:read',
     'class:read',
     'enrollment:read',
@@ -331,6 +379,8 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   ],
   // Le censeur arbitre la scolarité : il corrige un dossier et une classe.
   [ROLES.CENSEUR]: [
+    'teaching:read',
+    'teaching:write',
     'level:read',
     'academicYear:read',
     'student:read',

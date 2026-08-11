@@ -18,6 +18,8 @@ model Room {
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
 
+  cours  Cours[]
+
   @@unique([schoolId, name])
   @@index([schoolId])
   @@map("rooms")

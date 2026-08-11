@@ -1,0 +1,59 @@
+// ============================================================================
+// Le calendrier de l'école — les jours où elle est fermée.
+//
+// Rien de tout cela n'existait : le produit ne savait pas que le dimanche
+// existe, ni qu'une école ferme en février. La saisie d'absences en a besoin
+// avant tout le monde — sans ce calendrier, on peut enregistrer une absence un
+// jour férié, et le taux d'absentéisme se calcule sur un dénominateur inventé.
+//
+// La RÈGLE, elle, vit dans `packages/core/src/seances/` : ces tables ne portent
+// que les données, et les deux côtés — service et écran — lisent la même
+// fonction pour les interpréter.
+// ============================================================================
+
+// Jours fériés et vacances, tels que l'école les publie.
+//
+// LES BORNES SONT INCLUSES DES DEUX CÔTÉS. Un férié d'un jour a `startDate`
+// égal à `endDate`, exactement comme sur l'écran de référence
+// (« Du 06/11/2025 Au 06/11/2025 »). C'est la convention à ne jamais oublier :
+// un intervalle demi-ouvert ferme l'école un jour de trop ou un jour de moins,
+// et personne ne s'en aperçoit avant le rapport de fin de trimestre.
+//
+// Attachés à une ANNÉE SCOLAIRE et non à l'école : les dates changent chaque
+// année (l'Aïd se déplace), et les ranger par année évite d'avoir à les purger.
+model SchoolHoliday {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+
+  title String
+  // vacances | ferie | fermeture
+  //   fermeture = une journée exceptionnelle (élections, intempéries) que
+  //   l'école décide seule, par opposition à un férié national.
+  kind String @default("vacances")
+
+  startDate DateTime // date seule, minuit UTC — INCLUSE
+  endDate   DateTime // date seule, minuit UTC — INCLUSE
+
+  // NULL = toute l'école. Renseigné, la fermeture ne vaut que pour ce cycle —
+  // une sortie du préscolaire ne ferme pas le collège.
+  cycle String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, academicYearId, startDate])
+  @@map("school_holidays")
+}
+
+// Le rythme d'une journée — combien de séances, et à quelles heures — n'est PAS
+// ici. Il viendra de l'emploi du temps, qui le déduira des disponibilités des
+// professeurs. Deux sources pour la même chose auraient fini par se
+// contredire, et c'est la saisie d'absences qui aurait proposé des séances que
+// l'emploi du temps ignore.
+//
+// Ce fichier ne garde donc que les FERMETURES : un jour férié n'a rien à voir
+// avec un emploi du temps, et le calendrier s'en sert dès aujourd'hui.

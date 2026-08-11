@@ -1,0 +1,66 @@
+// ============================================================================
+// L'emploi du temps : les cours posés sur la semaine.
+//
+// Il n'y a PAS de table « emploi du temps ». Un emploi du temps n'est rien
+// d'autre que l'ensemble des cours d'une classe : une table conteneur n'aurait
+// porté aucune donnée, et aurait ajouté une ligne à créer avant de pouvoir
+// poser le premier cours.
+// ============================================================================
+
+// Un cours posé : une unité, une classe, un jour, une heure.
+//
+// (JOUR, HEURE DE DÉBUT, DURÉE) et non un numéro de créneau. La grille de
+// l'écran est un axe de temps au pas de 30 minutes, pas une liste de séances
+// numérotées : on dépose un bloc où l'on veut. Des créneaux figés obligeaient à
+// déclarer d'avance chaque durée possible, et rendaient « ce professeur est-il
+// pris à 9 h ? » approximatif dès que deux classes ne sonnaient pas ensemble.
+//
+// PAS DE DATE : un emploi du temps est une SEMAINE TYPE, répétée toute l'année.
+// Le jour réel se calcule en croisant avec le calendrier, qui sait déjà quels
+// jours l'école est ouverte. Poser une ligne par occurrence aurait produit
+// 30 cours × 36 semaines par classe, à regénérer à chaque vacance déplacée.
+model Cours {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+
+  classId String
+  uniteId String
+
+  // L'enseignant vient normalement de l'affectation (une par classe × unité),
+  // mais il reste porté ici : un remplacement se pose sur un cours, pas sur
+  // l'affectation de l'année. Nullable parce qu'on pose souvent la grille avant
+  // d'avoir nommé tout le monde.
+  employeeId String?
+  roomId     String?
+
+  weekday   Int // ISO : 1 = lundi … 7 = dimanche
+  startTime String // « HH:MM », heure murale — jamais un instant
+  endTime   String
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  class        Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  unite        Unite        @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+  // SetNull et non Cascade : le départ d'un professeur ou la fermeture d'une
+  // salle ne doit pas effacer la grille de la classe. C'est l'inverse du choix
+  // fait sur la classe, dont la disparition rend le cours sans objet.
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  room     Room?     @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  // AUCUNE CONTRAINTE D'UNICITÉ ICI, et c'est délibéré. Les chevauchements — un
+  // professeur à deux endroits, une salle prise deux fois — ne sont pas des
+  // doublons de clé : ils dépendent des HEURES, qu'une contrainte SQL ne sait
+  // pas comparer sans exclusion GiST. Le moteur de conflits les détecte, et il
+  // les SIGNALE plutôt que de les interdire : une école pose sa grille en
+  // plusieurs passes et vit une heure avec deux cours superposés.
+  @@index([schoolId, academicYearId, classId, weekday])
+  @@index([schoolId, academicYearId, employeeId, weekday])
+  @@index([schoolId, academicYearId, roomId, weekday])
+  @@map("cours")
+}
