@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { ECRANS_PAR_PERMISSION } from '@/components/AppLayout';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import { usePermissionCatalog, useRoles, useSetRolePermissions } from './roles.api';
@@ -35,6 +36,26 @@ import { usePermissionCatalog, useRoles, useSetRolePermissions } from './roles.a
 
 /** L'échelle, du moins au plus. Tout le reste est un privilège particulier. */
 const LADDER = ['read', 'write', 'delete'];
+
+/**
+ * Les écrans qu'un module ouvre, par ressource.
+ *
+ * « Matières & enseignement » ne dit pas qu'il commande la Programmation, la
+ * Maquette et l'Emploi du temps ; « Années scolaires » ne dit pas qu'il commande
+ * le Calendrier. Celui qui accorde un droit veut savoir ce qu'il ouvre — et
+ * refuser un accès qu'on croyait anodin arrive quand on ne le sait pas.
+ *
+ * UNE ressource pour six écrans est un choix, pas un oubli : personne
+ * n'accorderait « les matières oui, l'emploi du temps non », et une permission
+ * que nul ne règle différemment est pire qu'absente. Alors on nomme ce qu'elle
+ * couvre au lieu de la découper.
+ */
+const ECRANS_DE = ECRANS_PAR_PERMISSION.reduce((acc, e) => {
+  const ressource = e.perm.split(':')[0];
+  (acc[ressource] ??= []);
+  if (!acc[ressource].some((x) => x.to === e.to)) acc[ressource].push(e);
+  return acc;
+}, {});
 
 const LEVELS = [
   { code: 'none', label: 'Aucun', hint: "Le module n'apparaît pas." },
@@ -377,6 +398,19 @@ export default function RolesPage() {
                                   {level !== 'none' && (
                                     <div className="text-xs text-muted-foreground">
                                       {LEVELS.find((l) => l.code === level)?.hint}
+                                    </div>
+                                  )}
+                                  {/* Ce que le module ouvre RÉELLEMENT. */}
+                                  {(ECRANS_DE[group.resource] ?? []).length > 0 && (
+                                    <div className="mt-1.5 flex flex-wrap gap-1">
+                                      {ECRANS_DE[group.resource].map((e) => (
+                                        <span
+                                          key={e.to}
+                                          className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                          {e.label}
+                                        </span>
+                                      ))}
                                     </div>
                                   )}
                                 </div>

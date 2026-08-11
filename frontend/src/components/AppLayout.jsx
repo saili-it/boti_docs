@@ -223,6 +223,23 @@ const EXTRA_TITLES = [
 ];
 
 // Flatten nav items (most specific first) so the longest matching prefix wins.
+/**
+ * Les écrans qu'ouvre chaque permission, à plat.
+ *
+ * Dérivé de la table de navigation et de rien d'autre : l'écran des rôles s'en
+ * sert pour dire « Matières & enseignement ouvre : Programmation, Emploi du
+ * temps, Maquette… ». Recopié là-bas, il aurait menti dès le premier écran
+ * ajouté ici — et personne ne s'en serait aperçu, puisqu'une liste d'écrans ne
+ * casse aucun test.
+ */
+export const ECRANS_PAR_PERMISSION = [
+  ...TOP_LINKS,
+  ...WORK_GROUPS.flatMap((g) => g.items),
+  ...SETTINGS_GROUPS.flatMap((g) => g.items),
+]
+  .filter((i) => i.perm)
+  .map((i) => ({ to: i.to, label: i.label, perm: i.perm }));
+
 const TITLE_ENTRIES = [
   ...EXTRA_TITLES,
   ...WORK_GROUPS.flatMap((g) => g.items),
