@@ -6,6 +6,7 @@ import {
   ForbiddenError,
   assertYearWritable,
 } from '@boti/core';
+import { filtreClasse, assertClasseDansPerimetre } from './perimetre.service.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 
 const DETAIL_INCLUDE = {
@@ -22,10 +23,19 @@ const DETAIL_INCLUDE = {
  * verify the row belongs to it. This is the tenant enforcement layer.
  */
 export const classService = {
-  async list(scope, { siteId, academicYearId, levelId } = {}) {
+  /**
+   * Les classes visibles.
+   *
+   * Le périmètre par défaut ouvre tout : les appels internes — génération de
+   * classes, fin d'année, tableaux de bord — n'agissent pour personne en
+   * particulier. Ce sont les ROUTES qui le resserrent, parce que c'est là
+   * qu'un utilisateur existe.
+   */
+  async list(scope, { siteId, academicYearId, levelId } = {}, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
     const classes = await prisma.class.findMany({
       where: {
         schoolId: scope,
+        ...filtreClasse(perimetre),
         ...(siteId ? { siteId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
         ...(levelId ? { levelId } : {}),
@@ -53,7 +63,7 @@ export const classService = {
     return classes.map((c) => ({ ...c, stats: stats.get(c.id) }));
   },
 
-  async getById(scope, id) {
+  async getById(scope, id, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
     const cls = await prisma.class.findUnique({
       where: { id },
       include: DETAIL_INCLUDE,
@@ -62,12 +72,16 @@ export const classService = {
     if (cls.schoolId !== scope) {
       throw new ForbiddenError('Classe appartient à un autre établissement');
     }
+    // Après l'établissement, le périmètre. Sans cette ligne, l'adresse directe
+    // contournerait la liste — qui serait alors le seul endroit filtré, donc
+    // une décoration.
+    assertClasseDansPerimetre(perimetre, cls.id);
     return cls;
   },
 
   /** A class with its enrolled students (for the class detail page). */
-  async getWithStudents(scope, id) {
-    const cls = await this.getById(scope, id);
+  async getWithStudents(scope, id, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
+    const cls = await this.getById(scope, id, perimetre);
     const enrollments = await prisma.enrollment.findMany({
       where: { classId: id, status: ENROLLMENT_STATUS.ACTIVE },
       include: {

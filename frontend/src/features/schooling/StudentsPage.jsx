@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import PerimetreNote from '@/components/PerimetreNote';
 import { useNavigate } from 'react-router';
 import {
   Plus, Pencil, Archive, ArchiveRestore, Trash2, Search, ChevronDown, ChevronRight,
@@ -118,6 +119,7 @@ export default function StudentsPage() {
       </Card>
 
       {/* Results */}
+      <PerimetreNote quoi="élèves" />
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : (

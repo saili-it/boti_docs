@@ -49,6 +49,11 @@ async function authPlugin(fastify, opts) {
     if (!state || !state.isActive) {
       throw new UnauthorizedError('Compte désactivé');
     }
+    // L'employé derrière ce compte, s'il y en a un. Il vient de l'état vérifié
+    // et non du jeton : rattacher un compte à un employé doit prendre effet
+    // sans reconnexion, et surtout le DÉTACHER doit refermer le périmètre tout
+    // de suite plutôt qu'au bout de la durée de vie du jeton.
+    request.employeeId = state.employeeId ?? null;
     if (request.user.isAdmin && !state.isAdmin) {
       throw new UnauthorizedError('Privilèges administrateur révoqués');
     }
@@ -96,6 +101,7 @@ async function authPlugin(fastify, opts) {
   });
 
   // Convenience: expose the resolved permissions of the current user.
+  fastify.decorateRequest('employeeId', null);
   fastify.decorateRequest('permissions', null);
   fastify.addHook('onRequest', async (request) => {
     Object.defineProperty(request, 'permissions', {

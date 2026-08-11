@@ -4,6 +4,7 @@ import {
   Plus, Pencil, Trash2, Search, Users, GraduationCap, ChevronDown, Printer, FolderX,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
+import PerimetreNote from '@/components/PerimetreNote';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -136,6 +137,7 @@ export default function ClassesPage() {
           <CardContent className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
             <GraduationCap className="h-8 w-8 opacity-40" />
             <p className="text-sm">Aucune classe pour ces filtres.</p>
+            <PerimetreNote vide />
             {canWrite && (
               <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
                 <Plus className="h-4 w-4" /> Créer une classe

@@ -9,6 +9,7 @@ import {
   canevasSchema,
 } from '../schemas/edt.schema.js';
 import { edtService } from '../services/edt.service.js';
+import { perimetreDeLaRequete } from '../services/perimetre.service.js';
 
 /**
  * L'emploi du temps — monté sous /api/edt.
@@ -32,9 +33,17 @@ export default async function edtRoutes(fastify) {
 
   /* ---------------------------------------------------------- les vues -- */
 
-  /** La grille d'une classe, avec ce qu'il reste à poser. */
-  fastify.get('/classe', canRead, async (r) =>
-    edtService.getClass(scope(r), classQuery.parse(r.query)));
+  /**
+   * La grille d'une classe, avec ce qu'il reste à poser.
+   *
+   * Sous périmètre : `teaching:read` dit qu'on peut lire un emploi du temps,
+   * pas celui de quelle classe. Sans cette ligne, l'écran des classes serait
+   * filtré et celui-ci resterait la porte ouverte à côté.
+   */
+  fastify.get('/classe', canRead, async (r) => {
+    const s = scope(r);
+    return edtService.getClass(s, classQuery.parse(r.query), await perimetreDeLaRequete(r, s));
+  });
 
   /** Celle d'un enseignant : toutes ses classes, plus ses disponibilités. */
   fastify.get('/enseignant', canRead, async (r) =>

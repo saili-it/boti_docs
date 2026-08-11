@@ -6,6 +6,7 @@ import {
   ConflictError,
   assertYearWritable,
 } from '@boti/core';
+import { perimetreVide } from '@boti/core/perimetre';
 import { STUDENT_STATUS } from '../schemas/student.schema.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
@@ -127,7 +128,29 @@ async function currentYearId(scope) {
  * is NOT stored here — it lives on their Enrollment (which may be unassigned).
  */
 export const studentService = {
-  async list(scope, { levelId, academicYearId, classId, unassigned, status } = {}) {
+  /**
+   * Les élèves visibles.
+   *
+   * UN ÉLÈVE SUIT SA CLASSE : hors périmètre complet, on ne rend que ceux qui
+   * ont une inscription dans l'une des classes autorisées. C'était l'écart qui
+   * comptait vraiment — huit cents fiches consultables quand on en enseigne
+   * soixante.
+   *
+   * Le filtre du périmètre est joint par `AND` et non fondu dans celui de la
+   * requête : les deux passent par `enrollments.some`, et écrire la même clé
+   * deux fois dans un objet en efface une — silencieusement, et c'est celle du
+   * périmètre qui serait partie.
+   *
+   * Conséquence assumée : un élève inscrit sans classe n'apparaît pour aucun
+   * enseignant. C'est juste — il n'est encore dans le cours de personne.
+   */
+  async list(scope, { levelId, academicYearId, classId, unassigned, status } = {}, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
+    if (perimetreVide(perimetre)) return [];
+
+    const perimetreFilter = perimetre.toutes
+      ? {}
+      : { enrollments: { some: { classId: { in: perimetre.classIds } } } };
+
     // When any enrollment filter is given, constrain via the enrollments relation.
     const enrollmentFilter =
       levelId || academicYearId || classId || unassigned
@@ -148,7 +171,7 @@ export const studentService = {
 
     const [students, curYearId] = await Promise.all([
       prisma.student.findMany({
-        where: { schoolId: scope, ...statusFilter, ...enrollmentFilter },
+        where: { schoolId: scope, ...statusFilter, AND: [enrollmentFilter, perimetreFilter] },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         include: INCLUDE,
       }),
@@ -157,12 +180,13 @@ export const studentService = {
     return enrichStudents(scope, students, curYearId);
   },
 
-  async getById(scope, id) {
+  async getById(scope, id, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
     const student = await prisma.student.findUnique({ where: { id }, include: INCLUDE });
     if (!student) throw new NotFoundError('Élève introuvable');
     if (student.schoolId !== scope) {
       throw new ForbiddenError('Élève appartient à un autre établissement');
     }
+    await assertEleveDansPerimetre(perimetre, id);
     const [enriched] = await enrichStudents(scope, [student], await currentYearId(scope));
     return enriched;
   },
@@ -177,7 +201,8 @@ export const studentService = {
    * year (and each month of the échéancier). Whoever opens the fiche has to see
    * what was granted, on which service, without walking back to the dossier.
    */
-  async getDetail(scope, id) {
+  async getDetail(scope, id, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
+    await assertEleveDansPerimetre(perimetre, id);
     const student = await prisma.student.findUnique({
       where: { id },
       include: {
@@ -471,4 +496,29 @@ async function assertLevelYear(scope, levelId, academicYearId) {
   if (!year || year.schoolId !== scope) {
     throw new BadRequestError("L'année scolaire n'appartient pas à cet établissement");
   }
+}
+
+/**
+ * L'élève est-il dans l'une des classes autorisées ?
+ *
+ * Une requête, et seulement quand le périmètre est restreint : pour tout le
+ * monde sauf l'enseignant, la fonction rend la main sans toucher la base.
+ *
+ * On interroge les INSCRIPTIONS et non la classe courante — un élève qui a
+ * changé de classe en janvier reste consultable par celui qui l'a eu jusqu'en
+ * décembre, et dont il a corrigé les copies.
+ */
+async function assertEleveDansPerimetre(perimetre, studentId) {
+  if (perimetre?.toutes) return;
+  const ids = perimetre?.classIds ?? [];
+  if (ids.length) {
+    const lien = await prisma.enrollment.findFirst({
+      where: { studentId, classId: { in: ids } },
+      select: { id: true },
+    });
+    if (lien) return;
+  }
+  throw new ForbiddenError(
+    "Cet élève n'est inscrit dans aucune des classes qui vous sont affectées."
+  );
 }

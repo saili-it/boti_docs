@@ -78,6 +78,10 @@ export const PERMISSION_ACTIONS = Object.freeze({
     label: 'Avoirs',
     hint: "Effacer une créance sans qu'un dirham entre : mois exonéré, service annulé, erreur de facturation. Le geste le plus lourd du module financier.",
   },
+  allClasses: {
+    label: 'Toutes les classes',
+    hint: "Voir et modifier TOUTES les classes de l'établissement. Sans elle, on ne voit que les classes où l'on enseigne — et un enseignant sans affectation ne voit RIEN, jamais tout. C'est la direction, la vie scolaire et le responsable pédagogique qui la détiennent.",
+  },
   validate: {
     label: 'Valider un règlement',
     hint: "Constater en banque un chèque ou un virement, et annuler un règlement avec son motif. Volontairement séparé de « Modifier » : celui qui reçoit le chèque au comptoir ne doit pas être celui qui déclare qu'il est passé.",
@@ -137,7 +141,17 @@ export const PERMISSION_CATALOG = Object.freeze([
   { section: 'structure', resource: 'level', label: 'Niveaux', actions: ['read', 'write'] },
   { section: 'structure', resource: 'academicYear', label: 'Années scolaires & planification', actions: ['read', 'write'] },
   { section: 'scolarite', resource: 'student', label: 'Élèves', actions: ['read', 'write', 'delete'] },
-  { section: 'scolarite', resource: 'class', label: 'Classes', actions: ['read', 'write', 'delete'] },
+  // `allClasses` est le PÉRIMÈTRE, pas un geste : elle ne dit pas quoi faire,
+  // elle dit sur combien de classes. Rangée sur `class` parce qu'un périmètre
+  // EST un ensemble de classes — les élèves et l'emploi du temps suivent la
+  // leur. Une permission par module aurait donné quatre cases que personne
+  // n'aurait jamais cochées différemment.
+  {
+    section: 'scolarite',
+    resource: 'class',
+    label: 'Classes',
+    actions: ['read', 'write', 'delete', 'allClasses'],
+  },
   { section: 'scolarite', resource: 'preinscription', label: 'Prospects & préinscriptions', actions: ['read', 'write'] },
   { section: 'scolarite', resource: 'enrollment', label: 'Inscriptions & affectations', actions: ['read', 'write', 'delete'] },
   // Matières, affectations d'enseignement — et l'emploi du temps quand il
@@ -233,6 +247,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'student:write',
     'student:delete',
     'class:read',
+    'class:allClasses',
     'class:write',
     'class:delete',
     'preinscription:read',
@@ -272,6 +287,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.ENCADRANT]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'attendance:read',
     'attendance:write',
   ],
@@ -312,6 +328,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.ASSISTANT_FINANCIER_PEDAGO]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'preinscription:read',
     'preinscription:write',
     'enrollment:read',
@@ -330,6 +347,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'student:read',
     'student:write',
     'class:read',
+    'class:allClasses',
     'class:write',
     'class:delete',
     'enrollment:read',
@@ -344,6 +362,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.ASSISTANT]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'preinscription:read',
     'preinscription:write',
     'enrollment:read',
@@ -351,6 +370,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.EDUCATRICE]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'attendance:read',
     'attendance:write',
   ],
@@ -366,6 +386,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.COMMUNICATION]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'preinscription:read',
   ],
   [ROLES.SURVEILLANT_GENERAL]: [
@@ -373,6 +394,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'teaching:read',
     'student:read',
     'class:read',
+    'class:allClasses',
     'enrollment:read',
     'attendance:read',
     'attendance:write',
@@ -386,6 +408,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'student:read',
     'student:write',
     'class:read',
+    'class:allClasses',
     'class:write',
     'evaluation:read',
     'evaluation:write',
@@ -397,6 +420,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.AGENT_SORTIE]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'attendance:read',
   ],
   // L'informatique gère les comptes et la structure, PAS l'argent ni les
@@ -418,6 +442,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
   [ROLES.RESPONSABLE_ETAGE]: [
     'student:read',
     'class:read',
+    'class:allClasses',
     'attendance:read',
     'attendance:write',
   ],
@@ -433,6 +458,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'enrollment:read',
     'enrollment:write',
     'class:read',
+    'class:allClasses',
     'finance:read',
   ],
 });

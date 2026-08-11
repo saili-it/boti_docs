@@ -8,6 +8,7 @@ import {
   searchParentsQuery,
 } from '../schemas/student.schema.js';
 import { studentService } from '../services/student.service.js';
+import { perimetreDeLaRequete } from '../services/perimetre.service.js';
 
 /** CRUD for Students (Élèves) — scoped to the active établissement. */
 export default async function studentRoutes(fastify) {
@@ -15,10 +16,14 @@ export default async function studentRoutes(fastify) {
   const canWrite = { preHandler: [fastify.authenticate, fastify.authorize('student:write')] };
   const canDelete = { preHandler: [fastify.authenticate, fastify.authorize('student:delete')] };
 
+  // Un élève suit sa classe : l'enseignant voit ceux de ses classes, et
+  // personne d'autre. C'est l'écart qui comptait — 800 fiches consultables
+  // quand on en enseigne soixante.
   fastify.get('/', canRead, async (request) => {
     const scope = activeSchoolId(request);
+    const perimetre = await perimetreDeLaRequete(request, scope);
     const query = listStudentQuery.parse(request.query);
-    return { students: await studentService.list(scope, query) };
+    return { students: await studentService.list(scope, query, perimetre) };
   });
 
   // Search existing parents (for the "select existing parent" path in the form).
@@ -26,14 +31,24 @@ export default async function studentRoutes(fastify) {
     parents: await studentService.searchParents(activeSchoolId(request), searchParentsQuery.parse(request.query)),
   }));
 
-  fastify.get('/:id', canRead, async (request) => ({
-    student: await studentService.getById(activeSchoolId(request), request.params.id),
-  }));
+  fastify.get('/:id', canRead, async (request) => {
+    const scope = activeSchoolId(request);
+    return {
+      student: await studentService.getById(
+        scope, request.params.id, await perimetreDeLaRequete(request, scope)
+      ),
+    };
+  });
 
   // Full profile + scolarité + dossier link (for the detail page).
-  fastify.get('/:id/detail', canRead, async (request) => ({
-    student: await studentService.getDetail(activeSchoolId(request), request.params.id),
-  }));
+  fastify.get('/:id/detail', canRead, async (request) => {
+    const scope = activeSchoolId(request);
+    return {
+      student: await studentService.getDetail(
+        scope, request.params.id, await perimetreDeLaRequete(request, scope)
+      ),
+    };
+  });
 
   fastify.post('/', canWrite, async (request, reply) => {
     const scope = activeSchoolId(request);

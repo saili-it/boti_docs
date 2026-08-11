@@ -22,6 +22,7 @@ export async function getUserState(userId) {
     select: {
       isActive: true,
       role: true,
+      employeeId: true,
       memberships: { select: { schoolId: true, role: true } },
     },
   });
@@ -29,6 +30,12 @@ export async function getUserState(userId) {
     ? {
         isActive: user.isActive,
         isAdmin: user.role === 'admin',
+        // QUI est cette personne dans l'établissement. Sans ce lien, aucun
+        // service ne peut répondre « quelles classes sont les siennes » — la
+        // question ne se pose même pas, faute de sujet. Il vit ici plutôt que
+        // dans le jeton parce qu'un rattachement change sans reconnexion, et
+        // qu'un jeton périmé donnerait alors le périmètre de quelqu'un d'autre.
+        employeeId: user.employeeId ?? null,
         memberships: user.memberships,
       }
     : null; // deleted user

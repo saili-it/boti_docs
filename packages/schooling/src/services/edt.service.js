@@ -2,6 +2,7 @@ import {
   prisma, NotFoundError, ForbiddenError, BadRequestError,
   assertYearWritable, currentContract, requiresAvailability, conflits, resteAPoser,
 } from '@boti/core';
+import { assertClasseDansPerimetre } from './perimetre.service.js';
 
 /**
  * L'emploi du temps : les cours d'une classe sur la semaine type.
@@ -26,7 +27,7 @@ const COURS_INCLUDE = {
   class: { select: { id: true, displayName: true } },
 };
 
-async function assertClass(scope, classId) {
+async function assertClass(scope, classId, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
   const klass = await prisma.class.findUnique({
     where: { id: classId },
     include: { level: { select: { id: true, labelFr: true, cycle: true } } },
@@ -35,6 +36,7 @@ async function assertClass(scope, classId) {
   if (klass.schoolId !== scope) {
     throw new ForbiddenError('La classe appartient à un autre établissement');
   }
+  assertClasseDansPerimetre(perimetre, klass.id);
   return klass;
 }
 
@@ -105,8 +107,8 @@ export const edtService = {
    * clignoter l'écran par morceaux et rendu possible un état où la palette ne
    * correspond plus à la grille.
    */
-  async getClass(scope, { classId, academicYearId }) {
-    const klass = await assertClass(scope, classId);
+  async getClass(scope, { classId, academicYearId }, perimetre = { toutes: true, classIds: [], raison: 'permission' }) {
+    const klass = await assertClass(scope, classId, perimetre);
     const canevas = await canevasDe(scope);
 
     const [cours, maquette, affectations] = await Promise.all([

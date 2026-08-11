@@ -15,7 +15,8 @@
     "./seances": "./src/seances/index.js",
     "./hr": "./src/hr/index.js",
     "./affectation": "./src/affectation/index.js",
-    "./edt": "./src/edt/index.js"
+    "./edt": "./src/edt/index.js",
+    "./perimetre": "./src/perimetre/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"
