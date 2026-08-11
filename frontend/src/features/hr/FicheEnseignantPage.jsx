@@ -66,6 +66,25 @@ export default function FicheEnseignantPage() {
   if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
   if (!employee) return <p className="text-sm text-muted-foreground">Enseignant introuvable.</p>;
 
+  // Cette fiche ne parle que d'enseignement. L'ouvrir pour une secrétaire
+  // afficherait quatre blocs vides ; on renvoie vers son dossier, où tout ce
+  // qui la concerne se trouve.
+  if (employee.type !== 'teacher') {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-14 text-center text-sm text-muted-foreground">
+          <p>
+            <strong>{employee.lastName} {employee.firstName}</strong> n'est pas de nature
+            « Enseignant » — cette fiche ne dirait rien d'utile.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => navigate(`/employees/${employee.id}`)}>
+            Ouvrir son dossier
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const classes = [...new Map((service?.lignes ?? []).map((l) => [l.class.id, l.class])).values()];
   const cours = edt?.cours ?? [];
   const derniere = service?.employee?.derniereConnexion ?? null;

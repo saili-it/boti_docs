@@ -21,6 +21,7 @@ import { useServiceEnseignant } from '@/features/schooling/affectation-prof.api'
 import { useEdtEnseignant } from '@/features/schooling/edt.api';
 import SemaineEnseignant from '@/features/schooling/SemaineEnseignant';
 import { minutes } from '@boti/core/edt';
+import { requiresAvailability } from '@boti/core/hr';
 import { unites } from '@/features/schooling/teaching.api';
 import { usePostes, useEmployee, useSetMatieres } from './rh.api';
 import ContratsTab from './ContratsTab';
@@ -41,14 +42,40 @@ import EmployeeAccountsDialog from './EmployeeAccountsDialog';
  * règle change ; ici on montre le résultat et on renvoie là-bas.
  */
 
-const TABS = [
-  { key: 'infos', label: 'Informations', icon: IdCard },
-  { key: 'contrats', label: 'Contrats', icon: FileText },
-  { key: 'matieres', label: 'Matières', icon: BookOpen },
-  { key: 'dispos', label: 'Disponibilités', icon: CalendarClock },
-  { key: 'enseignement', label: 'Enseignement', icon: GraduationCap },
-  { key: 'edt', label: 'Emploi du temps', icon: CalendarRange },
-];
+/**
+ * Les onglets d'une fiche dépendent de QUI elle décrit.
+ *
+ * Un responsable pédagogique n'a ni matières, ni classes, ni emploi du temps :
+ * quatre onglets vides sur six, et l'on cherche lequel porte enfin quelque
+ * chose. Ils n'apparaissent que pour un employé de nature « Enseignant ».
+ *
+ * LES DISPONIBILITÉS VONT PLUS LOIN : elles n'apparaissent que pour un
+ * VACATAIRE. Un permanent est là toute la semaine — lui faire déclarer ses
+ * heures ne servirait à rien, et le premier créneau saisi le RESTREINDRAIT sans
+ * qu'il l'ait voulu, puisque déclarer, c'est restreindre.
+ *
+ * La condition est `requiresAvailability` — la MÊME fonction qui refuse un
+ * vacataire sans disponibilités dans l'emploi du temps. L'onglet apparaît donc
+ * exactement quand la donnée devient obligatoire, et les deux ne peuvent pas
+ * diverger.
+ */
+function ongletsDe(employee) {
+  const enseignant = employee?.type === 'teacher';
+  const vacataire = requiresAvailability(employee?.currentContract);
+
+  return [
+    { key: 'infos', label: 'Informations', icon: IdCard },
+    { key: 'contrats', label: 'Contrats', icon: FileText },
+    ...(enseignant ? [{ key: 'matieres', label: 'Matières', icon: BookOpen }] : []),
+    ...(enseignant && vacataire
+      ? [{ key: 'dispos', label: 'Disponibilités', icon: CalendarClock }]
+      : []),
+    ...(enseignant ? [
+      { key: 'enseignement', label: 'Enseignement', icon: GraduationCap },
+      { key: 'edt', label: 'Emploi du temps', icon: CalendarRange },
+    ] : []),
+  ];
+}
 
 export default function EmployeeDetailPage() {
   const { id } = useParams();
@@ -64,6 +91,11 @@ export default function EmployeeDetailPage() {
   if (!employee) return <p className="text-sm text-muted-foreground">Employé introuvable.</p>;
 
   const current = employee.currentContract;
+  const onglets = ongletsDe(employee);
+  // Passer un enseignant en administratif, ou terminer un contrat de vacataire,
+  // retire des onglets. Rester sur celui qui vient de disparaître afficherait
+  // une page blanche.
+  const actif = onglets.some((t) => t.key === active) ? active : 'infos';
 
   return (
     <div className="space-y-5">
@@ -95,24 +127,31 @@ export default function EmployeeDetailPage() {
             </div>
           </div>
         </div>
-        {canLinkUsers && (
-          <Button variant="outline" onClick={() => setAccounts(true)}>
-            <Users className="h-4 w-4" /> Comptes ({employee._count?.users ?? 0})
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {employee.type === 'teacher' && (
+            <Button variant="outline" onClick={() => navigate(`/rh/enseignants/${employee.id}`)}>
+              <GraduationCap className="h-4 w-4" /> Fiche enseignant
+            </Button>
+          )}
+          {canLinkUsers && (
+            <Button variant="outline" onClick={() => setAccounts(true)}>
+              <Users className="h-4 w-4" /> Comptes ({employee._count?.users ?? 0})
+            </Button>
+          )}
+        </div>
       </div>
 
       {employee.type === 'teacher' && <SyntheseEnseignant employee={employee} />}
 
       <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
-        {TABS.map(({ key, label, icon: Icon }) => (
+        {onglets.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             type="button"
             onClick={() => setActive(key)}
             className={cn(
               'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
-              active === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              actif === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             )}
           >
             <Icon className="h-4 w-4" />
@@ -121,12 +160,12 @@ export default function EmployeeDetailPage() {
         ))}
       </div>
 
-      {active === 'infos' && <InfosTab employee={employee} canWrite={canWrite} />}
-      {active === 'contrats' && <ContratsTab employee={employee} />}
-      {active === 'matieres' && <MatieresTab employee={employee} />}
-      {active === 'dispos' && <DisponibilitesTab employee={employee} />}
-      {active === 'enseignement' && <EnseignementTab employee={employee} />}
-      {active === 'edt' && <EdtTab employee={employee} />}
+      {actif === 'infos' && <InfosTab employee={employee} canWrite={canWrite} />}
+      {actif === 'contrats' && <ContratsTab employee={employee} />}
+      {actif === 'matieres' && <MatieresTab employee={employee} />}
+      {actif === 'dispos' && <DisponibilitesTab employee={employee} />}
+      {actif === 'enseignement' && <EnseignementTab employee={employee} />}
+      {actif === 'edt' && <EdtTab employee={employee} />}
 
       {accounts && (
         <EmployeeAccountsDialog employee={employee} open onClose={() => setAccounts(false)} />

@@ -153,9 +153,10 @@ export default function DisponibilitesTab({ employee }) {
           <CardContent className="flex items-start gap-2 p-4 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              <strong>Vacataire sans disponibilités saisies.</strong> L'emploi du temps refusera de
-              lui poser un cours tant que sa semaine n'est pas déclarée — pour un vacataire, une
-              fiche vide veut dire « on ne sait pas encore », pas « libre tout le temps ».
+              <strong>Aucun vacataire n'est disponible à plein temps.</strong> Tant que sa semaine
+              n'est pas déclarée, l'emploi du temps refusera de lui poser un cours : une fiche vide
+              veut dire « on ne sait pas encore », pas « libre ». Le poser quelque part
+              reviendrait à inventer sa disponibilité.
             </span>
           </CardContent>
         </Card>

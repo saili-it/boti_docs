@@ -233,9 +233,11 @@ function ContratDialog({ employeeId, kinds, onClose }) {
         </div>
 
         {form.kind === 'vacataire' && (
-          <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            Un vacataire enseigne ailleurs : pensez à saisir ses disponibilités dans l'onglet
-            suivant, sinon l'emploi du temps refusera de lui poser un cours.
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Un vacataire enseigne ailleurs : <strong>aucun n'est disponible à plein temps</strong>.
+            Un onglet « Disponibilités » apparaîtra une fois ce contrat enregistré — tant qu'elles
+            ne sont pas saisies, l'emploi du temps refusera de lui poser un cours, parce que le
+            poser reviendrait à inventer sa disponibilité.
           </p>
         )}
       </div>
