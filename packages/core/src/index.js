@@ -101,6 +101,16 @@ export {
   weeklyAvailableHours,
 } from './hr/index.js';
 
+// Qui proposer pour enseigner quoi. Partagé avec l'écran via
+// @boti/core/affectation — la règle vivait dans l'écran, où aucun test ne
+// pouvait l'atteindre.
+export {
+  declareMatiere,
+  horsSpecialite,
+  proposables,
+  nbMasques,
+} from './affectation/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

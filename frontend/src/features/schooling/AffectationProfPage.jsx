@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
+import { proposables, nbMasques } from '@boti/core/affectation';
 import { Input } from '@/components/ui/input';
 import {
   useAffectationClasse, useAffectationApercu, useCandidats,
@@ -144,24 +145,14 @@ export default function AffectationProfPage() {
   const plafond = candidatsData?.maxClassesPerTeacher ?? null;
   const nomDe = (e) => (e ? `${e.lastName} ${e.firstName}` : '—');
 
-  /**
-   * Les professeurs proposables pour une unité.
-   *
-   * Masqués : ceux dont le poste porte une AUTRE unité — les seuls dont on
-   * sache qu'ils enseignent autre chose. Gardés : les spécialistes, ceux sans
-   * unité déclarée, et celui qui est déjà affecté ici.
-   */
-  const proposables = (uniteId, dejaLa) => {
-    if (tousVisibles) return candidats;
-    return candidats.filter((c) => {
-      if (c.id === dejaLa) return true;
-      const siennes = c.unites ?? [];
-      // Rien de déclaré = spécialité inconnue = proposé partout.
-      return !siennes.length || siennes.some((u) => u.id === uniteId);
-    });
-  };
+  // La règle vit dans `@boti/core/affectation`, où elle est éprouvée. Elle a
+  // vécu ici, dans l'écran, où aucun test ne pouvait l'atteindre : on la
+  // vérifiait en la réécrivant dans un script, c'est-à-dire en testant une
+  // copie plutôt que le code livré.
+  const options = (uniteId, dejaLa) =>
+    proposables(candidats, uniteId, { dejaAffecte: dejaLa, tous: tousVisibles });
   const masques = (uniteId, dejaLa) =>
-    candidats.length - proposables(uniteId, dejaLa).length;
+    nbMasques(candidats, uniteId, { dejaAffecte: dejaLa, tous: tousVisibles });
 
   const affecter = (uniteId, employeeId) => {
     if (!employeeId) return;
@@ -311,7 +302,7 @@ export default function AffectationProfPage() {
                                   onChange={(e) => affecter(l.unite.id, e.target.value)}
                                 >
                                   <option value="">— Personne —</option>
-                                  {proposables(l.unite.id, l.employee?.id).map((c) => (
+                                  {options(l.unite.id, l.employee?.id).map((c) => (
                                     <option key={c.id} value={c.id}>
                                       {nomDe(c)}
                                       {c.poste?.unite?.id === l.unite.id ? ' ★' : ''}
@@ -334,7 +325,7 @@ export default function AffectationProfPage() {
                                   {masques(l.unite.id, l.employee?.id) > 1 ? 's' : ''} — autre spécialité
                                 </span>
                               )}
-                              {canWrite && !proposables(l.unite.id, l.employee?.id).length && (
+                              {canWrite && !options(l.unite.id, l.employee?.id).length && (
                                 <span className="mt-0.5 block text-[11px] text-amber-700">
                                   Aucun professeur ne déclare cette matière. Cochez « tous les
                                   professeurs » ci-dessus, ou déclarez-la sur la fiche de
