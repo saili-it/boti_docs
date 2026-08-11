@@ -260,7 +260,7 @@ export default function EmploiDuTempsPage() {
                   </div>
 
                   <div
-                    className="relative grid min-h-0 flex-1"
+                    className="relative grid min-h-0 flex-1 pt-2.5"
                     style={{ gridTemplateColumns: `48px repeat(${jours.length}, 1fr)` }}
                   >
                     {/* Le couloir des heures */}
@@ -269,7 +269,12 @@ export default function EmploiDuTempsPage() {
                         cr.minutes % 60 === 0 ? (
                           <div
                             key={cr.startTime}
-                            className="absolute right-0 w-full -translate-y-1/2 pr-2 text-right text-xs font-semibold tabular-nums text-muted-foreground"
+                            className={cn(
+                              'absolute right-0 w-full pr-2 text-right text-xs font-semibold tabular-nums text-muted-foreground',
+                              // Centré sur sa ligne, SAUF le premier : sa moitié
+                              // haute déborderait dans l'en-tête des jours.
+                              i > 0 && '-translate-y-1/2'
+                            )}
                             style={{ top: `${(i / grille.length) * 100}%` }}
                           >
                             {cr.startTime}
