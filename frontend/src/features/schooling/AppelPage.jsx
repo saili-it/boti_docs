@@ -76,6 +76,10 @@ export default function AppelPage() {
   const { data, isLoading } = useSeancesDuJour(
     yearId ? { date, academicYearId: yearId } : undefined
   );
+  // Sans année scolaire, la requête ne part MÊME PAS. Confondre ce cas avec
+  // « aucune séance ce jour-là » envoie chercher un trou dans l'emploi du temps
+  // alors que le compte n'a simplement pas le droit de lire les années.
+  const sansAnnee = !yearId && !(years ?? []).length;
   const seances = data?.seances ?? [];
 
   // Changer de jour referme la feuille : garder ouverte celle de la veille
@@ -176,7 +180,19 @@ export default function AppelPage() {
       )}
 
       {/* --------------------------------------------------- 1. la journée */}
-      {isLoading ? (
+      {sansAnnee ? (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex flex-col items-center gap-2 py-14 text-center text-sm text-amber-900">
+            <AlertTriangle className="h-8 w-8 opacity-70" />
+            <p><strong>Aucune année scolaire lisible.</strong></p>
+            <p className="max-w-md text-xs">
+              L'appel se rattache à une année scolaire, et ce compte n'en voit aucune — il lui
+              manque le droit « Années scolaires : consulter ». Demandez-le à l'administrateur ;
+              sans lui, cet écran ne peut rien afficher, même si l'emploi du temps est rempli.
+            </p>
+          </CardContent>
+        </Card>
+      ) : isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : !seances.length ? (
         <Card>
