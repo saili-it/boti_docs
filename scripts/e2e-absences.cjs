@@ -218,6 +218,22 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
   const coursB = await mkCours(classeB, WEEKDAY, '10:00', '11:00');
   check('les deux séances sont posées', Boolean(coursA?.id && coursB?.id), true);
 
+  // Un COLLÈGUE, sur la MÊME classe A. C'est le cas que le périmètre de classe
+  // laissait passer : deux professeurs partagent une classe sans partager ses
+  // heures, et l'appel appartient à celui qui assure l'heure.
+  const collegue = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Omar`, lastName: 'TAZI', posteId: poste.id }),
+  })).employee;
+  const coursCollegue = (await call('/edt', {
+    method: 'POST',
+    body: JSON.stringify({
+      classId: classeA.id, uniteId: unite.id, academicYearId: year.id,
+      employeeId: collegue.id, weekday: WEEKDAY, startTime: '16:00', endTime: '17:00',
+    }),
+  })).cours;
+  check('la séance du collègue est posée dans la même classe', Boolean(coursCollegue?.id), true);
+
 
   /* ================================================== 1. faire l'appel ==== */
 
@@ -422,8 +438,22 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
   check('et il ne peut pas y saisir l’appel', ecrireAilleurs.status, 403);
 
   const sesSeances = await call(`/appel/seances?date=${JOUR}&academicYearId=${year.id}`);
-  check('il ne voit qu’une séance ce jour-là', sesSeances.seances?.length, 1);
-  check('et c’est la sienne', sesSeances.seances?.[0]?.cours?.id, coursA.id);
+  const vues = (sesSeances.seances ?? []).map((s) => s.cours.id);
+  check('il ne voit qu’une séance ce jour-là', vues.length, 1);
+  check('et c’est la sienne', vues[0], coursA.id);
+  // L'assertion qui compte : la classe est la sienne, l'heure ne l'est pas.
+  check(
+    'UNE CLASSE PARTAGÉE N’EST PAS UNE SÉANCE PARTAGÉE',
+    vues.includes(coursCollegue.id), false
+  );
+  check(
+    'la feuille du collègue lui est refusée',
+    await statut(`/appel/feuille?coursId=${coursCollegue.id}&date=${JOUR}`), 403
+  );
+  const ecrireCollegue = await brut('/appel/feuille', {
+    method: 'PUT', body: JSON.stringify({ coursId: coursCollegue.id, date: JOUR, entries: [] }),
+  });
+  check('et il ne peut pas réécrire son appel', ecrireCollegue.status, 403);
 
   // `justify` ne lui appartient pas : il saisit, il ne décide pas.
   const tenteDeJustifier = await brut(`/appel/lignes/${ligneE3.id}/justifier`, {
@@ -455,6 +485,10 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
     await call(`/students/${e.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   }
   await call(`/edt/${coursB.id}`, { method: 'DELETE' });
+  await call(`/edt/${coursCollegue.id}`, { method: 'DELETE' });
+  await call(`/employees/${collegue.id}`, {
+    method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }),
+  });
   for (const c of [classeA, classeB]) await call(`/classes/${c.id}`, { method: 'DELETE' });
   await call(`/employees/${prof.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   await call(`/postes/${poste.id}`, { method: 'DELETE' });

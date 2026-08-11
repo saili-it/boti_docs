@@ -1,5 +1,7 @@
 import { prisma, roleHasPermission, ForbiddenError } from '@boti/core';
-import { perimetreClasses, autoriseClasse, messagePerimetre } from '@boti/core/perimetre';
+import {
+  perimetreClasses, autoriseClasse, autoriseSeance, messagePerimetre,
+} from '@boti/core/perimetre';
 
 /**
  * Le périmètre d'une requête : quelles classes CET appel a le droit de voir.
@@ -35,7 +37,14 @@ function voitToutesLesClasses(request) {
  * pas la permission — c'est-à-dire aujourd'hui les seuls enseignants.
  */
 export async function perimetreDeLaRequete(request, scope) {
-  if (voitToutesLesClasses(request)) return perimetreClasses({ toutesLesClasses: true });
+  if (voitToutesLesClasses(request)) {
+    return perimetreClasses({
+      toutesLesClasses: true,
+      // Même avec la permission de tout voir, on retient QUI agit : les vues
+      // « mes séances » restent possibles sans cesser de voir le reste.
+      employeeId: request.employeeId ?? null,
+    });
+  }
 
   const employeeId = request.employeeId ?? null;
   if (!employeeId) return perimetreClasses({});
@@ -77,5 +86,19 @@ export function assertClasseDansPerimetre(perimetre, classId) {
   const detail = messagePerimetre(perimetre);
   throw new ForbiddenError(
     `Cette classe ne fait pas partie de celles qui vous sont affectées.${detail ? ` ${detail}` : ''}`
+  );
+}
+
+/**
+ * Refuse une séance qui n'est pas la sienne.
+ *
+ * L'appel appartient au professeur DE CETTE HEURE, pas à tous ceux qui
+ * enseignent à cette classe. Sans ce garde-fou, le professeur de français
+ * pourrait rouvrir et réécrire l'appel d'arabe de la même journée.
+ */
+export function assertSeanceDansPerimetre(perimetre, cours) {
+  if (autoriseSeance(perimetre, cours)) return;
+  throw new ForbiddenError(
+    "Cette séance n'est pas la vôtre : l'appel revient à l'enseignant qui l'assure."
   );
 }

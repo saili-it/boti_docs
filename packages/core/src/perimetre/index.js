@@ -41,7 +41,7 @@
  * @param {boolean}  options.toutesLesClasses  détient la permission de tout voir
  * @param {string?}  options.employeeId        l'employé derrière ce compte
  * @param {string[]} options.classIdsAffectes  les classes où elle enseigne
- * @returns {{ toutes: boolean, classIds: string[], raison: string }}
+ * @returns {{ toutes: boolean, classIds: string[], employeeId: string|null, raison: string }}
  */
 export function perimetreClasses({
   toutesLesClasses = false,
@@ -49,16 +49,19 @@ export function perimetreClasses({
   classIdsAffectes = null,
 } = {}) {
   if (toutesLesClasses) {
-    return { toutes: true, classIds: [], raison: 'permission' };
+    return { toutes: true, classIds: [], employeeId, raison: 'permission' };
   }
   if (!employeeId) {
     // Ni employé, ni permission : le compte n'a aucun titre à voir une classe.
-    return { toutes: false, classIds: [], raison: 'compte-sans-employe' };
+    return { toutes: false, classIds: [], employeeId: null, raison: 'compte-sans-employe' };
   }
   const ids = [...new Set((classIdsAffectes ?? []).filter(Boolean))].sort();
   return {
     toutes: false,
     classIds: ids,
+    // QUI est ce périmètre. Le porter permet de descendre de la classe à la
+    // SÉANCE — deux professeurs partagent une classe sans partager ses heures.
+    employeeId,
     // La raison sert le message d'écran : « aucune classe » et « pas encore
     // affecté » demandent deux gestes différents de la part de qui le lit.
     raison: ids.length ? 'affectations' : 'aucune-affectation',
@@ -102,4 +105,26 @@ export function messagePerimetre(perimetre) {
     default:
       return '';
   }
+}
+
+/**
+ * Cette SÉANCE est-elle la sienne ?
+ *
+ * Plus fin que `autoriseClasse`, et il le fallait : deux professeurs partagent
+ * une classe sans partager ses heures. Le mardi, le CE1 a cinq heures d'arabe
+ * et une de français ; le professeur de français n'a pas à faire l'appel des
+ * cinq autres, et surtout pas à corriger celui qu'un collègue a saisi.
+ *
+ * La permission de tout voir passe outre — c'est elle que détient la vie
+ * scolaire, qui saisit pour un absent ou un remplaçant.
+ */
+export function autoriseSeance(perimetre, cours) {
+  if (!perimetre || !cours) return false;
+  if (perimetre.toutes) return true;
+  if (!autoriseClasse(perimetre, cours.classId)) return false;
+  // Une séance SANS enseignant n'est à personne en particulier : la refuser à
+  // tout le monde la rendrait impossible à saisir, alors que c'est justement
+  // celle qu'il faut rattraper.
+  if (!cours.employeeId) return true;
+  return Boolean(perimetre.employeeId) && cours.employeeId === perimetre.employeeId;
 }

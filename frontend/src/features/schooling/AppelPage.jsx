@@ -154,7 +154,7 @@ export default function AppelPage() {
         </div>
       </div>
 
-      <PerimetreNote quoi="séances" />
+      <PerimetreNote quoi="séances que vous assurez" />
 
       {/* Douze cartes grisées sans un mot laissent croire à une panne. On dit
           POURQUOI, et on propose la date qui marche — sans quoi il faut deviner

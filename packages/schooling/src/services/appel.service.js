@@ -9,7 +9,9 @@ import {
   ABSENCE_CODES, refusDeFeuille, feuillesAttendues, cleFeuille, etatFeuille,
 } from '@boti/core/appel';
 import { autoriseClasse } from '@boti/core/perimetre';
-import { filtreClassId, assertClasseDansPerimetre } from './perimetre.service.js';
+import {
+  filtreClassId, assertClasseDansPerimetre, assertSeanceDansPerimetre,
+} from './perimetre.service.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { STUDENT_STATUS } from '../schemas/student.schema.js';
 
@@ -136,7 +138,7 @@ export const appelService = {
    */
   async getFeuille(scope, { coursId, date }, perimetre) {
     const cours = await chargerCours(scope, coursId);
-    assertClasseDansPerimetre(perimetre, cours.classId);
+    assertSeanceDansPerimetre(perimetre, cours);
 
     const jour = toDay(date);
     if (!jour) throw new BadRequestError('Date illisible');
@@ -182,7 +184,7 @@ export const appelService = {
    */
   async enregistrer(scope, { coursId, date, entries = [], note }, perimetre, auteur) {
     const cours = await chargerCours(scope, coursId);
-    assertClasseDansPerimetre(perimetre, cours.classId);
+    assertSeanceDansPerimetre(perimetre, cours);
     await assertYearWritable(cours.academicYearId, scope);
 
     const jour = toDay(date);
@@ -340,6 +342,7 @@ export const appelService = {
         ...(employeeId ? { employeeId } : {}),
         ...(classId ? { classId } : {}),
         ...filtreClassId(perimetre),
+        ...filtreSeance(perimetre),
       },
       include: COURS_INCLUDE,
       orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
@@ -424,6 +427,7 @@ export const appelService = {
         academicYearId,
         ...(employeeId ? { employeeId } : {}),
         ...filtreClassId(perimetre),
+        ...filtreSeance(perimetre),
       },
       include: COURS_INCLUDE,
     });
@@ -720,3 +724,19 @@ export const appelService = {
     };
   },
 };
+
+/**
+ * Ne garder que SES séances.
+ *
+ * L'appel appartient au professeur de cette heure. Un périmètre de classe
+ * laisserait le professeur de français voir — et réécrire — les cinq heures
+ * d'arabe de la même journée.
+ *
+ * Les séances SANS enseignant restent visibles de tous ceux qui ont la classe :
+ * personne ne les doit en propre, et les cacher les rendrait introuvables alors
+ * que ce sont justement celles à rattraper.
+ */
+function filtreSeance(perimetre) {
+  if (perimetre?.toutes || !perimetre?.employeeId) return {};
+  return { OR: [{ employeeId: perimetre.employeeId }, { employeeId: null }] };
+}
