@@ -107,7 +107,13 @@ export default function RolesPage() {
   /** Les modules groupés par section, filtrés par la recherche. */
   const grouped = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const match = (g) => !needle || g.label.toLowerCase().includes(needle);
+    // Le libellé, mais AUSSI le code de la ressource et celui de chaque
+    // action : « justify » et « allClasses » n'apparaissent nulle part en
+    // français, et ne rien rendre ferait croire que le droit n'existe pas.
+    const match = (g) => !needle
+      || g.label.toLowerCase().includes(needle)
+      || g.resource.toLowerCase().includes(needle)
+      || g.actions.some((a) => `${g.resource}:${a}`.toLowerCase().includes(needle));
     return sections
       .map((s) => ({ ...s, groups: catalog.filter((g) => g.section === s.code && match(g)) }))
       .filter((s) => s.groups.length > 0);
@@ -192,6 +198,9 @@ export default function RolesPage() {
     selected &&
     (draft.size !== selected.permissions.length ||
       [...draft].some((p) => !selected.permissions.includes(p)));
+
+  // Ce que ce rôle détient du catalogue. Le total, lui, est `totalPerms`.
+  const accordes = isWildcard ? totalPerms : draft.size;
 
   /** Ce que le rôle peut faire, en une phrase — sans compter des cases. */
   const summary = () => {
@@ -291,16 +300,22 @@ export default function RolesPage() {
               </CardContent>
             ) : (
               <>
-                <div className="border-b px-5 py-3">
-                  <div className="relative max-w-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+                  <div className="relative w-full max-w-xs">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       className="pl-9"
-                      placeholder="Chercher un module…"
+                      placeholder="Chercher un module ou un droit…"
                       value={q}
                       onChange={(e) => setQ(e.target.value)}
                     />
                   </div>
+                  {/* Le compte rend l'exhaustivité vérifiable : sans lui, rien
+                      ne dit que l'écran montre TOUT ce qui existe. */}
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {catalog.length} modules · {totalPerms} droits ·{' '}
+                    <strong className="text-foreground">{accordes}</strong> accordés à ce rôle
+                  </p>
                 </div>
 
                 <CardContent className="space-y-6 p-5">
@@ -308,7 +323,14 @@ export default function RolesPage() {
                     <div key={section.code}>
                       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                         <div>
-                          <h3 className="text-sm font-semibold">{section.label}</h3>
+                          <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
+                            {section.label}
+                            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                              {section.groups.length} module{section.groups.length > 1 ? 's' : ''}
+                              {' · '}
+                              {section.groups.reduce((n, g) => n + g.actions.length, 0)} droits
+                            </span>
+                          </h3>
                           <p className="text-xs text-muted-foreground">{section.hint}</p>
                         </div>
                         {editable && (
@@ -383,8 +405,15 @@ export default function RolesPage() {
 
                               {/* Les privilèges particuliers : jamais des degrés,
                                   toujours accompagnés de ce qu'ils autorisent. */}
-                              {extras.length > 0 && level !== 'none' && (
+                              {extras.length > 0 && (
                                 <div className="mt-3 space-y-2 rounded-lg bg-muted/30 p-3">
+                                  {level === 'none' && (
+                                    <p className="text-[11px] text-muted-foreground">
+                                      Cocher un privilège ouvrira aussi la consultation du module :
+                                      un droit sur un écran qu'on ne peut pas ouvrir ne veut rien
+                                      dire.
+                                    </p>
+                                  )}
                                   {extras.map((a) => {
                                     const perm = `${group.resource}:${a}`;
                                     const on = draft.has(perm);
@@ -410,7 +439,12 @@ export default function RolesPage() {
                                           className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
                                         />
                                         <span className="min-w-0">
-                                          <span className="block text-xs font-medium">{meta.label}</span>
+                                          <span className="flex flex-wrap items-center gap-1.5">
+                                            <span className="text-xs font-medium">{meta.label}</span>
+                                            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                                              {perm}
+                                            </code>
+                                          </span>
                                           <span className="block text-xs text-muted-foreground">
                                             {meta.hint}
                                           </span>
