@@ -49,6 +49,7 @@ model School {
   postes               Poste[]
   employeeContracts    EmployeeContract[]
   employeeAvailability EmployeeAvailability[]
+  employeeUnites       EmployeeUnite[]
   programmationUnites  ProgrammationUnite[]
   maquetteHoraire      MaquetteHoraire[]
   programmationMatieres ProgrammationMatiere[]

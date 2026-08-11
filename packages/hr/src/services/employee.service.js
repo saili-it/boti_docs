@@ -17,6 +17,12 @@ const INCLUDE = {
   // filtrer ici, ce serait réécrire la règle une seconde fois, à un endroit où
   // personne ne la testerait.
   contracts: { orderBy: [{ startDate: 'desc' }, { id: 'desc' }] },
+  // Les matières qu'il enseigne. Sur la PERSONNE et non sur son poste : un
+  // titulaire de primaire en enseigne trois, et un poste n'en porte qu'une.
+  unites: {
+    include: { unite: { select: { id: true, labelFr: true, colorBg: true } } },
+    orderBy: { uniteId: 'asc' },
+  },
   _count: { select: { users: true, availability: true } },
 };
 
@@ -41,10 +47,43 @@ async function withPoste(scope, data) {
   return { ...data, posteLabel: poste.label, type: poste.family };
 }
 
-/** Le contrat courant, désigné pour un client qui n'a pas à refaire la règle. */
+/**
+ * Semer les matières depuis le poste, UNE SEULE FOIS.
+ *
+ * Choisir « Professeur d'arabe » pour quelqu'un qui n'a rien de déclaré lui
+ * donne l'arabe : c'est ce qu'on voulait dire en choisissant ce poste. Mais une
+ * fois la liste écrite, elle fait foi — sans quoi changer un poste changerait
+ * ce qu'un professeur a le droit d'enseigner, alors qu'il enseigne peut-être
+ * trois matières que ce poste ne nomme pas.
+ */
+async function semerMatieres(scope, employee) {
+  if (!employee?.posteId || employee.type !== 'teacher') return;
+  if ((employee.unites ?? []).length) return;
+
+  const poste = await prisma.poste.findUnique({
+    where: { id: employee.posteId },
+    select: { uniteId: true },
+  });
+  if (!poste?.uniteId) return;
+
+  await prisma.employeeUnite.createMany({
+    data: [{ schoolId: scope, employeeId: employee.id, uniteId: poste.uniteId }],
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * Le contrat courant, désigné pour un client qui n'a pas à refaire la règle, et
+ * les matières mises à plat — le client n'a pas à déplier une table de liaison
+ * pour afficher trois puces.
+ */
 function withCurrent(employee) {
   if (!employee) return employee;
-  return { ...employee, currentContract: currentContract(employee.contracts ?? []) ?? null };
+  return {
+    ...employee,
+    currentContract: currentContract(employee.contracts ?? []) ?? null,
+    unites: (employee.unites ?? []).map((x) => x.unite),
+  };
 }
 
 /**
@@ -80,16 +119,50 @@ export const employeeService = {
       data: { ...resolved, schoolId: scope },
       include: INCLUDE,
     });
-    return withCurrent(emp);
+    await semerMatieres(scope, emp);
+    return withCurrent(await prisma.employee.findUnique({ where: { id: emp.id }, include: INCLUDE }));
   },
 
   async update(scope, id, data) {
     await this.getById(scope, id);
     const { schoolId, ...rest } = data; // école fixed by scope
     const resolved = await withPoste(scope, rest);
-    return withCurrent(
-      await prisma.employee.update({ where: { id }, data: resolved, include: INCLUDE })
-    );
+    const emp = await prisma.employee.update({ where: { id }, data: resolved, include: INCLUDE });
+    await semerMatieres(scope, emp);
+    return withCurrent(await prisma.employee.findUnique({ where: { id }, include: INCLUDE }));
+  },
+
+  /**
+   * Les matières d'un employé, remplacées EN BLOC.
+   *
+   * Une seule décision — « voilà ce qu'il enseigne » — comme la semaine de
+   * disponibilités. Ajouter et retirer par deux requêtes laisserait une liste à
+   * moitié écrite si la seconde échouait, et une liste à moitié écrite se lit
+   * comme une liste voulue.
+   */
+  async setUnites(scope, id, uniteIds) {
+    await this.getById(scope, id);
+
+    if (uniteIds.length) {
+      const connues = await prisma.unite.findMany({
+        where: { id: { in: uniteIds }, schoolId: scope },
+        select: { id: true },
+      });
+      if (connues.length !== new Set(uniteIds).size) {
+        throw new NotFoundError("Une des matières est introuvable dans cet établissement");
+      }
+    }
+
+    await prisma.$transaction([
+      prisma.employeeUnite.deleteMany({ where: { schoolId: scope, employeeId: id } }),
+      ...(uniteIds.length
+        ? [prisma.employeeUnite.createMany({
+            data: [...new Set(uniteIds)].map((uniteId) => ({ schoolId: scope, employeeId: id, uniteId })),
+          })]
+        : []),
+    ]);
+
+    return this.getById(scope, id);
   },
 
   /** Archive an employee (soft, reversible) with a motif. */

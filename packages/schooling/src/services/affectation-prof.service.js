@@ -26,6 +26,10 @@ const EMPLOYEE_SELECT = {
   posteLabel: true,
   poste: { select: { id: true, family: true, unite: { select: { id: true, labelFr: true } } } },
   contracts: { orderBy: [{ startDate: 'desc' }, { id: 'desc' }] },
+  // Les matières de la PERSONNE : c'est sur elles que l'écran filtre la liste,
+  // et non plus sur l'unique unité de son poste — un titulaire en enseigne
+  // trois.
+  unites: { include: { unite: { select: { id: true, labelFr: true, colorBg: true } } } },
 };
 
 async function assertClass(scope, classId) {
@@ -178,8 +182,11 @@ export const affectationProfService = {
           ...shaped,
           heuresAffectees: c.heures,
           classesAffectees: c.classes,
-          // Sa spécialité correspond-elle ?
-          specialiste: uniteId ? e.poste?.unite?.id === uniteId : null,
+          // Sa spécialité correspond-elle ? Sur les matières DÉCLARÉES, pas sur
+          // l'unité de son poste : le poste ne les nomme pas toutes.
+          specialiste: uniteId
+            ? (shaped.unites ?? []).some((u) => u.id === uniteId)
+            : null,
           // Dépasse-t-il déjà son contrat ? Signalé, jamais bloquant : une école
           // affecte d'abord et négocie ensuite.
           depassement: shaped.contractWeeklyHours != null
@@ -433,11 +440,13 @@ export const affectationProfService = {
 /** Le contrat courant est DÉDUIT des dates ; le client n'a pas à refaire la règle. */
 function shape(employee) {
   if (!employee) return null;
-  const { contracts, ...rest } = employee;
+  const { contracts, unites, ...rest } = employee;
   const courant = currentContract(contracts ?? []);
   return {
     ...rest,
     contractKind: courant?.kind ?? null,
     contractWeeklyHours: courant?.weeklyHours ?? null,
+    // Mises à plat : l'écran affiche des puces, pas une table de liaison.
+    unites: (employee.unites ?? []).map((x) => x.unite),
   };
 }

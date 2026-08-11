@@ -157,3 +157,41 @@ model EmployeeAvailability {
   @@index([schoolId, employeeId, academicYearId, weekday])
   @@map("employee_availability")
 }
+
+// Les matières qu'un employé enseigne.
+//
+// La spécialité vivait sur le POSTE — « Professeur d'arabe » portait l'unité
+// Arabe. Ça ne tient pas : un titulaire de primaire enseigne l'arabe, les
+// mathématiques et l'activité scientifique, et un poste n'en porte qu'une. Il
+// fallait le déclarer « polyvalent », c'est-à-dire sans spécialité du tout,
+// donc proposé pour tout — l'inverse de ce qu'on voulait.
+//
+// La spécialité appartient à la PERSONNE, et elle est multiple.
+//
+// `Poste.uniteId` reste : il nomme le métier, et il SEMENCE cette liste quand
+// on choisit le poste d'un employé qui n'en a pas encore. Une fois semée, la
+// liste fait foi — sans quoi renommer un poste changerait ce qu'un professeur
+// a le droit d'enseigner.
+//
+// AUCUNE LIGNE = SPÉCIALITÉ INCONNUE, et l'employé est proposé partout. C'est
+// délibérément l'inverse du refus par défaut des disponibilités : là-bas, vide
+// voulait dire « on ne sait pas encore » pour un vacataire dont on connaît
+// l'existence des contraintes ; ici, ne rien savoir des matières de quelqu'un
+// ne doit pas le rendre inaffectable — une école remplit ses classes avant de
+// remplir ses fiches.
+model EmployeeUnite {
+  id         String @id @default(cuid())
+  schoolId   String
+  employeeId String
+  uniteId    String
+
+  createdAt DateTime @default(now())
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  unite    Unite    @relation(fields: [uniteId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, uniteId])
+  @@index([schoolId, uniteId])
+  @@map("employee_unites")
+}

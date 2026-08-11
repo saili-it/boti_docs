@@ -137,3 +137,23 @@ export function useSaveAvailability() {
     onSuccess: () => invalidateRh(qc),
   });
 }
+
+/**
+ * Les matières qu'un employé enseigne, remplacées en bloc.
+ *
+ * Elles décident de ce que l'écran d'affectation lui propose : une liste vide
+ * le rend proposable partout, une liste remplie le réserve à ses matières.
+ */
+export function useSetMatieres() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, uniteIds }) => api.put(`/employees/${employeeId}/matieres`, { uniteIds }),
+    onSuccess: (_d, v) => {
+      invalidateRh(qc);
+      qc.invalidateQueries({ queryKey: [...employeesResource.queryKey, v.employeeId] });
+      // L'écran d'affectation filtre là-dessus : sans cette invalidation, il
+      // continuerait de masquer un professeur qu'on vient de déclarer.
+      qc.invalidateQueries({ queryKey: ['/affectation-prof'] });
+    },
+  });
+}

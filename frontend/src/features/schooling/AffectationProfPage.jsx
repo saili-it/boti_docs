@@ -45,10 +45,14 @@ import {
  * que les professeurs de mathématiques. Deux règles précisent ce que « que »
  * veut dire, et elles comptent :
  *
- *  1. Un professeur dont le poste ne porte AUCUNE unité reste proposé partout.
- *     On ne sait pas qu'il n'enseigne pas les mathématiques — le masquer
- *     rendrait un poste « Professeur » tout court inaffectable, ce qui est le
- *     cas de la plupart des titulaires de primaire.
+ *  1. Un professeur qui n'a DÉCLARÉ aucune matière reste proposé partout. On
+ *     ne sait pas qu'il n'enseigne pas les mathématiques, et le masquer le
+ *     rendrait inaffectable — une école remplit ses classes avant ses fiches.
+ *
+ *     La liste vient de la PERSONNE (« Matières enseignées », sur sa fiche) et
+ *     non de son poste : un titulaire de primaire enseigne l'arabe, les
+ *     mathématiques et l'activité scientifique, et un poste n'en nomme qu'une.
+ *     Le poste sème la première, puis la fiche fait foi.
  *
  *  2. Le professeur DÉJÀ affecté reste toujours dans la liste, même hors
  *     spécialité. Sans ça, une affectation existante s'afficherait vide et le
@@ -151,8 +155,9 @@ export default function AffectationProfPage() {
     if (tousVisibles) return candidats;
     return candidats.filter((c) => {
       if (c.id === dejaLa) return true;
-      const sienne = c.poste?.unite?.id;
-      return !sienne || sienne === uniteId;
+      const siennes = c.unites ?? [];
+      // Rien de déclaré = spécialité inconnue = proposé partout.
+      return !siennes.length || siennes.some((u) => u.id === uniteId);
     });
   };
   const masques = (uniteId, dejaLa) =>
@@ -331,8 +336,9 @@ export default function AffectationProfPage() {
                               )}
                               {canWrite && !proposables(l.unite.id, l.employee?.id).length && (
                                 <span className="mt-0.5 block text-[11px] text-amber-700">
-                                  Aucun professeur de cette spécialité. Cochez « tous les
-                                  professeurs » ci-dessus, ou rattachez un poste à cette unité.
+                                  Aucun professeur ne déclare cette matière. Cochez « tous les
+                                  professeurs » ci-dessus, ou déclarez-la sur la fiche de
+                                  l'intéressé.
                                 </span>
                               )}
                             </td>
@@ -411,9 +417,10 @@ export default function AffectationProfPage() {
 
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              La liste ne propose que les professeurs de la spécialité, d'après leur poste. Ceux
-              dont le poste ne porte aucune unité restent proposés partout — on ne sait pas qu'ils
-              n'enseignent pas cette matière. Décochez le filtre pour voir tout le monde.
+              La liste ne propose que les professeurs qui déclarent cette matière, d'après
+              l'onglet « Matières » de leur fiche. Ceux qui n'en déclarent aucune restent proposés
+              partout — on ne sait pas qu'ils n'enseignent pas celle-ci. Décochez le filtre pour
+              voir tout le monde.
             </p>
           </div>
 
@@ -473,11 +480,16 @@ export default function AffectationProfPage() {
                       key={c.id}
                       className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm"
                     >
-                      <span className="truncate">
+                      <span className="min-w-0 truncate">
                         {nomDe(c)}
                         {c.contractKind === 'vacataire' && (
                           <Badge variant="secondary" className="ml-1.5">vac.</Badge>
                         )}
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {c.unites?.length
+                            ? c.unites.map((u) => u.labelFr).join(', ')
+                            : 'aucune matière déclarée'}
+                        </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-2 tabular-nums">
                         <span className={cn(

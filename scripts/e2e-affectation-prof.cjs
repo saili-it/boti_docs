@@ -236,12 +236,40 @@ async function call(path, opts = {}) {
   // l'unité de CHAQUE ligne, et une seule requête les sert toutes. Mais il
   // repose entièrement sur ce que la charge utile porte — c'est ce contrat-là
   // qu'on éprouve, sans quoi le filtre masquerait tout le monde en silence.
-  check('chaque candidat porte l’unité de son poste', moi?.poste?.unite?.id, uArabe.id);
-  check(
-    '… ou null quand son poste n’en déclare aucune, pour rester proposable partout',
-    Object.prototype.hasOwnProperty.call(cands.candidates[0]?.poste ?? {}, 'unite'),
-    true
-  );
+  // Le poste a SEMÉ la matière : choisir « Prof arabe » pour quelqu'un qui n'a
+  // rien de déclaré lui donne l'arabe.
+  check('le poste sème la matière de l’employé', moi?.unites?.map((u) => u.id), [uArabe.id]);
+
+  // Et la fiche fait foi ensuite : on lui ajoute le sport, ce qu'aucun poste ne
+  // dit. C'est le cas du titulaire de primaire, qui enseigne trois unités.
+  await call(`/employees/${prof.id}/matieres`, {
+    method: 'PUT',
+    body: JSON.stringify({ uniteIds: [uArabe.id, uSport.id] }),
+  });
+  const deux = (await call(`/affectation-prof/candidats?academicYearId=${year.id}&uniteId=${uSport.id}`))
+    .candidates.find((c) => c.id === prof.id);
+  check('deux matières déclarées sur la personne', deux?.unites?.length, 2);
+  check('… et il devient spécialiste du sport, que son poste ne nomme pas', deux?.specialiste, true);
+
+  // Une liste VIDE est légitime : spécialité inconnue, proposé partout. C'est
+  // l'inverse du refus par défaut des disponibilités, et c'est voulu — ne rien
+  // savoir des matières de quelqu'un ne doit pas le rendre inaffectable.
+  await call(`/employees/${prof2.id}/matieres`, {
+    method: 'PUT', body: JSON.stringify({ uniteIds: [] }),
+  });
+  const sansRien = (await call(`/affectation-prof/candidats?academicYearId=${year.id}&uniteId=${uArabe.id}`))
+    .candidates.find((c) => c.id === prof2.id);
+  check('sans matière déclarée, aucune spécialité revendiquée', sansRien?.unites, []);
+
+  const inconnue = await call(`/employees/${prof.id}/matieres`, {
+    method: 'PUT', body: JSON.stringify({ uniteIds: ['unite-qui-nexiste-pas'] }),
+  });
+  check('une matière inconnue est refusée', inconnue.error, 'NOT_FOUND');
+
+  // On remet l'arabe seul pour la suite.
+  await call(`/employees/${prof.id}/matieres`, {
+    method: 'PUT', body: JSON.stringify({ uniteIds: [uArabe.id] }),
+  });
 
   /* --------------------------- la règle « N classes par professeur » ---- */
 

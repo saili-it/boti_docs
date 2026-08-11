@@ -83,6 +83,7 @@ model Unite {
   programmationUnites ProgrammationUnite[]
   maquetteHoraire     MaquetteHoraire[]
   teachingAssignments TeachingAssignment[]
+  employeeUnites      EmployeeUnite[]
 
 
   @@unique([schoolId, labelFr])

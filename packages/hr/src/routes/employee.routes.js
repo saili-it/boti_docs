@@ -11,6 +11,7 @@ import {
   updateContractSchema,
   saveAvailabilitySchema,
   availabilityQuery,
+  setUnitesSchema,
   CONTRACT_KINDS,
   CONTRACT_LABELS,
 } from '../schemas/contrat.schema.js';
@@ -62,7 +63,26 @@ export default async function employeeRoutes(fastify) {
     await employeeService.remove(activeSchoolId(request), request.params.id, reason);
     return reply.code(204).send();
   });
-/* --------------------------------------------------------------- contrats */
+  /* --------------------------------------------------------------- matières */
+
+  /**
+   * Ce que l'employé enseigne. En BLOC : c'est une seule décision.
+   *
+   * Sur l'employé et non sur son poste — un titulaire de primaire enseigne
+   * trois unités, et un poste n'en nomme qu'une.
+   */
+  fastify.put('/:id/matieres', canWrite, async (request) => {
+    const { uniteIds } = setUnitesSchema.parse(request.body);
+    return {
+      employee: await employeeService.setUnites(
+        activeSchoolId(request),
+        request.params.id,
+        uniteIds
+      ),
+    };
+  });
+
+  /* --------------------------------------------------------------- contrats */
 
   /**
    * Imbriqués sous l'employé : un contrat n'existe pas seul, et l'URL le dit.

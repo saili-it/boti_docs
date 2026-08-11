@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import {
   ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users,
-  Save, AlertTriangle, CircleDot,
+  Save, AlertTriangle, CircleDot, BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,7 +18,8 @@ import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { employeesResource, academicYearsResource } from '@/lib/resources';
 import { useServiceEnseignant } from '@/features/schooling/affectation-prof.api';
-import { usePostes, useEmployee } from './rh.api';
+import { unites } from '@/features/schooling/teaching.api';
+import { usePostes, useEmployee, useSetMatieres } from './rh.api';
 import ContratsTab from './ContratsTab';
 import DisponibilitesTab from './DisponibilitesTab';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
@@ -40,6 +41,7 @@ import EmployeeAccountsDialog from './EmployeeAccountsDialog';
 const TABS = [
   { key: 'infos', label: 'Informations', icon: IdCard },
   { key: 'contrats', label: 'Contrats', icon: FileText },
+  { key: 'matieres', label: 'Matières', icon: BookOpen },
   { key: 'dispos', label: 'Disponibilités', icon: CalendarClock },
   { key: 'enseignement', label: 'Enseignement', icon: GraduationCap },
 ];
@@ -72,9 +74,9 @@ export default function EmployeeDetailPage() {
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>{employee.posteLabel || employee.jobTitle || 'Poste non renseigné'}</span>
-              {employee.poste?.unite && (
-                <Badge variant="muted">{employee.poste.unite.labelFr}</Badge>
-              )}
+              {(employee.unites ?? []).map((u) => (
+                <Badge key={u.id} variant="muted">{u.labelFr}</Badge>
+              ))}
               {current ? (
                 <Badge variant={current.kind === 'vacataire' ? 'secondary' : 'muted'}>
                   {current.kind === 'vacataire' ? 'Vacataire' : current.kind.toUpperCase()}
@@ -115,6 +117,7 @@ export default function EmployeeDetailPage() {
 
       {active === 'infos' && <InfosTab employee={employee} canWrite={canWrite} />}
       {active === 'contrats' && <ContratsTab employee={employee} />}
+      {active === 'matieres' && <MatieresTab employee={employee} />}
       {active === 'dispos' && <DisponibilitesTab employee={employee} />}
       {active === 'enseignement' && <EnseignementTab employee={employee} />}
 
@@ -225,6 +228,112 @@ function Champ({ label, children }) {
       <Label className="text-xs">{label}</Label>
       {children}
     </div>
+  );
+}
+
+/* -------------------------------------------------------------- matières -- */
+
+/**
+ * Ce que l'employé enseigne.
+ *
+ * Sur la PERSONNE et non sur son poste : un titulaire de primaire enseigne
+ * l'arabe, les mathématiques et l'activité scientifique, et un poste n'en nomme
+ * qu'une. Le poste sème la première quand on le choisit, puis cette liste fait
+ * foi — sans quoi changer un poste changerait ce qu'un professeur a le droit
+ * d'enseigner.
+ *
+ * VIDE EST LÉGITIME et veut dire « spécialité inconnue » : l'écran
+ * d'affectation le proposera alors pour toutes les unités. C'est délibérément
+ * l'inverse du refus par défaut des disponibilités — ne rien savoir des
+ * matières de quelqu'un ne doit pas le rendre inaffectable.
+ */
+function MatieresTab({ employee }) {
+  const canWrite = useAuthStore((s) => s.can('employee:write'));
+  const { data } = unites.useList();
+  const save = useSetMatieres();
+
+  const toutes = data?.unites ?? [];
+  const [choisies, setChoisies] = useState(null);
+  const courantes = (employee.unites ?? []).map((u) => u.id);
+  const valeur = choisies ?? courantes;
+
+  const bascule = (id) =>
+    setChoisies(valeur.includes(id) ? valeur.filter((x) => x !== id) : [...valeur, id]);
+
+  const dirty = choisies != null
+    && [...valeur].sort().join('|') !== [...courantes].sort().join('|');
+
+  const submit = () =>
+    save.mutate(
+      { employeeId: employee.id, uniteIds: valeur },
+      {
+        onSuccess: () => { toast.success('Matières enregistrées'); setChoisies(null); },
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
+
+  if (!toutes.length) {
+    return (
+      <Card>
+        <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
+          <p>Aucune unité d'enseignement au référentiel.</p>
+          <a href="/settings/unites" className="inline-block text-primary underline">
+            Créer les unités
+          </a>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            Ce que cette personne enseigne. L'écran d'affectation ne la proposera que pour ces
+            matières.
+          </p>
+          {canWrite && (
+            <Button onClick={submit} disabled={!dirty || save.isPending}>
+              <Save className="h-4 w-4" /> {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          )}
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {toutes.map((u) => {
+            const on = valeur.includes(u.id);
+            return (
+              <button
+                key={u.id}
+                type="button"
+                disabled={!canWrite}
+                onClick={() => bascule(u.id)}
+                className={cn(
+                  'flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
+                  on ? 'border-primary bg-primary/5 font-medium' : 'border-border/60 hover:bg-muted/50',
+                  !canWrite && 'cursor-default opacity-70'
+                )}
+              >
+                <span
+                  className="h-3 w-3 shrink-0 rounded-sm"
+                  style={{ background: u.colorBg || 'var(--muted)' }}
+                />
+                <span className="truncate">{u.labelFr}</span>
+                {on && <CircleDot className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" />}
+              </button>
+            );
+          })}
+        </div>
+
+        {!valeur.length && (
+          <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            Aucune matière déclarée : cette personne sera proposée pour <strong>toutes</strong> les
+            unités. Ne rien savoir de ses matières ne doit pas la rendre inaffectable.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

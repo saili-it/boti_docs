@@ -95,3 +95,14 @@ export const saveAvailabilitySchema = z
   .strict();
 
 export const availabilityQuery = z.object({ academicYearId: z.string().min(1).optional() }).strict();
+
+/**
+ * Les matières qu'un employé enseigne, remplacées en bloc.
+ *
+ * Une liste VIDE est légitime : elle veut dire « spécialité inconnue », et
+ * l'employé reste alors proposé pour toutes les unités. Ne rien savoir de
+ * quelqu'un ne doit pas le rendre inaffectable.
+ */
+export const setUnitesSchema = z
+  .object({ uniteIds: z.array(z.string().min(1)).max(30) })
+  .strict();
