@@ -1,20 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  CalendarRange, Trash2, AlertTriangle, Check, Info, Settings2, X, Save, GripVertical,
+  CalendarRange, Trash2, AlertTriangle, Check, Info, Settings2,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
 import { creneaux, conflits, minutes, hhmm } from '@boti/core/edt';
 import {
-  useEdtClasse, useCanevas, useSetCanevas, useSalles,
+  useEdtClasse, useSetCanevas, useSalles,
   useCreerCours, useMajCours, useRetirerCours,
 } from './edt.api';
 import { useAffectationApercu } from './affectation-prof.api';
@@ -41,6 +38,18 @@ import { useAffectationApercu } from './affectation-prof.api';
  * Les blocs POSÉS se glissent aussi : déplacer un cours est le geste le plus
  * fréquent une fois la grille remplie, et le refaire en supprimant/reposant
  * ferait perdre sa salle et son enseignant.
+ *
+ * LA GRILLE S'ADAPTE À L'ÉCRAN. Les hauteurs sont en POURCENTAGE, pas en
+ * pixels : la journée entière tient à l'image, quelle que soit sa longueur.
+ * Une hauteur fixe obligeait à faire défiler pour voir l'après-midi — donc à
+ * poser un cours sans voir le reste de la journée, ce qui est précisément ce
+ * qu'on cherche à éviter.
+ *
+ * ET LE CANEVAS EST SUR L'ÉCRAN, pas dans un dialogue. « De 8 h à 17 h,
+ * lundi–vendredi » est ce qu'on veut changer EN REGARDANT la grille — parce
+ * qu'on s'aperçoit qu'il manque une heure le soir en constatant qu'un bloc ne
+ * rentre pas. Le cacher derrière un bouton obligeait à ouvrir, régler, fermer,
+ * regarder.
  */
 
 const JOURS = [
@@ -53,14 +62,16 @@ const JOURS = [
   { iso: 7, label: 'Dimanche', court: 'Dim' },
 ];
 
-/** Hauteur d'un créneau, en pixels. Assez haut pour qu'un bloc reste lisible. */
-const H = 34;
+
 
 /** 90 → « 1 h 30 ». */
 const hm = (min) => {
   const m = Math.max(0, Math.round(Number(min) || 0));
   const h = Math.floor(m / 60);
   const r = m % 60;
+  // Zéro se dit « 0 h » et non « 0 min » : « 0 min posées sur 29 h 30 » mélange
+  // deux unités dans la même phrase et se lit deux fois.
+  if (!m) return '0 h';
   if (!h) return `${r} min`;
   return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`;
 };
@@ -98,7 +109,7 @@ export default function EmploiDuTempsPage() {
   const maj = useMajCours();
   const retirer = useRetirerCours();
 
-  const [reglage, setReglage] = useState(false);
+
   // Ce qu'on tient : un bloc neuf venu de la palette, ou un cours déjà posé.
   const [porte, setPorte] = useState(null);
   const [cible, setCible] = useState(null); // { weekday, minutes }
@@ -119,7 +130,6 @@ export default function EmploiDuTempsPage() {
   const jours = JOURS.filter((j) => (canevas.teachingDays ?? []).includes(j.iso));
   const reste = data?.reste ?? [];
   const salles = sallesData?.rooms ?? [];
-  const pas = canevas.slotMinutes ?? 30;
 
   /** Les conflits de chaque cours posé — calculés à l'affichage, jamais stockés. */
   const conflitsPar = useMemo(() => {
@@ -227,11 +237,6 @@ export default function EmploiDuTempsPage() {
               {classes.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
             </Select>
           </div>
-          {canWrite && (
-            <Button variant="outline" onClick={() => setReglage(true)}>
-              <Settings2 className="h-4 w-4" /> Canevas
-            </Button>
-          )}
         </div>
       </div>
 
@@ -254,50 +259,57 @@ export default function EmploiDuTempsPage() {
         <div className="grid gap-4 xl:grid-cols-[1fr_290px]">
           {/* ---------------------------------------------------- la grille */}
           <Card className="overflow-hidden">
+            <BarreCanevas canevas={canevas} canWrite={canWrite} />
             <CardContent className="overflow-x-auto p-0">
               {isLoading ? (
                 <p className="p-6 text-sm text-muted-foreground">Chargement…</p>
               ) : (
-                <div className="min-w-[680px] select-none">
+                <div
+                  className="flex min-w-[680px] select-none flex-col"
+                  style={{ height: 'clamp(420px, calc(100vh - 340px), 900px)' }}
+                >
                   {/* Les jours */}
                   <div
-                    className="sticky top-0 z-10 grid border-b bg-card"
-                    style={{ gridTemplateColumns: `56px repeat(${jours.length}, 1fr)` }}
+                    className="grid shrink-0 border-b bg-muted/30"
+                    style={{ gridTemplateColumns: `54px repeat(${jours.length}, 1fr)` }}
                   >
                     <div />
                     {jours.map((j) => (
-                      <div key={j.iso} className="border-l px-2 py-2 text-center text-sm font-semibold">
+                      <div key={j.iso} className="border-l px-2 py-1.5 text-center text-sm font-semibold">
                         {j.label}
                       </div>
                     ))}
                   </div>
 
+                  {/* Le corps : il prend toute la hauteur restante, et les
+                      créneaux se la partagent. C'est ce qui fait tenir la
+                      journée entière à l'image. */}
                   <div
-                    className="grid"
-                    style={{ gridTemplateColumns: `56px repeat(${jours.length}, 1fr)` }}
+                    className="grid min-h-0 flex-1"
+                    style={{ gridTemplateColumns: `54px repeat(${jours.length}, 1fr)` }}
                   >
                     {/* La colonne des heures : une étiquette à l'heure ronde
                         seulement. Étiqueter chaque demi-heure double le bruit
                         sans rien apprendre. */}
-                    <div className="relative" style={{ height: grille.length * H }}>
+                    <div className="relative">
                       {grille.map((cr, i) => (
-                        <div
-                          key={cr.startTime}
-                          className={cn(
-                            'absolute right-0 w-full pr-2 text-right text-[11px] tabular-nums',
-                            cr.minutes % 60 === 0 ? 'font-medium text-foreground' : 'text-muted-foreground/50'
-                          )}
-                          style={{ top: i * H - 6, height: H }}
-                        >
-                          {cr.minutes % 60 === 0 ? cr.startTime : ''}
-                        </div>
+                        cr.minutes % 60 === 0 ? (
+                          <div
+                            key={cr.startTime}
+                            className="absolute right-0 w-full -translate-y-1/2 pr-2 text-right text-[11px] font-medium tabular-nums text-muted-foreground"
+                            style={{ top: `${(i / grille.length) * 100}%` }}
+                          >
+                            {cr.startTime}
+                          </div>
+                        ) : null
                       ))}
                     </div>
 
-                    {jours.map((j) => (
+                    {jours.map((j, idx) => (
                       <Colonne
                         key={j.iso}
                         jour={j}
+                        idx={idx}
                         grille={grille}
                         cours={cours.filter((c) => c.weekday === j.iso)}
                         conflitsPar={conflitsPar}
@@ -306,7 +318,6 @@ export default function EmploiDuTempsPage() {
                         cible={cible}
                         canWrite={canWrite}
                         salles={salles}
-                        pas={pas}
                         onSurvol={(min) => {
                           const cle = `${j.iso}:${min}`;
                           if (derniereCible.current === cle) return;
@@ -375,7 +386,7 @@ export default function EmploiDuTempsPage() {
             </Card>
 
             <Card>
-              <CardContent className="space-y-2 p-3">
+              <CardContent className="max-h-[46vh] space-y-1.5 overflow-y-auto p-2">
                 {reste.map((r) => (
                   <LigneReste
                     key={r.uniteId}
@@ -420,7 +431,6 @@ export default function EmploiDuTempsPage() {
         elles le refusent. L'enseignant est repris de l'affectation de la classe.
       </p>
 
-      {reglage && <CanevasDialog onClose={() => setReglage(false)} />}
     </div>
   );
 }
@@ -436,14 +446,24 @@ export default function EmploiDuTempsPage() {
  * quoi on ne peut plus rien déposer là où quelque chose est déjà posé.
  */
 function Colonne({
-  jour, grille, cours, conflitsPar, validite, porte, cible, canWrite, salles, pas,
+  jour, idx, grille, cours, conflitsPar, validite, porte, cible, canWrite, salles,
   onSurvol, onDepot, onPrendre, onLacher, onSupprimer, onSalle,
 }) {
-  const hauteurTotale = grille.length * H;
+  const n = grille.length;
   const debutGrille = grille[0]?.minutes ?? 0;
+  const finGrille = (grille.at(-1)?.minutes ?? 0) + (grille[1]?.minutes - grille[0]?.minutes || 30);
+  const etendue = Math.max(1, finGrille - debutGrille);
+  const pct = (m) => ((m - debutGrille) / etendue) * 100;
 
   return (
-    <div className="relative border-l" style={{ height: hauteurTotale }}>
+    <div
+      className={cn(
+        'relative border-l',
+        // Une colonne sur deux très légèrement teintée : l'œil suit la
+        // verticale sans avoir à compter les colonnes.
+        idx % 2 === 1 && 'bg-muted/20'
+      )}
+    >
       {/* Les cases de dépôt */}
       {grille.map((cr, i) => {
         const cs = validite?.get(`${jour.iso}:${cr.minutes}`);
@@ -460,13 +480,11 @@ function Colonne({
             onDrop={(e) => { e.preventDefault(); onDepot(cr.minutes); }}
             className={cn(
               'absolute inset-x-0 border-b transition-colors',
-              // L'heure ronde tranche : sans ça, dix-huit lignes identiques
-              // rendent la lecture d'une heure précise pénible.
-              cr.minutes % 60 === 0 ? 'border-border/70' : 'border-border/25',
+              cr.minutes % 60 === 0 ? 'border-border/60' : 'border-border/20',
               porte && (ok ? 'bg-emerald-500/10' : 'bg-destructive/10'),
-              vise && (ok ? 'bg-emerald-500/35' : 'bg-destructive/30')
+              vise && (ok ? 'bg-emerald-500/40' : 'bg-destructive/30')
             )}
-            style={{ top: i * H, height: H }}
+            style={{ top: `${(i / n) * 100}%`, height: `${100 / n}%` }}
           />
         );
       })}
@@ -475,20 +493,15 @@ function Colonne({
       {cours.map((c) => {
         const debut = minutes(c.startTime);
         const fin = minutes(c.endTime);
-        const top = ((debut - debutGrille) / pas) * H;
-        const h = ((fin - debut) / pas) * H;
-        const enConflit = conflitsPar.has(c.id);
-        const porteCelui = porte?.coursId === c.id;
-
         return (
           <Bloc
             key={c.id}
             cours={c}
-            top={top}
-            hauteur={h}
-            enConflit={enConflit}
+            top={pct(debut)}
+            hauteur={pct(fin) - pct(debut)}
+            enConflit={conflitsPar.has(c.id)}
             conflits={conflitsPar.get(c.id)}
-            estimé={porteCelui}
+            porteCelui={porte?.coursId === c.id}
             salles={salles}
             canWrite={canWrite}
             onPrendre={() => onPrendre(c)}
@@ -505,12 +518,15 @@ function Colonne({
 /* ------------------------------------------------------------ un bloc -- */
 
 function Bloc({
-  cours, top, hauteur, enConflit, conflits: cs, estimé, salles, canWrite,
+  cours, top, hauteur, enConflit, conflits: cs, porteCelui, salles, canWrite,
   onPrendre, onLacher, onSupprimer, onSalle,
 }) {
   const bg = cours.unite?.colorBg || '#94a3b8';
   const fg = encre(bg, cours.unite?.colorText);
-  const court = hauteur < 56;
+  // Sous 7 % de la journée — moins d'une demi-heure sur neuf heures — il n'y a
+  // pas la place pour trois lignes. En entasser trois donne trois lignes
+  // illisibles plutôt qu'une claire.
+  const court = hauteur < 7;
 
   return (
     <div
@@ -518,29 +534,25 @@ function Bloc({
       onDragStart={onPrendre}
       onDragEnd={onLacher}
       className={cn(
-        'group absolute inset-x-0.5 overflow-hidden rounded-md px-1.5 py-1 text-[11px] leading-tight shadow-sm transition-opacity',
-        canWrite && 'cursor-grab active:cursor-grabbing',
-        enConflit && 'ring-2 ring-destructive ring-offset-1',
-        estimé && 'opacity-40'
+        'group absolute inset-x-[3px] overflow-hidden rounded-md px-1.5 py-1 text-[11px] leading-tight shadow-sm ring-1 ring-black/5 transition-all',
+        canWrite && 'cursor-grab hover:shadow-md active:cursor-grabbing',
+        enConflit && 'ring-2 ring-destructive',
+        porteCelui && 'opacity-30'
       )}
-      style={{ top: top + 1, height: hauteur - 2, background: bg, color: fg }}
-      title={enConflit ? cs.map((x) => x.label).join('\n') : `${cours.startTime}–${cours.endTime}`}
+      style={{ top: `calc(${top}% + 1px)`, height: `calc(${hauteur}% - 2px)`, background: bg, color: fg }}
+      title={enConflit ? cs.map((x) => x.label).join('\n') : `${cours.unite?.labelFr} · ${cours.startTime}–${cours.endTime}`}
     >
-      <div className="flex items-start gap-1">
-        {canWrite && (
-          <GripVertical className="mt-0.5 h-3 w-3 shrink-0 opacity-40 group-hover:opacity-80" />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{cours.unite?.labelFr}</p>
-          {!court && (
-            <p className="truncate opacity-80">
-              {cours.employee ? cours.employee.lastName : 'sans enseignant'}
-              {cours.room ? ` · ${cours.room.name}` : ''}
-            </p>
-          )}
-          <p className="truncate tabular-nums opacity-60">{cours.startTime}–{cours.endTime}</p>
-        </div>
-      </div>
+      <p className="truncate font-semibold">{cours.unite?.labelFr}</p>
+      {!court && (
+        <>
+          <p className="truncate opacity-85">
+            {cours.employee ? cours.employee.lastName : 'sans enseignant'}
+          </p>
+          <p className="truncate tabular-nums opacity-65">
+            {cours.startTime}–{cours.endTime}{cours.room ? ` · ${cours.room.name}` : ''}
+          </p>
+        </>
+      )}
 
       {canWrite && (
         <div className="absolute right-0.5 top-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
@@ -548,7 +560,8 @@ function Bloc({
             value={cours.roomId ?? ''}
             onChange={(e) => onSalle(e.target.value)}
             onClick={(e) => e.stopPropagation()}
-            className="max-w-14 rounded bg-white/90 px-1 text-[10px] text-black"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="max-w-14 rounded bg-white/95 px-1 text-[10px] text-black shadow"
             title="Salle"
           >
             <option value="">salle…</option>
@@ -558,7 +571,7 @@ function Bloc({
             type="button"
             title="Retirer"
             onClick={(e) => { e.stopPropagation(); onSupprimer(); }}
-            className="rounded bg-white/90 p-0.5 text-destructive"
+            className="rounded bg-white/95 p-0.5 text-destructive shadow"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -644,99 +657,104 @@ function Etat({ titre, lien, libelle }) {
 /* ------------------------------------------------------------ le canevas -- */
 
 /**
- * Le cadre de la grille : quels jours, de quand à quand, à quel pas.
+ * Le cadre de la grille, réglable SANS la quitter.
  *
- * `teachingDays` sert AUSSI au calendrier scolaire, qui retombait sur un
- * lundi–samedi présumé faute de savoir. Le dire ici évite qu'on se demande
- * pourquoi le calendrier change en réglant l'emploi du temps.
+ * « De 8 h à 17 h, lundi–vendredi » est ce qu'on veut changer EN REGARDANT la
+ * grille : on s'aperçoit qu'il manque une heure le soir en constatant qu'un
+ * bloc ne rentre pas. Derrière un bouton, il fallait ouvrir, régler, fermer,
+ * regarder — quatre gestes pour un réglage qu'on ajuste trois fois de suite.
+ *
+ * Chaque champ enregistre en le quittant : pas de bouton, parce qu'un bouton
+ * « Enregistrer » sur une barre de réglage se fait oublier, et l'école croit
+ * avoir changé la journée alors que rien n'est parti.
+ *
+ * `teachingDays` sert AUSSI au calendrier scolaire — un samedi retiré ici
+ * cesse d'y compter comme jour d'école. C'est écrit dans l'infobulle plutôt que
+ * découvert.
  */
-function CanevasDialog({ onClose }) {
-  const { data } = useCanevas();
+function BarreCanevas({ canevas, canWrite }) {
   const save = useSetCanevas();
-  const [form, setForm] = useState(null);
-  const v = form ?? data ?? {};
+  const [local, setLocal] = useState(null);
+  const v = local ?? canevas;
 
-  const set = (k, val) => setForm({ ...(form ?? data ?? {}), [k]: val });
-  const bascule = (iso) => {
-    const cur = v.teachingDays ?? [];
-    set('teachingDays', cur.includes(iso) ? cur.filter((x) => x !== iso) : [...cur, iso].sort());
+  const envoyer = (patch) => {
+    setLocal({ ...v, ...patch });
+    save.mutate(patch, {
+      onSuccess: () => setLocal(null),
+      onError: (e) => { setLocal(null); toast.error(e.message || 'Échec'); },
+    });
   };
 
-  const submit = () =>
-    save.mutate(
-      {
-        teachingDays: v.teachingDays,
-        dayStartTime: v.dayStartTime,
-        dayEndTime: v.dayEndTime,
-        slotMinutes: Number(v.slotMinutes),
-      },
-      {
-        onSuccess: () => { toast.success('Canevas enregistré'); onClose?.(); },
-        onError: (e) => toast.error(e.message || 'Échec'),
-      }
-    );
+  const bascule = (iso) => {
+    const cur = v.teachingDays ?? [];
+    const next = cur.includes(iso) ? cur.filter((x) => x !== iso) : [...cur, iso].sort();
+    if (!next.length) return toast.error('Il faut au moins un jour travaillé');
+    envoyer({ teachingDays: next });
+  };
 
   return (
-    <Dialog open onClose={onClose} className="max-w-md">
-      <DialogHeader
-        title="Canevas horaire"
-        description="Le cadre de la grille : quels jours, de quelle heure à quelle heure."
-      />
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/20 px-3 py-2 text-xs">
+      <span className="flex items-center gap-1.5 text-muted-foreground">
+        <Settings2 className="h-3.5 w-3.5" /> Canevas
+      </span>
 
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Jours travaillés</Label>
-          <div className="flex flex-wrap gap-1">
-            {JOURS.map((j) => (
-              <button
-                key={j.iso}
-                type="button"
-                onClick={() => bascule(j.iso)}
-                className={cn(
-                  'rounded-md border px-2.5 py-1 text-xs transition-colors',
-                  (v.teachingDays ?? []).includes(j.iso)
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border/60 hover:bg-muted/60'
-                )}
-              >
-                {j.court}
-              </button>
-            ))}
-          </div>
-          <p className="pt-1 text-xs text-muted-foreground">
-            Ils servent aussi au calendrier scolaire : un samedi retiré ici cesse d'y compter comme
-            jour d'école.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3">
-          <div className="space-y-1">
-            <Label className="text-xs">Début</Label>
-            <Input type="time" value={v.dayStartTime ?? '08:00'}
-              onChange={(e) => set('dayStartTime', e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Fin</Label>
-            <Input type="time" value={v.dayEndTime ?? '18:00'}
-              onChange={(e) => set('dayEndTime', e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Pas</Label>
-            <Select value={String(v.slotMinutes ?? 30)} onChange={(e) => set('slotMinutes', e.target.value)}>
-              {[5, 10, 15, 20, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
-            </Select>
-          </div>
-        </div>
+      <div
+        className="flex items-center gap-0.5"
+        title="Ces jours servent aussi au calendrier scolaire : un samedi retiré ici cesse d'y compter comme jour d'école."
+      >
+        {JOURS.map((j) => {
+          const on = (v.teachingDays ?? []).includes(j.iso);
+          return (
+            <button
+              key={j.iso}
+              type="button"
+              disabled={!canWrite}
+              onClick={() => bascule(j.iso)}
+              className={cn(
+                'rounded px-1.5 py-0.5 font-medium transition-colors',
+                on ? 'bg-primary text-primary-foreground' : 'text-muted-foreground/60 hover:bg-muted',
+                !canWrite && 'cursor-default'
+              )}
+            >
+              {j.court}
+            </button>
+          );
+        })}
       </div>
 
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={save.isPending}>
-          <X className="h-4 w-4" /> Annuler
-        </Button>
-        <Button onClick={submit} disabled={save.isPending}>
-          <Save className="h-4 w-4" /> {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="time"
+          disabled={!canWrite}
+          value={v.dayStartTime ?? '08:00'}
+          onChange={(e) => setLocal({ ...v, dayStartTime: e.target.value })}
+          onBlur={(e) => e.target.value !== canevas.dayStartTime && envoyer({ dayStartTime: e.target.value })}
+          className="rounded border border-border/60 bg-card px-1.5 py-0.5 tabular-nums"
+        />
+        <span className="text-muted-foreground">→</span>
+        <input
+          type="time"
+          disabled={!canWrite}
+          value={v.dayEndTime ?? '18:00'}
+          onChange={(e) => setLocal({ ...v, dayEndTime: e.target.value })}
+          onBlur={(e) => e.target.value !== canevas.dayEndTime && envoyer({ dayEndTime: e.target.value })}
+          className="rounded border border-border/60 bg-card px-1.5 py-0.5 tabular-nums"
+        />
+      </div>
+
+      <label className="flex items-center gap-1.5 text-muted-foreground">
+        pas
+        <select
+          disabled={!canWrite}
+          value={String(v.slotMinutes ?? 30)}
+          onChange={(e) => envoyer({ slotMinutes: Number(e.target.value) })}
+          className="rounded border border-border/60 bg-card px-1.5 py-0.5"
+        >
+          {[15, 20, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+        </select>
+      </label>
+
+      {save.isPending && <span className="text-muted-foreground">enregistrement…</span>}
+    </div>
   );
 }
