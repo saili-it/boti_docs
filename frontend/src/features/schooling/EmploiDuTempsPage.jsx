@@ -173,6 +173,9 @@ export default function EmploiDuTempsPage() {
   const posees = data?.minutesPosees ?? 0;
   const complet = totalRestant === 0 && dues > 0;
   const avancement = dues ? Math.round((posees / dues) * 100) : 0;
+  // Un manque se signale UNE fois, en bas de l'écran — pas sur chacune des
+  // vingt-sept cases, où il noierait les noms de matière qu'on vient lire.
+  const sansProf = cours.filter((c) => !c.employeeId).length;
 
   return (
     <div className="space-y-4">
@@ -238,18 +241,18 @@ export default function EmploiDuTempsPage() {
                 <p className="p-6 text-sm text-muted-foreground">Chargement…</p>
               ) : (
                 <div
-                  className="flex min-w-[700px] select-none flex-col"
-                  style={{ height: 'clamp(430px, calc(100vh - 300px), 900px)' }}
+                  className="flex min-w-[760px] select-none flex-col"
+                  style={{ height: 'clamp(560px, calc(100vh - 250px), 1100px)' }}
                 >
                   <div
                     className="grid shrink-0 border-b bg-muted/40"
-                    style={{ gridTemplateColumns: `56px repeat(${jours.length}, 1fr)` }}
+                    style={{ gridTemplateColumns: `48px repeat(${jours.length}, 1fr)` }}
                   >
                     <div />
                     {jours.map((j) => (
                       <div
                         key={j.iso}
-                        className="border-l px-2 py-2 text-center text-[13px] font-semibold tracking-tight"
+                        className="border-l px-2 py-2.5 text-center text-sm font-semibold tracking-tight"
                       >
                         {j.label}
                       </div>
@@ -258,7 +261,7 @@ export default function EmploiDuTempsPage() {
 
                   <div
                     className="relative grid min-h-0 flex-1"
-                    style={{ gridTemplateColumns: `56px repeat(${jours.length}, 1fr)` }}
+                    style={{ gridTemplateColumns: `48px repeat(${jours.length}, 1fr)` }}
                   >
                     {/* Le couloir des heures */}
                     <div className="relative bg-muted/15">
@@ -266,7 +269,7 @@ export default function EmploiDuTempsPage() {
                         cr.minutes % 60 === 0 ? (
                           <div
                             key={cr.startTime}
-                            className="absolute right-0 w-full -translate-y-1/2 pr-2 text-right text-[11px] font-semibold tabular-nums text-muted-foreground"
+                            className="absolute right-0 w-full -translate-y-1/2 pr-2 text-right text-xs font-semibold tabular-nums text-muted-foreground"
                             style={{ top: `${(i / grille.length) * 100}%` }}
                           >
                             {cr.startTime}
@@ -396,6 +399,20 @@ export default function EmploiDuTempsPage() {
         </div>
       )}
 
+      {sansProf > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {sansProf} cours sans enseignant — les unités de cette classe ne sont pas toutes
+            affectées.
+          </span>
+          <a href="/settings/affectation-prof"
+            className="whitespace-nowrap rounded-full border border-amber-400 bg-white px-3 py-1 text-xs font-medium">
+            Affecter les professeurs
+          </a>
+        </div>
+      )}
+
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Pendant le glissement, les cases vertes acceptent le bloc et les rouges le refusent.
@@ -476,16 +493,28 @@ function Colonne({
  * TEINTÉ, avec un filet plein à gauche, plutôt qu'un aplat saturé. Les unités
  * portent des couleurs vives ; trente aplats vifs côte à côte se battent entre
  * eux et l'œil ne trouve plus rien. Le filet suffit à reconnaître la matière, et
- * le texte reste lisible sans calcul de contraste.
+ * le texte reste lisible en noir sur clair.
+ *
+ * CE QU'IL AFFICHE DÉPEND DE SA HAUTEUR, et rien n'est jamais coupé en deux.
+ * La version précédente écrivait toujours trois lignes : sur un bloc d'une
+ * heure, la troisième dépassait et se coupait au milieu des caractères. Trois
+ * lignes tronquées valent moins qu'une seule entière.
+ *
+ * ET « SANS ENSEIGNANT » A DISPARU. Il s'affichait sur chaque bloc d'une classe
+ * non affectée — vingt-sept fois la même phrase, qui noyait les noms de
+ * matière qu'on venait lire. Un manque se signale une fois, en bas de l'écran,
+ * pas sur chaque case.
  */
 function Bloc({
   cours, top, hauteur, enConflit, conflits: cs, porteCelui, salles, canWrite,
   onPrendre, onLacher, onSupprimer, onSalle,
 }) {
   const couleur = cours.unite?.colorBg || '#64748b';
-  // Sous 7 % de la journée, il n'y a pas la place pour trois lignes ; en
-  // entasser trois en donne trois illisibles plutôt qu'une claire.
-  const court = hauteur < 7;
+  // Les seuils sont en pourcentage de la journée, mais pensés en lignes : sous
+  // ~45 px un bloc ne tient qu'un titre, sous ~65 px il tient un titre et une
+  // ligne de plus.
+  const place = hauteur >= 13 ? 3 : hauteur >= 8 ? 2 : 1;
+  const detail = [cours.employee?.lastName, cours.room?.name].filter(Boolean).join(' · ');
 
   return (
     <div
@@ -493,7 +522,7 @@ function Bloc({
       onDragStart={onPrendre}
       onDragEnd={onLacher}
       className={cn(
-        'group absolute inset-x-1 overflow-hidden rounded-lg py-1 pl-2 pr-1.5 text-[11px] leading-tight ring-1 transition-shadow',
+        'group absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg py-1 pl-2.5 pr-1.5 leading-snug ring-1 transition-shadow',
         canWrite && 'cursor-grab hover:shadow-md active:cursor-grabbing',
         enConflit ? 'ring-2 ring-destructive' : 'ring-black/5',
         porteCelui && 'opacity-30'
@@ -501,23 +530,26 @@ function Bloc({
       style={{
         top: `calc(${top}% + 2px)`,
         height: `calc(${hauteur}% - 4px)`,
-        background: teinte(couleur, 0.14),
-        borderLeft: `3px solid ${couleur}`,
+        background: teinte(couleur, 0.16),
+        borderLeft: `4px solid ${couleur}`,
       }}
       title={enConflit
         ? cs.map((x) => x.label).join('\n')
-        : `${cours.unite?.labelFr} · ${cours.startTime}–${cours.endTime}`}
+        : `${cours.unite?.labelFr} · ${cours.startTime}–${cours.endTime}${detail ? ` · ${detail}` : ''}`}
     >
-      <p className="truncate font-semibold text-foreground">{cours.unite?.labelFr}</p>
-      {!court && (
-        <>
-          <p className="truncate text-muted-foreground">
-            {cours.employee ? cours.employee.lastName : 'sans enseignant'}
-          </p>
-          <p className="truncate tabular-nums text-muted-foreground/80">
-            {cours.startTime}–{cours.endTime}{cours.room ? ` · ${cours.room.name}` : ''}
-          </p>
-        </>
+      <p className={cn(
+        'font-semibold text-foreground',
+        place >= 2 ? 'text-[13px]' : 'truncate text-xs'
+      )}>
+        {cours.unite?.labelFr}
+      </p>
+      {place >= 2 && (
+        <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+          {cours.startTime}–{cours.endTime}
+        </p>
+      )}
+      {place >= 3 && detail && (
+        <p className="truncate text-[11px] text-muted-foreground">{detail}</p>
       )}
 
       {canWrite && (
@@ -527,7 +559,7 @@ function Bloc({
             onChange={(e) => onSalle(e.target.value)}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className="max-w-14 rounded border border-border/60 bg-card px-1 text-[10px] shadow-sm"
+            className="max-w-16 rounded border border-border/60 bg-card px-1 text-[10px] shadow-sm"
             title="Salle"
           >
             <option value="">salle…</option>
@@ -537,7 +569,7 @@ function Bloc({
             type="button"
             title="Retirer"
             onClick={(e) => { e.stopPropagation(); onSupprimer(); }}
-            className="rounded border border-border/60 bg-card p-0.5 text-destructive shadow-sm"
+            className="rounded border border-border/60 bg-card p-1 text-destructive shadow-sm"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -565,8 +597,8 @@ function LigneReste({ reste, porte, canWrite, onPrendre, onLacher }) {
   return (
     <div
       className={cn(
-        'rounded-xl py-1.5 pl-2.5 pr-2 transition-opacity',
-        fini ? 'opacity-45' : 'hover:bg-muted/40'
+        'rounded-xl py-2 pl-3 pr-2 transition-opacity',
+        fini ? 'opacity-40' : 'hover:bg-muted/40'
       )}
       style={{
         borderLeft: `3px solid ${couleur}`,
@@ -574,7 +606,7 @@ function LigneReste({ reste, porte, canWrite, onPrendre, onLacher }) {
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[13px] font-medium">{reste.unite?.labelFr}</span>
+        <span className="truncate text-sm font-medium">{reste.unite?.labelFr}</span>
         <span className={cn(
           'shrink-0 text-[11px] font-semibold tabular-nums',
           fini ? 'text-emerald-700' : 'text-muted-foreground'
@@ -600,7 +632,7 @@ function LigneReste({ reste, porte, canWrite, onPrendre, onLacher }) {
                 })}
                 onDragEnd={onLacher}
                 className={cn(
-                  'cursor-grab select-none rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-sm transition-transform active:cursor-grabbing',
+                  'cursor-grab select-none rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm transition-transform active:cursor-grabbing',
                   tenu ? 'scale-95 opacity-40' : 'hover:-translate-y-0.5 hover:shadow'
                 )}
                 style={{ background: couleur }}
