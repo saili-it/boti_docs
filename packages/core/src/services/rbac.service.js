@@ -78,6 +78,10 @@ export const PERMISSION_ACTIONS = Object.freeze({
     label: 'Avoirs',
     hint: "Effacer une créance sans qu'un dirham entre : mois exonéré, service annulé, erreur de facturation. Le geste le plus lourd du module financier.",
   },
+  justify: {
+    label: 'Décider d’un justificatif',
+    hint: "Accepter ou refuser une demande de justification d'absence, avec son motif. Délibérément séparé de « Modifier » : celui qui saisit l'appel n'est pas celui qui décide si l'absence est excusée.",
+  },
   allClasses: {
     label: 'Toutes les classes',
     hint: "Voir et modifier TOUTES les classes de l'établissement. Sans elle, on ne voit que les classes où l'on enseigne — et un enseignant sans affectation ne voit RIEN, jamais tout. C'est la direction, la vie scolaire et le responsable pédagogique qui la détiennent.",
@@ -167,16 +171,23 @@ export const PERMISSION_CATALOG = Object.freeze([
     label: 'Matières & enseignement',
     actions: ['read', 'write'],
   },
-  // RÉSERVÉES — les modules Absences et Évaluations ne sont pas encore
-  // construits. Elles restent au catalogue parce que les rôles teacher et
-  // encadrant sont pré-configurés pour eux ; les retirer viderait ces rôles et
-  // il faudrait tout ré-attribuer à la livraison. `reserved` permet à l'écran
-  // des rôles de le dire, au lieu de laisser croire qu'une case cochée agit.
+  // L'appel est LIVRÉ : `reserved` est tombé, et les huit rôles qui
+  // détenaient `attendance:read` ouvrent enfin un écran.
   //
-  // `attendance` perdra son `reserved` à la livraison de la saisie d'absences,
-  // et gagnera alors deux actions : `allClasses` (voir au-delà de ses propres
-  // classes) et `justify` (décider d'une demande de justificatif).
-  { section: 'scolarite', resource: 'attendance', label: 'Absences', actions: ['read', 'write'], reserved: true },
+  // `justify` est séparée de `write` parce que ce sont deux métiers : le
+  // professeur saisit l'appel, le responsable pédagogique décide si l'absence
+  // est excusée. Les fondre donnerait à chaque enseignant le pouvoir d'effacer
+  // les absences de ses propres élèves.
+  //
+  // Pas de `attendance:allClasses` : le périmètre est UN concept, porté par
+  // `class:allClasses`. Les feuilles suivent les classes qu'on a le droit de
+  // voir — une seconde permission de périmètre aurait pu les contredire.
+  {
+    section: 'scolarite',
+    resource: 'attendance',
+    label: 'Absences',
+    actions: ['read', 'write', 'justify'],
+  },
   { section: 'scolarite', resource: 'evaluation', label: 'Évaluations', actions: ['read', 'write'], reserved: true },
   // discountAdmin: grant a remise marked "réservée à l'admin", and reduce the
   // services that only such a remise may touch. Deliberately NOT part of
@@ -248,6 +259,8 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'student:delete',
     'class:read',
     'class:allClasses',
+    'attendance:read',
+    'attendance:justify',
     'class:write',
     'class:delete',
     'preinscription:read',
@@ -356,6 +369,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'evaluation:write',
     'attendance:read',
     'attendance:write',
+    'attendance:justify',
   ],
   // Secrétariat : reçoit les familles, monte les dossiers, ne touche pas
   // à l'argent.
@@ -398,6 +412,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'enrollment:read',
     'attendance:read',
     'attendance:write',
+    'attendance:justify',
   ],
   // Le censeur arbitre la scolarité : il corrige un dossier et une classe.
   [ROLES.CENSEUR]: [
@@ -414,6 +429,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'evaluation:write',
     'attendance:read',
     'attendance:write',
+    'attendance:justify',
   ],
   // Contrôle les sorties : il lui faut reconnaître un élève et sa classe,
   // rien de plus.

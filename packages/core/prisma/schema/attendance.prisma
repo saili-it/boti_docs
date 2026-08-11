@@ -1,0 +1,179 @@
+// L'appel, séance par séance.
+//
+// ---------------------------------------------------------------------------
+// LA FEUILLE EST (COURS, DATE), ET NON (CLASSE, DATE, NUMÉRO DE SÉANCE).
+// ---------------------------------------------------------------------------
+//
+// L'emploi du temps existe désormais, et il porte déjà tout : la classe, la
+// matière, l'horaire et LE PROFESSEUR. Identifier la feuille par le cours fait
+// donc tomber trois saisies — qui doit l'appel se déduit, la matière arrive
+// seule, et « quelles feuilles manquent aujourd'hui » se calcule en croisant
+// les jours d'école avec les cours de ce jour-là.
+//
+// Un ordinal (« séance 2 ») aurait obligé à redire tout cela à la main, et à
+// tenir une grille de séances en parallèle de l'emploi du temps — deux sources
+// pour la même journée, qui divergeraient à la première modification.
+//
+// ---------------------------------------------------------------------------
+// ON N'ÉCRIT QUE L'EXCEPTION.
+// ---------------------------------------------------------------------------
+//
+// 800 élèves × 180 jours × 6 séances = 864 000 lignes par an et par école pour
+// écrire « rien à signaler » dans 95 % des cas. À 5 % d'absentéisme, ~43 000.
+// « Présent » se DÉDUIT : l'effectif de la feuille moins ses exceptions. Même
+// raisonnement que `recouvrement` sur les impayés, qui ne sont jamais un
+// drapeau en base.
+
+/// Une feuille d'appel : un cours, un jour.
+model RollCall {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+
+  /// Le cours de l'emploi du temps. NULLABLE et `SetNull` : supprimer un cours
+  /// ne doit pas effacer les absences qu'on y a saisies. C'est de l'histoire,
+  /// et elle survit à la grille — d'où les libellés recopiés juste en dessous.
+  coursId String?
+
+  /// Le jour, épinglé à minuit UTC. Une DATE, jamais un instant : « le 12
+  /// septembre » ne change pas de valeur selon le fuseau de qui la lit.
+  date DateTime
+
+  /// La classe, et son nom AU MOMENT DE L'APPEL. Supprimer une classe ne doit
+  /// pas rendre illisible l'année d'absences qu'on y a saisie — même montage
+  /// que `Expense.rubriqueLabel`.
+  classId    String?
+  classLabel String
+
+  /// La matière et le professeur, recopiés pour la même raison : la feuille de
+  /// septembre doit encore dire « Arabe · FAHINE ASSIA » après son départ.
+  uniteLabel   String
+  uniteColorBg String?
+  teacherId    String?
+  teacherLabel String?
+
+  /// L'horaire de la séance, recopié. Déplacer un cours au mardi ne doit pas
+  /// réécrire l'heure des appels déjà faits le lundi.
+  weekday   Int
+  startTime String
+  endTime   String
+
+  /// L'effectif ATTENDU, figé à la saisie. Le recalculer réécrirait l'histoire :
+  /// « 3 absents sur 22 » doit rester sur 22 après deux départs en janvier.
+  expectedCount Int
+
+  /// Qui a fait l'appel, et quand. Le libellé est recopié : le compte peut être
+  /// supprimé, la responsabilité reste.
+  takenById    String?
+  takenByLabel String
+  takenAt      DateTime @default(now())
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  cours        Cours?       @relation(fields: [coursId], references: [id], onDelete: SetNull)
+  class        Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  takenBy      User?        @relation("RollCallTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
+
+  entries AttendanceEntry[]
+
+  /// Une seule feuille par séance et par jour. Refaire l'appel MET À JOUR la
+  /// feuille au lieu d'en créer une seconde — sans quoi deux appels du même
+  /// cours donneraient deux effectifs et deux vérités.
+  @@unique([coursId, date])
+  @@index([schoolId, date])
+  @@index([schoolId, academicYearId, classId, date])
+  @@index([schoolId, teacherId, date])
+  @@map("roll_calls")
+}
+
+/// Une exception : cet élève n'était pas là, ou pas à l'heure.
+model AttendanceEntry {
+  id         String @id @default(cuid())
+  schoolId   String
+  rollCallId String
+
+  /// L'élève est OBLIGATOIRE : l'absence appartient à la personne, qui survit
+  /// à une réinscription. L'inscription, elle, est le lien vivant vers la
+  /// classe et l'année — utile, mais pas porteur de l'identité.
+  studentId    String
+  enrollmentId String?
+
+  /// La date, RECOPIÉE de la feuille. « Les absences de cet élève sur le
+  /// trimestre » est LA requête chaude, et une jointure ne s'indexe pas
+  /// composée. En contrepartie la date d'une feuille est immuable : une feuille
+  /// mal datée se supprime et se refait.
+  date DateTime
+
+  /// « absent » ou « retard » — vocabulaire en code, jamais en enum Prisma :
+  /// une migration pour ajouter un motif serait absurde.
+  kind String
+
+  /// Les minutes de retard, quand c'en est un.
+  minutes Int?
+
+  /// ORTHOGONAL à `kind` : un retard se justifie comme une absence. Justifier
+  /// déplace la ligne entre deux compteurs, ça n'en retire pas une au total.
+  justified         Boolean   @default(false)
+  justifiedAt       DateTime?
+  justifiedById     String?
+  justifiedByLabel  String?
+  justificationNote String?
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  rollCall   RollCall    @relation(fields: [rollCallId], references: [id], onDelete: Cascade)
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  requests JustificationRequest[]
+
+  /// Un élève n'a qu'une ligne par feuille : absent ET en retard à la même
+  /// séance n'a pas de sens, et deux lignes le compteraient deux fois.
+  @@unique([rollCallId, studentId])
+  @@index([schoolId, studentId, date])
+  @@index([schoolId, date, justified])
+  @@map("attendance_entries")
+}
+
+/// Une demande de justification, et la décision du responsable pédagogique.
+///
+/// Séparée de l'absence parce qu'une décision a un auteur, une date et un motif
+/// — et parce qu'un refus doit rester lisible. Basculer `justified` sans garder
+/// la demande effacerait qui a décidé quoi, et sur quel argument.
+model JustificationRequest {
+  id       String @id @default(cuid())
+  schoolId String
+  entryId  String
+
+  /// `pending` · `accepted` · `refused` — en code, jamais en enum Prisma.
+  state String @default("pending")
+
+  reason          String
+  submittedById   String?
+  submittedByLabel String
+  submittedAt     DateTime @default(now())
+
+  decidedById    String?
+  decidedByLabel String?
+  decidedAt      DateTime?
+  decisionNote   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  entry  AttendanceEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, state, submittedAt])
+  @@index([entryId])
+  @@map("justification_requests")
+}

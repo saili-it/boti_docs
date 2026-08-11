@@ -115,6 +115,9 @@ model School {
 
   @@index([groupId])
   @@map("schools")
+  rollCalls        RollCall[]
+  attendanceEntries AttendanceEntry[]
+  justificationRequests JustificationRequest[]
 }
 
 // A bank account belonging to an établissement (Comptes bancaires).

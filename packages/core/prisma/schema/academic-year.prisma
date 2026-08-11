@@ -36,6 +36,7 @@ model AcademicYear {
   // A label ("2025/2026") is unique per établissement — enables safe auto-create.
   @@unique([schoolId, label])
   @@map("academic_years")
+  rollCalls RollCall[]
 }
 
 // Concrete period rows per (année, cycle) — evaluations FK to them. GENERATED

@@ -16,7 +16,8 @@
     "./hr": "./src/hr/index.js",
     "./affectation": "./src/affectation/index.js",
     "./edt": "./src/edt/index.js",
-    "./perimetre": "./src/perimetre/index.js"
+    "./perimetre": "./src/perimetre/index.js",
+    "./appel": "./src/appel/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"

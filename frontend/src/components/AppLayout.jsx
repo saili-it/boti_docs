@@ -18,6 +18,8 @@ import {
   Baby,
   ClipboardList,
   CalendarRange,
+  ClipboardCheck,
+  ListChecks,
   Clock,
   Wand2,
   FileText,
@@ -59,6 +61,11 @@ const TOP_LINKS = [
   { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
   // Écran de TRAVAIL : on y revient toute l'année, pas une fois à la rentrée.
   { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
+  // L'appel est le geste QUOTIDIEN du produit — six fois par jour et par
+  // classe, là où la finance est mensuelle. Il ouvre enfin les droits que huit
+  // rôles détenaient sans qu'ils mènent à un écran.
+  { to: '/absences', label: 'Appel', icon: ClipboardCheck, perm: 'attendance:read' },
+  { to: '/absences/suivi', label: 'Suivi des absences', icon: ListChecks, perm: 'attendance:read' },
 ];
 
 /**

@@ -63,4 +63,5 @@ model Cours {
   @@index([schoolId, academicYearId, employeeId, weekday])
   @@index([schoolId, academicYearId, roomId, weekday])
   @@map("cours")
+  rollCalls RollCall[]
 }

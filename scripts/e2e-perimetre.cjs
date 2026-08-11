@@ -61,6 +61,7 @@ const statut = async (p, o) => (await brut(p, o)).status;
   const jetonAdmin = T;
   const year = (await call('/academic-years')).academicYears.find((y) => y.isCurrent);
 
+
   /* ------------------------------------------------------ purge d'entrée -- */
   for (const s of (await call('/students')).students ?? []) {
     if (s.firstName?.includes(MARK)) {
@@ -207,6 +208,21 @@ const statut = async (p, o) => (await brut(p, o)).status;
     })).token;
   };
   await connecter('zz-perim-prof@boti.test');
+
+  /* ---------------------------------------------------- le prérequis, dit --
+     Le rôle « Professeur » se configure PAR ÉTABLISSEMENT depuis l'écran des
+     rôles. Qu'on lui retire « teaching:read » sur l'école où ce script tourne,
+     et l'emploi du temps répond 403 — un échec qui ressemble alors à un défaut
+     de périmètre alors qu'il n'en est pas un. Nommé ici, il se diagnostique en
+     une ligne au lieu d'une heure. */
+  const droitsProf = (await call('/auth/me')).permissions ?? [];
+  for (const requis of ['class:read', 'student:read', 'teaching:read']) {
+    check(
+      `prérequis — le rôle Professeur détient ${requis} sur cette école`,
+      droitsProf.includes(requis),
+      true
+    );
+  }
 
   const sesClasses = (await call('/classes')).classes ?? [];
   const sesIds = sesClasses.map((c) => c.id);

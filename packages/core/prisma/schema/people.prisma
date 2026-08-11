@@ -35,6 +35,7 @@ model User {
 
   @@index([employeeId])
   @@map("users")
+  rollCallsTaken RollCall[] @relation("RollCallTakenBy")
 }
 
 // A user's membership in an établissement, with the role they hold THERE.
@@ -127,6 +128,7 @@ model Student {
   @@unique([schoolId, matricule])
   @@index([schoolId])
   @@map("students")
+  attendanceEntries AttendanceEntry[]
 }
 
 // A tuteur (guardian) link: a Student ↔ Parent relation carrying the guardian's
