@@ -119,6 +119,9 @@ const WORK_GROUPS = [
     label: 'Ressources humaines',
     icon: Users,
     items: [
+      // Avant la liste générale : c'est celle qu'on ouvre le plus, et elle
+      // porte les colonnes qui n'ont de sens que pour un enseignant.
+      { to: '/rh/enseignants', label: "Base d'enseignants", icon: GraduationCap, perm: 'employee:read' },
       { to: '/employees', label: 'Employés', icon: Users, perm: 'employee:read' },
       // Le référentiel des métiers vit AVEC les employés, pas dans la
       // pédagogie : c'est le vocabulaire des fiches RH, et on y revient en

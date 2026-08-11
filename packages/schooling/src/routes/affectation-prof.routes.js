@@ -34,6 +34,10 @@ export default async function affectationProfRoutes(fastify) {
   fastify.get('/candidats', canRead, async (r) =>
     affectationProfService.candidates(scope(r), candidatesQuery.parse(r.query)));
 
+  /** La base d'enseignants : qui enseigne, à quelles classes, quelles matières. */
+  fastify.get('/enseignants', canRead, async (r) =>
+    affectationProfService.listTeachers(scope(r), overviewQuery.partial().parse(r.query)));
+
   /** Le service d'un professeur : ses classes, ses unités, son total. */
   fastify.get('/enseignant', canRead, async (r) =>
     affectationProfService.getTeacher(scope(r), teacherQuery.parse(r.query)));

@@ -14,6 +14,11 @@ model User {
   role       String // default/home role (FK to roles.name); per-école role lives in UserSchool
   isActive   Boolean  @default(true)
   employeeId String? // the person this login belongs to (an emp may have many users)
+  // Dernière connexion réussie. NULL = jamais connecté, et c'est une réponse
+  // utile : une école qui ouvre trente comptes en septembre veut savoir en
+  // novembre lesquels n'ont jamais servi. Y mettre la date de création par
+  // défaut ferait passer trente comptes dormants pour trente comptes actifs.
+  lastLoginAt DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

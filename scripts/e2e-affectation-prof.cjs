@@ -294,6 +294,12 @@ async function call(path, opts = {}) {
     method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: 1 }),
   });
 
+  // Le compte AVANT : d'autres professeurs de l'école peuvent déjà dépasser un
+  // plafond de 1, et une valeur absolue serait une assertion sur l'état du
+  // monde plutôt que sur le code. C'est l'ÉCART qui prouve quelque chose.
+  const surchargeAvant = (await call(`/affectation-prof/apercu?academicYearId=${year.id}`))
+    .professeursEnSurcharge;
+
   // Une seconde classe pour le même professeur : il passe à 2, au-delà de 1.
   const classe2 = (await call('/classes', {
     method: 'POST',
@@ -325,7 +331,11 @@ async function call(path, opts = {}) {
   check('… et le même dépassement', svcSurcharge.depassementClasses, true);
 
   const ap0 = await call(`/affectation-prof/apercu?academicYearId=${year.id}`);
-  check('l’aperçu compte les professeurs en surcharge', ap0.professeursEnSurcharge, 1);
+  check(
+    'notre professeur s’ajoute au compte des surcharges',
+    ap0.professeursEnSurcharge - surchargeAvant,
+    1
+  );
 
   // SIGNALÉ, JAMAIS BLOQUANT : on peut encore affecter par-dessus la règle.
   const encore = await call('/affectation-prof', {

@@ -301,6 +301,95 @@ export const affectationProfService = {
     });
   },
 
+  /**
+   * La base d'enseignants : qui enseigne, à quelles classes, quelles matières.
+   *
+   * Un écran à part de la liste du personnel, et c'est justifié : « quelles
+   * classes ? », « quelles matières ? », « combien d'heures ? » n'ont aucun sens
+   * pour une secrétaire ou un agent de sortie, et les afficher pour tout le
+   * monde donnerait quatre colonnes vides sur cinq lignes.
+   *
+   * Les classes sont rendues NOMMÉES, pas comptées. « 4 classes » oblige à
+   * ouvrir la fiche pour savoir lesquelles ; c'est l'écran qui décide de
+   * replier au-delà d'un certain nombre, parce que lui seul sait la place dont
+   * il dispose.
+   */
+  async listTeachers(scope, { academicYearId } = {}) {
+    const employees = await prisma.employee.findMany({
+      where: { schoolId: scope, status: 'active', type: 'teacher' },
+      select: {
+        ...EMPLOYEE_SELECT,
+        email: true,
+        phone: true,
+        posteLabel: true,
+        isActive: true,
+        // La dernière connexion vit sur le COMPTE, pas sur la personne : un
+        // employé peut en avoir plusieurs, et c'est la plus récente qui dit
+        // s'il se sert du produit.
+        users: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+    });
+    if (!employees.length) return { teachers: [], count: 0 };
+
+    const [assignments, maquette] = await Promise.all([
+      prisma.teachingAssignment.findMany({
+        where: { schoolId: scope, ...(academicYearId ? { academicYearId } : {}) },
+        include: {
+          class: { select: { id: true, displayName: true, levelId: true } },
+          unite: { select: { id: true, labelFr: true, colorBg: true } },
+        },
+      }),
+      prisma.maquetteHoraire.findMany({
+        where: { schoolId: scope, ...(academicYearId ? { academicYearId } : {}) },
+        select: { levelId: true, uniteId: true, heures: true },
+      }),
+    ]);
+    const heuresDe = new Map(maquette.map((m) => [`${m.levelId}|${m.uniteId}`, m.heures]));
+
+    const parEmploye = new Map();
+    for (const a of assignments) {
+      const acc = parEmploye.get(a.employeeId)
+        ?? { classes: new Map(), unites: new Map(), heures: 0 };
+      acc.classes.set(a.classId, a.class);
+      acc.unites.set(a.uniteId, a.unite);
+      acc.heures += heuresDe.get(`${a.class.levelId}|${a.uniteId}`) ?? 0;
+      parEmploye.set(a.employeeId, acc);
+    }
+
+    const plafond = await maxClasses(scope);
+
+    const teachers = employees.map((e) => {
+      const acc = parEmploye.get(e.id) ?? { classes: new Map(), unites: new Map(), heures: 0 };
+      const shaped = shape(e);
+      const comptes = e.users ?? [];
+      // La plus récente des connexions de ses comptes. `null` veut dire
+      // « jamais », ce qui n'est pas la même chose qu'« aucun compte ».
+      const derniere = comptes
+        .map((u) => u.lastLoginAt)
+        .filter(Boolean)
+        .sort()
+        .at(-1) ?? null;
+
+      return {
+        ...shaped,
+        users: undefined,
+        classes: [...acc.classes.values()],
+        // Les matières ENSEIGNÉES viennent des affectations ; celles DÉCLARÉES
+        // viennent de sa fiche. Les deux se rejoignent normalement, et l'écart
+        // est justement ce qu'on veut voir.
+        unitesEnseignees: [...acc.unites.values()],
+        heuresAffectees: round2(acc.heures),
+        comptes: comptes.length,
+        derniereConnexion: derniere,
+        jamaisConnecte: comptes.length > 0 && !derniere,
+        depassementClasses: plafond != null && acc.classes.size > plafond,
+      };
+    });
+
+    return { teachers, count: teachers.length, maxClassesPerTeacher: plafond };
+  },
+
   /** Lire et écrire la règle — elle vit sur l'école, elle se règle ici. */
   async getRegle(scope) {
     return { maxClassesPerTeacher: await maxClasses(scope) };
@@ -324,7 +413,11 @@ export const affectationProfService = {
   async getTeacher(scope, { employeeId, academicYearId }) {
     const emp = await prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { ...EMPLOYEE_SELECT, schoolId: true },
+      select: {
+        ...EMPLOYEE_SELECT,
+        schoolId: true,
+        users: { select: { id: true, email: true, isActive: true, lastLoginAt: true } },
+      },
     });
     if (!emp) throw new NotFoundError('Employé introuvable');
     if (emp.schoolId !== scope) {

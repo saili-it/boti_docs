@@ -157,3 +157,18 @@ export function useSetMatieres() {
     },
   });
 }
+
+/**
+ * La base d'enseignants : qui enseigne, à quelles classes, quelles matières.
+ *
+ * Servie par le module d'affectation, qui seul sait croiser classes, unités et
+ * maquette. La clé est celle de l'affectation : poser un professeur sur une
+ * classe change cette liste, et une clé à part l'aurait laissée périmée.
+ */
+export function useEnseignants(params) {
+  return useQuery({
+    queryKey: ['/affectation-prof', 'enseignants', params || {}],
+    enabled: !!params?.academicYearId,
+    queryFn: () => api.get(`/affectation-prof/enseignants${qs(params)}`),
+  });
+}
