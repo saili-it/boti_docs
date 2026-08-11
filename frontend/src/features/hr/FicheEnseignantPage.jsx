@@ -250,6 +250,7 @@ export default function FicheEnseignantPage() {
               canevas={edt?.canevas}
               cours={cours}
               disponibilites={edt?.disponibilites ?? []}
+              disponibilitesRequises={edt?.disponibilitesRequises ?? false}
               hauteur="58vh"
             />
           )}

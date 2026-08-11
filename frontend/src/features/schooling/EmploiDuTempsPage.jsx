@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   CalendarRange, Trash2, AlertTriangle, Check, Info, MousePointerClick, X, Save, Clock,
 } from 'lucide-react';
@@ -109,7 +110,13 @@ export default function EmploiDuTempsPage() {
 
   const { data: apercu } = useAffectationApercu(yearId ? { academicYearId: yearId } : undefined);
   const classes = apercu?.classes ?? [];
-  const [classId, setClassId] = useState('');
+
+  // La classe est dans l'ADRESSE, pas seulement dans l'état : on arrive ici
+  // depuis la séance d'un enseignant, et retomber sur la première classe de la
+  // liste obligerait à retrouver la bonne à la main. L'adresse se partage aussi.
+  const [params, setParams] = useSearchParams();
+  const classId = params.get('classId') ?? '';
+  const setClassId = (id) => setParams(id ? { classId: id } : {}, { replace: true });
   const active = classes.find((c) => c.id === classId) ?? classes[0];
 
   const { data, isLoading } = useEdtClasse(

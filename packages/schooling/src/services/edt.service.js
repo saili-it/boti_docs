@@ -298,7 +298,7 @@ export const edtService = {
       throw new ForbiddenError("L'employé appartient à un autre établissement");
     }
 
-    const [canevas, cours, dispos] = await Promise.all([
+    const [canevas, cours, dispos, contrainte] = await Promise.all([
       canevasDe(scope),
       prisma.cours.findMany({
         where: { schoolId: scope, academicYearId, employeeId },
@@ -306,9 +306,19 @@ export const edtService = {
         orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
       }),
       disposDe(scope, employeeId, academicYearId),
+      contrainteContrat(scope, employeeId),
     ]);
 
-    return { employee: emp, canevas, cours, disponibilites: dispos ?? [] };
+    // Une liste vide se lit dans les deux sens selon le contrat : un permanent
+    // est là toute la semaine, un vacataire n'a rien déclaré. L'écran ne peut
+    // pas trancher seul, donc on le lui dit.
+    return {
+      employee: emp,
+      canevas,
+      cours,
+      disponibilites: dispos ?? [],
+      disponibilitesRequises: contrainte.disponibilitesRequises,
+    };
   },
 
   /** La grille d'une salle — qui l'occupe, et quand elle est libre. */

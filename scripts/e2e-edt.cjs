@@ -379,6 +379,15 @@ async function call(path, opts = {}) {
 
   const vueProf = await call(`/edt/enseignant?employeeId=${prof.id}&academicYearId=${year.id}`);
   check('la grille du professeur croise ses classes', vueProf.cours?.length >= 3, true);
+  // Sans ce drapeau, la fiche d'une séance ne peut pas distinguer « rien à
+  // déclarer » (permanent) de « rien de saisi » (vacataire), et se tairait
+  // exactement là où il faut alerter.
+  check(
+    'la vue enseignant dit si le contrat exige les disponibilités',
+    typeof vueProf.disponibilitesRequises,
+    'boolean'
+  );
+  check('un permanent ne les exige pas', vueProf.disponibilitesRequises, false);
 
   const salles = await call('/edt/salles');
   check('les salles sont servies pour la palette', Array.isArray(salles.rooms), true);

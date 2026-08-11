@@ -1,6 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import {
+  CalendarRange, Clock, DoorOpen, StickyNote, Users, CheckCircle2, AlertTriangle, X,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { creneaux, minutes } from '@boti/core/edt';
+import { creneaux, minutes, conflits } from '@boti/core/edt';
 
 /**
  * La semaine d'un enseignant, toutes classes confondues.
@@ -18,6 +24,11 @@ import { creneaux, minutes } from '@boti/core/edt';
  * Extraite parce que deux écrans l'affichent — la fiche enseignant et l'onglet
  * de la fiche employé. Recopiée, l'une des deux aurait fini par montrer autre
  * chose que l'autre.
+ *
+ * Un bloc S'OUVRE : celui d'une séance courte ne tient que la classe, et le
+ * reste — salle, note, durée — n'a nulle part où s'écrire. La fiche est en
+ * CONSULTATION et renvoie vers l'emploi du temps de la classe pour modifier,
+ * parce que c'est là qu'on voit ce qu'un déplacement bouscule.
  */
 
 const JOURS = [
@@ -30,6 +41,10 @@ const JOURS = [
   { iso: 7, label: 'Dimanche', court: 'Dim' },
 ];
 
+const hm = (m) => (m % 60
+  ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`
+  : `${m / 60} h`);
+
 /** Le texte lisible sur un fond donné — un rouge sombre veut du blanc. */
 const encre = (bg, choisie) => {
   if (choisie) return choisie;
@@ -39,7 +54,12 @@ const encre = (bg, choisie) => {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111827' : '#ffffff';
 };
 
-export default function SemaineEnseignant({ canevas, cours = [], disponibilites = [], hauteur = '60vh' }) {
+export default function SemaineEnseignant({
+  canevas, cours = [], disponibilites = [], hauteur = '60vh',
+  disponibilitesRequises = false,
+}) {
+  const navigate = useNavigate();
+  const [ouvert, setOuvert] = useState(null);
   const grille = useMemo(() => (canevas ? creneaux(canevas) : []), [canevas]);
   const jours = JOURS.filter((j) => (canevas?.teachingDays ?? []).includes(j.iso));
 
@@ -127,16 +147,18 @@ export default function SemaineEnseignant({ canevas, cours = [], disponibilites 
                   const h = pct(minutes(c.endTime)) - pct(minutes(c.startTime));
                   const bg = c.unite?.colorBg || '#64748b';
                   return (
-                    <div
+                    <button
                       key={c.id}
-                      className="absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg px-2 py-1 text-[11px] leading-snug ring-1 ring-white/25"
+                      type="button"
+                      onClick={() => setOuvert(c)}
+                      className="absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg px-2 py-1 text-left text-[11px] leading-snug ring-1 ring-white/25 transition hover:ring-2 hover:ring-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground"
                       style={{
                         top: `calc(${pct(minutes(c.startTime))}% + 2px)`,
                         height: `calc(${h}% - 4px)`,
                         background: bg,
                         color: encre(bg, c.unite?.colorText),
                       }}
-                      title={`${c.unite?.labelFr} · ${c.class?.displayName} · ${c.startTime}–${c.endTime}${c.room ? ` · ${c.room.name}` : ''}`}
+                      title="Ouvrir la séance"
                     >
                       {/* La CLASSE en premier : sur la vue d'un enseignant,
                           c'est ce qui change d'un bloc à l'autre. Son propre
@@ -148,13 +170,119 @@ export default function SemaineEnseignant({ canevas, cours = [], disponibilites 
                           {c.startTime}–{c.endTime}{c.room ? ` · ${c.room.name}` : ''}
                         </p>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             );
           })}
         </div>
+      </div>
+
+      {ouvert && (
+        <FicheSeance
+          cours={ouvert}
+          disponibilites={disponibilites}
+          disponibilitesRequises={disponibilitesRequises}
+          canevas={canevas}
+          onClose={() => setOuvert(null)}
+          onOuvrirClasse={() => navigate(`/emploi-du-temps?classId=${ouvert.classId}`)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * La séance, en CONSULTATION.
+ *
+ * Elle ne se modifie pas ici : le bouton mène à l'emploi du temps de la classe,
+ * où l'on voit ce qu'un déplacement libère et ce qu'il bouscule.
+ *
+ * CE QU'ELLE APPORTE de plus que le bloc : la vérification que le cours tombe
+ * dans les heures déclarées. Les disponibilités se saisissent APRÈS que les
+ * cours sont posés aussi souvent qu'avant ; rétrécir une semaine laisse alors
+ * des cours dehors, et rien ne le signalait — le conflit n'était calculé qu'au
+ * moment de POSER. Il l'est ici avec la MÊME fonction.
+ */
+function FicheSeance({
+  cours, disponibilites, disponibilitesRequises, canevas, onClose, onOuvrirClasse,
+}) {
+  const duree = minutes(cours.endTime) - minutes(cours.startTime);
+  const jour = JOURS.find((j) => j.iso === cours.weekday);
+  const couleur = cours.unite?.colorBg || '#64748b';
+
+  // Seules les disponibilités sont regardées ici. Les occupations de classe et
+  // de salle appartiennent à la grille d'où vient le cours ; cette vue n'en
+  // montre qu'une partie, et signaler « salle libre » sur une vue qui ignore
+  // les autres classes serait mentir par omission.
+  const dehors = conflits(cours, { canevas, disponibilites, disponibilitesRequises })
+    .filter((c) => c.type === 'hors-disponibilite' || c.type === 'disponibilites-non-saisies');
+
+  return (
+    <Dialog open onClose={onClose} className="max-w-md">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="mt-0.5 h-10 w-1.5 shrink-0 rounded-full" style={{ background: couleur }} />
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-bold tracking-tight">
+            {cours.unite?.labelFr ?? 'Séance'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {jour?.label} · {cours.startTime}–{cours.endTime} · {hm(duree)}
+          </p>
+        </div>
+      </div>
+
+      {!!dehors.length && (
+        <div className="mb-4 space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          <span className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-3.5 w-3.5" /> Hors des heures déclarées
+          </span>
+          {dehors.map((c, i) => <p key={i}>{c.label}</p>)}
+          <p className="opacity-80">
+            Ce cours a probablement été posé avant que sa semaine ne soit restreinte.
+          </p>
+        </div>
+      )}
+
+      <div className="space-y-2.5 text-sm">
+        <Ligne icone={Users} titre="Classe">{cours.class?.displayName ?? '—'}</Ligne>
+        <Ligne icone={Clock} titre="Horaire">
+          {cours.startTime} → {cours.endTime} ({hm(duree)})
+        </Ligne>
+        <Ligne icone={DoorOpen} titre="Salle">
+          {cours.room?.name ?? <span className="text-muted-foreground">Aucune salle</span>}
+        </Ligne>
+        {cours.note && <Ligne icone={StickyNote} titre="Note">{cours.note}</Ligne>}
+        {!dehors.length && !!(disponibilites ?? []).length && (
+          <p className="flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            Dans ses heures déclarées disponibles.
+          </p>
+        )}
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          <X className="h-4 w-4" /> Fermer
+        </Button>
+        <Button onClick={onOuvrirClasse}>
+          <CalendarRange className="h-4 w-4" /> Emploi du temps de {cours.class?.displayName}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+function Ligne({ icone: Icone, titre, children }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Icone className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {titre}
+        </p>
+        <p className="truncate">{children}</p>
       </div>
     </div>
   );

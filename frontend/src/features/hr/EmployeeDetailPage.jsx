@@ -647,6 +647,7 @@ function EdtTab({ employee }) {
             canevas={data?.canevas}
             cours={cours}
             disponibilites={data?.disponibilites ?? []}
+            disponibilitesRequises={data?.disponibilitesRequises ?? false}
           />
         </CardContent>
       </Card>
