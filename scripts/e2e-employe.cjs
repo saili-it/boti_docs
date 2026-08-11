@@ -53,10 +53,15 @@ async function call(path, opts = {}) {
 
   const seeded = await call('/postes');
   check('le référentiel est pré-rempli par la migration', seeded.count > 10, true);
+  // Sur la FAMILLE et non sur un libellé : une école renomme ses postes comme
+  // elle veut — celle-ci a déjà transformé « Professeur » en « Ensienant » — et
+  // une assertion sur le texte échoue alors sans qu'aucun code n'ait bougé. Ce
+  // qui compte est qu'il existe un poste de nature enseignante, sans quoi
+  // personne ne peut recevoir de classe.
   check(
-    'et « Professeur » y est de famille enseignante',
-    seeded.postes.find((p) => p.label === 'Professeur')?.family,
-    'teacher'
+    'il existe au moins un poste de nature enseignante',
+    seeded.postes.some((p) => p.family === 'teacher'),
+    true
   );
 
   // Une matière, pour que « professeur d'arabe » soit autre chose qu'une chaîne.
