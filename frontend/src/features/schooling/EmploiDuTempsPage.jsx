@@ -1,8 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  CalendarRange, Trash2, AlertTriangle, Check, Info, MousePointerClick,
+  CalendarRange, Trash2, AlertTriangle, Check, Info, MousePointerClick, X, Save, Clock,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -10,11 +13,12 @@ import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
 import { creneaux, conflits, minutes, hhmm } from '@boti/core/edt';
+import { proposables } from '@boti/core/affectation';
 import {
   useEdtClasse, useSetCanevas, useSalles,
   useCreerCours, useMajCours, useRetirerCours,
 } from './edt.api';
-import { useAffectationApercu } from './affectation-prof.api';
+import { useAffectationApercu, useCandidats } from './affectation-prof.api';
 
 /**
  * L'emploi du temps — on glisse les blocs sur la grille.
@@ -116,6 +120,10 @@ export default function EmploiDuTempsPage() {
   const maj = useMajCours();
   const retirer = useRetirerCours();
 
+  // La séance ouverte en fiche. Le glisser-déposer et le clic partagent le
+  // même bloc : un `ref` distingue les deux, sans quoi tout déplacement
+  // finirait par ouvrir la fiche en lâchant.
+  const [ouvert, setOuvert] = useState(null);
   const [porte, setPorte] = useState(null);
   const [cible, setCible] = useState(null);
   const derniereCible = useRef(null);
@@ -333,14 +341,7 @@ export default function EmploiDuTempsPage() {
                           colorBg: c.unite?.colorBg,
                         })}
                         onLacher={lacher}
-                        onSupprimer={(c) => retirer.mutate(c.id, {
-                          onSuccess: () => toast.success('Cours retiré'),
-                          onError: (e) => toast.error(e.message || 'Échec'),
-                        })}
-                        onSalle={(c, roomId) => maj.mutate(
-                          { id: c.id, roomId: roomId || null },
-                          { onError: (e) => toast.error(e.message || 'Échec') }
-                        )}
+                        onOuvrir={setOuvert}
                       />
                     ))}
 
@@ -441,9 +442,38 @@ export default function EmploiDuTempsPage() {
 
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Pendant le glissement, les cases vertes acceptent le bloc et les rouges le refusent.
-        L'enseignant est repris de l'affectation de la classe.
+        Cliquez une séance pour l'ouvrir. Pendant le glissement, les cases vertes acceptent le
+        bloc et les rouges le refusent.
       </p>
+
+      {ouvert && (
+        <SeanceDialog
+          cours={cours.find((c) => c.id === ouvert.id) ?? ouvert}
+          conflits={conflitsPar.get(ouvert.id) ?? []}
+          canevas={canevas}
+          jours={jours}
+          salles={salles}
+          reste={reste}
+          academicYearId={yearId}
+          canWrite={canWrite}
+          onClose={() => setOuvert(null)}
+          onSave={(patch) => maj.mutate(
+            { id: ouvert.id, ...patch },
+            {
+              onSuccess: (r) => {
+                if (r.conflits?.length) toast.error(r.conflits[0].label);
+                else toast.success('Séance enregistrée');
+                setOuvert(null);
+              },
+              onError: (e) => toast.error(e.message || 'Échec'),
+            }
+          )}
+          onDelete={() => retirer.mutate(ouvert.id, {
+            onSuccess: () => { toast.success('Séance retirée'); setOuvert(null); },
+            onError: (e) => toast.error(e.message || 'Échec'),
+          })}
+        />
+      )}
     </div>
   );
 }
@@ -451,8 +481,8 @@ export default function EmploiDuTempsPage() {
 /* ------------------------------------------------------------ une colonne */
 
 function Colonne({
-  jour, idx, grille, cours, conflitsPar, validite, porte, cible, canWrite, salles,
-  onSurvol, onDepot, onPrendre, onLacher, onSupprimer, onSalle,
+  jour, idx, grille, cours, conflitsPar, validite, porte, cible, canWrite,
+  onSurvol, onDepot, onPrendre, onLacher, onOuvrir,
 }) {
   const n = grille.length;
   const debutGrille = grille[0]?.minutes ?? 0;
@@ -499,12 +529,10 @@ function Colonne({
           enConflit={conflitsPar.has(c.id)}
           conflits={conflitsPar.get(c.id)}
           porteCelui={porte?.coursId === c.id}
-          salles={salles}
           canWrite={canWrite}
           onPrendre={() => onPrendre(c)}
           onLacher={onLacher}
-          onSupprimer={() => onSupprimer(c)}
-          onSalle={(id) => onSalle(c, id)}
+          onOuvrir={() => onOuvrir(c)}
         />
       ))}
     </div>
@@ -531,25 +559,32 @@ function Colonne({
  * pas sur chaque case.
  */
 function Bloc({
-  cours, top, hauteur, enConflit, conflits: cs, porteCelui, salles, canWrite,
-  onPrendre, onLacher, onSupprimer, onSalle,
+  cours, top, hauteur, enConflit, conflits: cs, porteCelui, canWrite,
+  onPrendre, onLacher, onOuvrir,
 }) {
   const couleur = cours.unite?.colorBg || '#64748b';
   const fg = encre(couleur, cours.unite?.colorText);
   // Les seuils sont en pourcentage de la journée, mais pensés en lignes : sous
-  // ~45 px un bloc ne tient qu'un titre, sous ~65 px il tient un titre et une
-  // ligne de plus.
+  // ~45 px un bloc ne tient qu'un titre, sous ~65 px il tient une ligne de plus.
   const place = hauteur >= 13 ? 3 : hauteur >= 8 ? 2 : 1;
   const detail = [cours.employee?.lastName, cours.room?.name].filter(Boolean).join(' · ');
 
+  // Le glisser-déposer et le clic partagent le même bloc. Sans ce drapeau, tout
+  // déplacement ouvrirait la fiche en lâchant.
+  const aGlisse = useRef(false);
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       draggable={canWrite}
-      onDragStart={onPrendre}
+      onDragStart={() => { aGlisse.current = true; onPrendre(); }}
       onDragEnd={onLacher}
+      onClick={() => { if (aGlisse.current) { aGlisse.current = false; return; } onOuvrir(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOuvrir(); } }}
       className={cn(
-        'group absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg py-1 pl-2.5 pr-1.5 leading-snug ring-1 transition-shadow',
-        canWrite && 'cursor-grab hover:shadow-md active:cursor-grabbing',
+        'absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg py-1 pl-2.5 pr-1.5 text-left leading-snug ring-1 transition-shadow',
+        canWrite ? 'cursor-grab hover:shadow-md active:cursor-grabbing' : 'cursor-pointer',
         enConflit ? 'ring-2 ring-destructive ring-offset-1' : 'ring-white/25',
         porteCelui && 'opacity-30'
       )}
@@ -573,30 +608,6 @@ function Bloc({
       )}
       {place >= 3 && detail && (
         <p className="truncate text-[11px] opacity-80">{detail}</p>
-      )}
-
-      {canWrite && (
-        <div className="absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-          <select
-            value={cours.roomId ?? ''}
-            onChange={(e) => onSalle(e.target.value)}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            className="max-w-16 rounded border border-border/60 bg-card px-1 text-[10px] shadow-sm"
-            title="Salle"
-          >
-            <option value="">salle…</option>
-            {salles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <button
-            type="button"
-            title="Retirer"
-            onClick={(e) => { e.stopPropagation(); onSupprimer(); }}
-            className="rounded border border-border/60 bg-card p-1 text-destructive shadow-sm"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        </div>
       )}
     </div>
   );
@@ -780,5 +791,189 @@ function BarreCanevas({ canevas, canWrite }) {
         <span className="text-[11px] text-muted-foreground">enregistrement…</span>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------- la fiche séance */
+
+/**
+ * Une séance, ouverte au clic.
+ *
+ * Elle remplace les commandes qui apparaissaient AU SURVOL du bloc — une liste
+ * de salles et une corbeille tassées dans 34 pixels. Sur un bloc court, elles
+ * couvraient le nom de la matière ; sur un bloc en conflit, elles cachaient
+ * précisément ce qu'on venait vérifier.
+ *
+ * Elle porte tout ce qu'on veut changer d'une séance : le jour, l'heure, la
+ * durée, l'enseignant, la salle, une note. Et les conflits en toutes lettres —
+ * c'est le seul endroit où il y a la place de les écrire, plutôt que de les
+ * réduire à un liseré rouge.
+ *
+ * LA DURÉE SE CHOISIT PARMI CELLES DE LA MAQUETTE quand elle en prévoit : une
+ * séance d'arabe dure ce que la maquette a dit, et laisser saisir n'importe
+ * quel nombre rouvrirait l'écart entre les deux.
+ */
+function SeanceDialog({
+  cours, conflits: cs, canevas, jours, salles, reste, academicYearId, canWrite,
+  onClose, onSave, onDelete,
+}) {
+  const { data: candidatsData } = useCandidats(
+    academicYearId ? { academicYearId, uniteId: cours.uniteId } : undefined
+  );
+  const candidats = candidatsData?.candidates ?? [];
+
+  const dureeActuelle = minutes(cours.endTime) - minutes(cours.startTime);
+  const [form, setForm] = useState({
+    weekday: cours.weekday,
+    startTime: cours.startTime,
+    duree: dureeActuelle,
+    employeeId: cours.employeeId ?? '',
+    roomId: cours.roomId ?? '',
+    note: cours.note ?? '',
+  });
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const ligne = reste.find((r) => r.uniteId === cours.uniteId);
+  const durees = [...new Set([...(ligne?.seances ?? []), dureeActuelle])].sort((a, b) => a - b);
+
+  // Marqués, pas filtrés : une école confie régulièrement une unité à quelqu'un
+  // dont ce n'est pas le métier. Même règle que l'écran d'affectation, même
+  // fonction.
+  const specialistes = new Set(
+    proposables(candidats, cours.uniteId, { dejaAffecte: cours.employeeId }).map((c) => c.id)
+  );
+
+  const modifie =
+    Number(form.weekday) !== cours.weekday
+    || form.startTime !== cours.startTime
+    || Number(form.duree) !== dureeActuelle
+    || (form.employeeId || null) !== (cours.employeeId ?? null)
+    || (form.roomId || null) !== (cours.roomId ?? null)
+    || (form.note || '') !== (cours.note ?? '');
+
+  const submit = () => onSave({
+    weekday: Number(form.weekday),
+    startTime: form.startTime,
+    endTime: hhmm(minutes(form.startTime) + Number(form.duree)),
+    employeeId: form.employeeId || null,
+    roomId: form.roomId || null,
+    note: form.note.trim() || null,
+  });
+
+  const couleur = cours.unite?.colorBg || '#64748b';
+
+  return (
+    <Dialog open onClose={onClose} className="max-w-lg">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="mt-0.5 h-10 w-1.5 shrink-0 rounded-full" style={{ background: couleur }} />
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-bold tracking-tight">{cours.unite?.labelFr}</h2>
+          <p className="text-sm text-muted-foreground">
+            {cours.class?.displayName} · {hm(dureeActuelle)}
+          </p>
+        </div>
+      </div>
+
+      {!!cs.length && (
+        <div className="mb-4 space-y-1 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <span className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-3.5 w-3.5" />
+            {cs.length === 1 ? 'Un conflit' : `${cs.length} conflits`}
+          </span>
+          {cs.map((c, i) => <p key={i}>{c.label}</p>)}
+        </div>
+      )}
+
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Jour</Label>
+            <Select value={form.weekday} disabled={!canWrite} onChange={set('weekday')}>
+              {jours.map((j) => <option key={j.iso} value={j.iso}>{j.label}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Début</Label>
+            <Input
+              type="time"
+              value={form.startTime}
+              min={canevas.dayStartTime}
+              max={canevas.dayEndTime}
+              disabled={!canWrite}
+              onChange={set('startTime')}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Durée</Label>
+            <Select value={form.duree} disabled={!canWrite} onChange={set('duree')}>
+              {durees.map((m) => <option key={m} value={m}>{hm(m)}</option>)}
+            </Select>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-xs">Enseignant</Label>
+          <Select value={form.employeeId} disabled={!canWrite} onChange={set('employeeId')}>
+            <option value="">— Aucun —</option>
+            {candidats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.lastName} {c.firstName}
+                {specialistes.has(c.id) ? ' ★' : ''}
+              </option>
+            ))}
+          </Select>
+          <p className="text-[11px] text-muted-foreground">
+            L'étoile marque ceux qui déclarent cette matière. Ce n'est pas un filtre : une école
+            confie parfois une unité à quelqu'un dont ce n'est pas le métier.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Salle</Label>
+            <Select value={form.roomId} disabled={!canWrite} onChange={set('roomId')}>
+              <option value="">— Aucune —</option>
+              {salles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Note</Label>
+            <Input
+              value={form.note}
+              disabled={!canWrite}
+              placeholder="Dédoublement, salle info…"
+              onChange={set('note')}
+            />
+          </div>
+        </div>
+
+        <p className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <Clock className="h-3.5 w-3.5 shrink-0" />
+          {form.startTime} → {hhmm(minutes(form.startTime) + Number(form.duree))}
+        </p>
+      </div>
+
+      <DialogFooter>
+        {canWrite && (
+          <Button
+            variant="ghost"
+            className="mr-auto text-destructive"
+            onClick={() => {
+              if (window.confirm(`Retirer ${cours.unite?.labelFr} de cette semaine ?`)) onDelete();
+            }}
+          >
+            <Trash2 className="h-4 w-4" /> Retirer
+          </Button>
+        )}
+        <Button variant="outline" onClick={onClose}>
+          <X className="h-4 w-4" /> Fermer
+        </Button>
+        {canWrite && (
+          <Button onClick={submit} disabled={!modifie}>
+            <Save className="h-4 w-4" /> Enregistrer
+          </Button>
+        )}
+      </DialogFooter>
+    </Dialog>
   );
 }
