@@ -35,11 +35,13 @@ import { useAffectationApercu } from './affectation-prof.api';
  * fasse six heures ou douze. En pixels, il fallait faire défiler pour voir
  * l'après-midi — donc poser un cours sans voir le reste de la journée.
  *
- * SUR LE CHOIX DES COULEURS : les blocs sont TEINTÉS, avec un filet plein à
- * gauche, plutôt que peints en aplat saturé. Les unités portent des couleurs
- * vives choisies par l'école ; trente aplats vifs côte à côte se battent entre
- * eux et l'œil ne trouve plus rien. Le filet suffit à reconnaître la matière, et
- * le texte reste lisible sans calcul de contraste.
+ * SUR LE CHOIX DES COULEURS : les blocs sont peints en APLAT PLEIN, dans la
+ * couleur que l'école a donnée à l'unité. Une matière se reconnaît alors de
+ * loin, sans lire — ce qui est le geste réel devant un emploi du temps.
+ *
+ * Le prix à payer est le contraste du texte, qui ne peut plus être fixe : un
+ * rouge sombre veut du blanc, un jaune veut du noir. Il se calcule par
+ * luminance, et `colorText` du référentiel prime quand l'école l'a renseigné.
  */
 
 const JOURS = [
@@ -62,6 +64,25 @@ const hm = (min) => {
   const r = m % 60;
   if (!h) return `${r} min`;
   return r ? `${h} h ${String(r).padStart(2, '0')}` : `${h} h`;
+};
+
+/**
+ * Le texte lisible sur un fond donné.
+ *
+ * Les blocs sont peints en APLAT PLEIN, et les unités portent des couleurs
+ * choisies par l'école : un rouge sombre veut du blanc, un jaune veut du noir.
+ * Fixer une couleur de texte rendrait la moitié des matières illisibles.
+ *
+ * `colorText` du référentiel prime quand l'école l'a renseigné : elle a le
+ * droit de contredire le calcul.
+ */
+const encre = (bg, choisie) => {
+  if (choisie) return choisie;
+  const h = String(bg ?? '').replace('#', '');
+  if (h.length !== 6) return '#ffffff';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  // Luminance perçue : le vert pèse plus que le rouge, le bleu presque rien.
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111827' : '#ffffff';
 };
 
 /** « #b91c1c » + 0.12 → « rgba(185,28,28,0.12) ». */
@@ -495,10 +516,9 @@ function Colonne({
 /**
  * Un cours posé.
  *
- * TEINTÉ, avec un filet plein à gauche, plutôt qu'un aplat saturé. Les unités
- * portent des couleurs vives ; trente aplats vifs côte à côte se battent entre
- * eux et l'œil ne trouve plus rien. Le filet suffit à reconnaître la matière, et
- * le texte reste lisible en noir sur clair.
+ * PEINT EN APLAT PLEIN, dans la couleur de son unité : une matière se
+ * reconnaît de loin, sans lire. Le texte prend sa couleur de la luminance du
+ * fond — un rouge sombre veut du blanc, un jaune veut du noir.
  *
  * CE QU'IL AFFICHE DÉPEND DE SA HAUTEUR, et rien n'est jamais coupé en deux.
  * La version précédente écrivait toujours trois lignes : sur un bloc d'une
@@ -515,6 +535,7 @@ function Bloc({
   onPrendre, onLacher, onSupprimer, onSalle,
 }) {
   const couleur = cours.unite?.colorBg || '#64748b';
+  const fg = encre(couleur, cours.unite?.colorText);
   // Les seuils sont en pourcentage de la journée, mais pensés en lignes : sous
   // ~45 px un bloc ne tient qu'un titre, sous ~65 px il tient un titre et une
   // ligne de plus.
@@ -529,32 +550,29 @@ function Bloc({
       className={cn(
         'group absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg py-1 pl-2.5 pr-1.5 leading-snug ring-1 transition-shadow',
         canWrite && 'cursor-grab hover:shadow-md active:cursor-grabbing',
-        enConflit ? 'ring-2 ring-destructive' : 'ring-black/5',
+        enConflit ? 'ring-2 ring-destructive ring-offset-1' : 'ring-white/25',
         porteCelui && 'opacity-30'
       )}
       style={{
         top: `calc(${top}% + 2px)`,
         height: `calc(${hauteur}% - 4px)`,
-        background: teinte(couleur, 0.16),
-        borderLeft: `4px solid ${couleur}`,
+        background: couleur,
+        color: fg,
       }}
       title={enConflit
         ? cs.map((x) => x.label).join('\n')
         : `${cours.unite?.labelFr} · ${cours.startTime}–${cours.endTime}${detail ? ` · ${detail}` : ''}`}
     >
-      <p className={cn(
-        'font-semibold text-foreground',
-        place >= 2 ? 'text-[13px]' : 'truncate text-xs'
-      )}>
+      <p className={cn('font-semibold', place >= 2 ? 'text-[13px]' : 'truncate text-xs')}>
         {cours.unite?.labelFr}
       </p>
       {place >= 2 && (
-        <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+        <p className="truncate text-[11px] tabular-nums opacity-80">
           {cours.startTime}–{cours.endTime}
         </p>
       )}
       {place >= 3 && detail && (
-        <p className="truncate text-[11px] text-muted-foreground">{detail}</p>
+        <p className="truncate text-[11px] opacity-80">{detail}</p>
       )}
 
       {canWrite && (
@@ -606,8 +624,8 @@ function LigneReste({ reste, porte, canWrite, onPrendre, onLacher }) {
         fini ? 'opacity-40' : 'hover:bg-muted/40'
       )}
       style={{
-        borderLeft: `3px solid ${couleur}`,
-        background: fini ? undefined : teinte(couleur, 0.06),
+        borderLeft: `4px solid ${couleur}`,
+        background: fini ? undefined : teinte(couleur, 0.08),
       }}
     >
       <div className="flex items-center justify-between gap-2">
