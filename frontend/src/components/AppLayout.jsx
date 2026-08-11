@@ -319,7 +319,10 @@ function UserMenu({ user, onLogout }) {
 
   const name = user?.name ?? user?.email ?? 'Utilisateur';
   const initial = name.charAt(0).toUpperCase();
-  const role = user?.role;
+  // Le rôle de l'ÉCOLE ACTIVE, pas celui du compte. `user.role` vaut
+  // « parent » par défaut à la création et n'a d'effet que pour l'admin :
+  // l'afficher mettait « Parent » sous le nom d'un professeur.
+  const role = useAuthStore((s) => s.roleLabel ?? s.role);
 
   return (
     <div className="relative" ref={ref}>
@@ -336,7 +339,7 @@ function UserMenu({ user, onLogout }) {
             {name}
           </span>
           {role && (
-            <span className="block max-w-[10rem] truncate text-xs capitalize leading-tight text-muted-foreground">
+            <span className="block max-w-[10rem] truncate text-xs leading-tight text-muted-foreground">
               {role}
             </span>
           )}

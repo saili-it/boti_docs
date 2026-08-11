@@ -19,6 +19,7 @@ export const useAuthStore = create(
       memberships: [],
       activeSchoolId: null,
       role: null,
+      roleLabel: null,
       permissions: [],
 
       /** After login: identity token + the list of écoles. No école active yet. */
@@ -29,21 +30,23 @@ export const useAuthStore = create(
           memberships: memberships || [],
           activeSchoolId: null,
           role: null,
+          roleLabel: null,
           permissions: [],
         }),
 
       /** After selecting an école: a token scoped to it. */
-      setActiveSchool: ({ token, schoolId, role }) =>
-        set({ token, activeSchoolId: schoolId, role }),
+      setActiveSchool: ({ token, schoolId, role, roleLabel }) =>
+        set({ token, activeSchoolId: schoolId, role, roleLabel: roleLabel ?? null }),
 
       /** Refresh profile + permissions (from /me). */
-      setMe: ({ user, permissions = [], memberships, activeSchoolId, role }) =>
+      setMe: ({ user, permissions = [], memberships, activeSchoolId, role, roleLabel }) =>
         set((s) => ({
           user: user ?? s.user,
           permissions,
           memberships: memberships ?? s.memberships,
           activeSchoolId: activeSchoolId ?? s.activeSchoolId,
           role: role ?? s.role,
+          roleLabel: roleLabel ?? s.roleLabel ?? null,
         })),
 
       logout: () =>
@@ -53,6 +56,7 @@ export const useAuthStore = create(
           memberships: [],
           activeSchoolId: null,
           role: null,
+          roleLabel: null,
           permissions: [],
         }),
 
@@ -84,6 +88,7 @@ export const useAuthStore = create(
         memberships: [],
         activeSchoolId: null,
         role: null,
+        roleLabel: null,
         permissions: [],
       }),
       partialize: (s) => ({

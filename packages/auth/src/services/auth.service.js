@@ -114,7 +114,17 @@ export const authService = {
       include: { school: { select: { id: true, name: true, groupId: true } } },
       orderBy: { school: { name: 'asc' } },
     });
-    return rows.map(toMembership);
+    // Le LIBELLÉ du rôle, pris à la table : « teacher » ne s'affiche pas, et
+    // « Teacher » encore moins. Une carte figée côté écran ignorerait tout rôle
+    // créé ou renommé depuis l'écran des rôles — ce qui arrive.
+    const labels = await roleLabels(rows.map((r) => r.role));
+    return rows.map((r) => ({ ...toMembership(r), roleLabel: labels[r.role] ?? r.role }));
+  },
+
+  /** Le libellé d'un rôle, tel que l'établissement l'a nommé. */
+  async roleLabel(name) {
+    if (!name) return null;
+    return (await roleLabels([name]))[name] ?? name;
   },
 
   /**
@@ -142,3 +152,19 @@ export const authService = {
     return withDisplayName(user);
   },
 };
+
+/**
+ * Les libellés d'un lot de rôles, en UNE requête.
+ *
+ * Un par un, la fiche d'un utilisateur membre de six écoles ferait six allers-
+ * retours pour afficher six mots.
+ */
+async function roleLabels(names) {
+  const uniques = [...new Set((names ?? []).filter(Boolean))];
+  if (!uniques.length) return {};
+  const rows = await prisma.role.findMany({
+    where: { name: { in: uniques } },
+    select: { name: true, label: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.name, r.label]));
+}

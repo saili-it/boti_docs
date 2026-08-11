@@ -11,16 +11,15 @@ import { useSelectSchool } from './use-auth';
 import { toast } from '@/stores/toast.store';
 
 /** Friendly labels for the system roles. */
-const ROLE_LABELS = {
-  admin: 'Administrateur',
-  direction: 'Direction',
-  teacher: 'Enseignant',
-  encadrant: 'Encadrant',
-  accountant: 'Comptable',
-  transport: 'Transport',
-  parent: 'Parent',
-};
-const roleLabel = (r) => ROLE_LABELS[r] ?? r;
+/**
+ * Le libellé d'un rôle vient du SERVEUR, jamais d'une carte écrite ici.
+ *
+ * Celle qui existait couvrait sept rôles quand l'établissement en compte
+ * dix-neuf, et aucun de ceux créés depuis l'écran des rôles — « Responsable
+ * pédagogique » s'affichait « responsable_pedagogique ». Renommer un rôle doit
+ * se voir partout sans toucher au code.
+ */
+const roleLabel = (m) => m?.roleLabel ?? m?.role ?? '—';
 
 /**
  * Profile — the user's info and the établissements they're affected to (each with
@@ -92,7 +91,7 @@ export default function ProfilePage() {
                   <li key={m.schoolId} className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3">
                       <div className="font-medium">{m.school?.name ?? m.schoolId}</div>
-                      <Badge variant="secondary">{roleLabel(m.role)}</Badge>
+                      <Badge variant="secondary">{roleLabel(m)}</Badge>
                       {isActive && (
                         <Badge variant="success">
                           <Check className="mr-1 h-3 w-3" /> actuel

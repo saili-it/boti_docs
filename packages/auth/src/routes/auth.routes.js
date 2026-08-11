@@ -88,7 +88,10 @@ export default async function authRoutes(fastify) {
         schoolId: m.schoolId,
         role: m.role,
       });
-      return reply.send({ token, membership: m });
+      return reply.send({
+        token,
+        membership: { ...m, roleLabel: await authService.roleLabel(m.role) },
+      });
     }
   );
 
@@ -112,11 +115,17 @@ export default async function authRoutes(fastify) {
   fastify.get('/me', { preHandler: [fastify.authenticate] }, async (request) => {
     const user = await authService.getById(request.user.sub);
     const memberships = await authService.listMemberships(user.id);
+    // `role` est celui de l'ÉCOLE ACTIVE — c'est lui qui décide des droits.
+    // `user.role` est le rôle d'origine du compte, à peu près toujours
+    // « parent » par défaut, et n'a d'effet que pour l'admin. Les confondre à
+    // l'écran affiche « Parent » sous le nom d'un professeur.
+    const role = request.user.role ?? null;
     return {
       user,
       memberships,
       activeSchoolId: request.user.schoolId ?? null,
-      role: request.user.role ?? null,
+      role,
+      roleLabel: await authService.roleLabel(role),
       permissions: request.permissions,
     };
   });
