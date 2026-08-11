@@ -31,6 +31,7 @@ model AcademicYear {
   employeeAvailability EmployeeAvailability[]
   programmationUnites ProgrammationUnite[]
   maquetteHoraire     MaquetteHoraire[]
+  cours               Cours[]
 
   // A label ("2025/2026") is unique per établissement — enables safe auto-create.
   @@unique([schoolId, label])

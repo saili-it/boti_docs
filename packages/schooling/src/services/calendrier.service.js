@@ -14,9 +14,10 @@ import {
 /**
  * Le calendrier de l'école : les jours où elle est fermée.
  *
- * Le RYTHME d'une journée — combien de séances, à quelles heures — n'est pas
- * ici : il viendra de l'emploi du temps, qui le déduira des disponibilités des
- * professeurs.
+ * Les JOURS TRAVAILLÉS viennent du canevas de l'emploi du temps
+ * (`School.teachingDays`). Le rythme d'une journée — quels cours, à quelles
+ * heures — y vit aussi, et n'a rien à faire ici : ce fichier ne répond qu'à
+ * « l'école est-elle ouverte ce jour-là ? ».
  *
  * Ce service ne décide RIEN. Il charge les données et laisse
  * `packages/core/src/seances/` répondre — la même fonction que l'écran appelle
@@ -27,6 +28,24 @@ import {
  * d'enregistrer une absence en juillet. Elle est PAR CYCLE, parce que les
  * périodes le sont.
  */
+
+/**
+ * Les jours travaillés de l'école.
+ *
+ * Ils viennent du canevas de l'emploi du temps. Jusqu'ici la règle retombait
+ * sur un lundi–samedi présumé faute de savoir : une école fermée le samedi
+ * voyait ses samedis comptés comme jours d'école, donc un dénominateur
+ * d'assiduité faux et un calendrier qui affiche des jours ouverts que personne
+ * ne travaille. C'était la conséquence, assumée sur le moment, du retrait de
+ * l'ancienne grille de séances ; le canevas la répare.
+ */
+async function joursTravailles(scope) {
+  const school = await prisma.school.findUnique({
+    where: { id: scope },
+    select: { teachingDays: true },
+  });
+  return school?.teachingDays?.length ? school.teachingDays : undefined;
+}
 
 /** Les fermetures d'une année, prêtes à être passées à la règle. */
 async function holidaysOf(scope, academicYearId) {
@@ -118,9 +137,12 @@ export const calendrierService = {
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
 
-    const holidays = await holidaysOf(scope, year?.id);
+    const [holidays, teachingDays] = await Promise.all([
+      holidaysOf(scope, year?.id),
+      joursTravailles(scope),
+    ]);
     const range = year && cycle ? await teachingRange(year.id, cycle) : null;
-    const status = schoolDayStatus(date, { holidays, range, cycle });
+    const status = schoolDayStatus(date, { teachingDays, holidays, range, cycle });
 
     return { date: dayKey(date), ...status, academicYearId: year?.id ?? null };
   },
@@ -133,10 +155,13 @@ export const calendrierService = {
     const year = academicYearId
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
-    const holidays = await holidaysOf(scope, year?.id);
+    const [holidays, teachingDays] = await Promise.all([
+      holidaysOf(scope, year?.id),
+      joursTravailles(scope),
+    ]);
     const range = year && cycle ? await teachingRange(year.id, cycle) : null;
 
-    const days = schoolDaysBetween(from, to, { holidays, range, cycle });
+    const days = schoolDaysBetween(from, to, { teachingDays, holidays, range, cycle });
     return { days: days.map(dayKey), count: days.length };
   },
 
@@ -156,7 +181,10 @@ export const calendrierService = {
       ? await assertYear(scope, academicYearId)
       : await currentYear(scope);
 
-    const holidays = await holidaysOf(scope, annee?.id);
+    const [holidays, teachingDays] = await Promise.all([
+      holidaysOf(scope, annee?.id),
+      joursTravailles(scope),
+    ]);
     const range = annee && cycle ? await teachingRange(annee.id, cycle) : null;
 
     // Le dernier jour du mois : le jour 0 du mois suivant, l'idiome qui évite
@@ -165,7 +193,10 @@ export const calendrierService = {
     const days = [];
     for (let d = 1; d <= last; d += 1) {
       const date = new Date(Date.UTC(year, month - 1, d));
-      days.push({ date: dayKey(date), ...schoolDayStatus(date, { holidays, range, cycle }) });
+      days.push({
+        date: dayKey(date),
+        ...schoolDayStatus(date, { teachingDays, holidays, range, cycle }),
+      });
     }
 
     return {

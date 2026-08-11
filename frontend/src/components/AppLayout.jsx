@@ -17,6 +17,7 @@ import {
   LogOut,
   Baby,
   ClipboardList,
+  CalendarRange,
   Clock,
   Wand2,
   FileText,
@@ -56,6 +57,8 @@ const TOP_LINKS = [
   // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
   // pas une fois pour toutes à la rentrée.
   { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
+  // Écran de TRAVAIL : on y revient toute l'année, pas une fois à la rentrée.
+  { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
 ];
 
 /**

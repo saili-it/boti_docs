@@ -111,6 +111,18 @@ export {
   nbMasques,
 } from './affectation/index.js';
 
+// Poser un cours : où il tient, et ce qui l'en empêche. Partagé avec l'écran
+// via @boti/core/edt — l'écran grise une case AVANT le dépôt, le serveur
+// répond APRÈS, et c'est la MÊME règle.
+export {
+  chevauche,
+  creneaux,
+  hauteur,
+  conflits,
+  peutPoser,
+  resteAPoser,
+} from './edt/index.js';
+
 // Per-request user-state revalidation (deactivation / revocation take effect
 // within ~1 min; call invalidateUserState after access-changing mutations).
 export { getUserState, invalidateUserState } from './auth/user-state.js';

@@ -121,6 +121,8 @@ export { default as teachingRoutes } from './routes/teaching.routes.js';
 export { default as programmationRoutes } from './routes/programmation.routes.js';
 export { default as maquetteRoutes } from './routes/maquette.routes.js';
 export { default as affectationProfRoutes } from './routes/affectation-prof.routes.js';
+export { default as edtRoutes } from './routes/edt.routes.js';
+export { edtService } from './services/edt.service.js';
 export { affectationProfService } from './services/affectation-prof.service.js';
 export { maquetteService } from './services/maquette.service.js';
 export { programmationService } from './services/programmation.service.js';

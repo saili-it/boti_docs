@@ -31,6 +31,7 @@ model Class {
 
   enrollments Enrollment[]
   teachingAssignments TeachingAssignment[]
+  cours               Cours[]
 
   @@unique([academicYearId, levelId, section, siteId])
   @@index([schoolId])

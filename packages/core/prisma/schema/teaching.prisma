@@ -82,6 +82,7 @@ model Unite {
   maquetteHoraire     MaquetteHoraire[]
   teachingAssignments TeachingAssignment[]
   employeeUnites      EmployeeUnite[]
+  cours               Cours[]
 
 
   @@unique([schoolId, labelFr])

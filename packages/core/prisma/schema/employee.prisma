@@ -32,6 +32,7 @@ model Employee {
   contracts    EmployeeContract[]
   availability EmployeeAvailability[]
   unites       EmployeeUnite[]
+  cours        Cours[]
   users  User[] // one employee can have several login accounts
   recouvrementActions RecouvrementAction[]
   teachingAssignments TeachingAssignment[]

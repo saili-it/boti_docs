@@ -11,6 +11,7 @@ import MatieresPage from '@/features/schooling/MatieresPage';
 import ProgrammationPage from '@/features/schooling/ProgrammationPage';
 import MaquetteHorairePage from '@/features/schooling/MaquetteHorairePage';
 import AffectationProfPage from '@/features/schooling/AffectationProfPage';
+import EmploiDuTempsPage from '@/features/schooling/EmploiDuTempsPage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import CalendrierPage from '@/features/structure/CalendrierPage';
 import BankAccountsPage from '@/features/finance/BankAccountsPage';
@@ -117,6 +118,7 @@ function App() {
         <Route path="/settings/matieres" element={<MatieresPage />} />
         <Route path="/settings/maquette" element={<MaquetteHorairePage />} />
         <Route path="/settings/affectation-prof" element={<AffectationProfPage />} />
+        <Route path="/emploi-du-temps" element={<EmploiDuTempsPage />} />
         {/* L'écran a d'abord vécu à la racine : la redirection garde les liens
             déjà posés ailleurs dans le produit. */}
         <Route path="/affectation-prof" element={<Navigate to="/settings/affectation-prof" replace />} />

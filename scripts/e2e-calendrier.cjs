@@ -105,11 +105,24 @@ const check = (l, a, e) => {
   check('le férié est fermé', ferieJour.reason, 'ferie');
   const dimanche = await call(q('2026-11-08'));
   check('le dimanche est fermé', dimanche.reason, 'week-end');
-  // Sans grille, le défaut est lundi–samedi : une école marocaine travaille le
-  // samedi, et supposer cinq jours fermerait un jour d'école sans qu'on l'ait
-  // demandé. L'emploi du temps affinera.
-  const samedi = await call(q('2026-11-07'));
-  check('le samedi est ouvert par défaut', samedi.open, true);
+  // LE CALENDRIER SUIT LE CANEVAS DE L'EMPLOI DU TEMPS. Il retombait
+  // auparavant sur un lundi–samedi présumé faute de savoir, et une école fermée
+  // le samedi voyait ses samedis comptés comme jours d'école — donc un
+  // dénominateur d'assiduité faux. On l'éprouve dans les deux sens plutôt que
+  // de supposer un défaut.
+  const canevasInitial = await call('/edt/canevas');
+
+  await call('/edt/canevas', { method: 'PUT', body: JSON.stringify({ teachingDays: [1, 2, 3, 4, 5, 6] }) });
+  check('samedi travaillé : le calendrier l’ouvre', (await call(q('2026-11-07'))).open, true);
+
+  await call('/edt/canevas', { method: 'PUT', body: JSON.stringify({ teachingDays: [1, 2, 3, 4, 5] }) });
+  const samediFerme = await call(q('2026-11-07'));
+  check('samedi retiré du canevas : le calendrier le ferme', samediFerme.open, false);
+  check('… en le nommant « non travaillé », pas « vacances »', samediFerme.reason, 'week-end');
+
+  await call('/edt/canevas', {
+    method: 'PUT', body: JSON.stringify({ teachingDays: canevasInitial.teachingDays }),
+  });
   const juillet = await call(q('2026-07-15'));
   check('juillet est hors année', juillet.reason, 'hors-annee');
 
