@@ -364,9 +364,24 @@ export const appelService = {
       }
     }
 
+    // Les bornes de l'année scolaire, telles que le calendrier les connaît.
+    // L'écran peut alors proposer d'aller à la rentrée au lieu de laisser
+    // chercher quelle date accepte un appel.
+    const bornes = [...parNiveau.values()]
+      .map((c) => c.range)
+      .filter(Boolean)
+      .reduce((acc, r) => ({
+        debut: !acc.debut || r.start < acc.debut ? r.start : acc.debut,
+        fin: !acc.fin || r.end > acc.fin ? r.end : acc.fin,
+      }), { debut: null, fin: null });
+
     return {
       date: dayKey(jour),
       weekday,
+      bornes: {
+        debut: bornes.debut ? dayKey(bornes.debut) : null,
+        fin: bornes.fin ? dayKey(bornes.fin) : null,
+      },
       seances: cours.map((c) => {
         const feuille = parCours.get(c.id) ?? null;
         const calendrier = parNiveau.get(c.class?.levelId) ?? {};

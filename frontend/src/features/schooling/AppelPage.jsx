@@ -82,7 +82,19 @@ export default function AppelPage() {
   // ferait saisir l'appel d'hier en croyant faire celui d'aujourd'hui.
   useEffect(() => { setOuverte(null); }, [date, yearId]);
 
-  const restantes = seances.filter((s) => !s.faite && !s.refus?.length).length;
+  // Trois états, et ils ne se confondent pas :
+  //   - aucune séance OUVERTE  → l'école est fermée ce jour-là, rien n'est dû
+  //   - des séances ouvertes, toutes faites → tout est saisi
+  //   - des séances ouvertes, certaines non faites → il en reste
+  //
+  // La première version comptait `!faite && !refus` puis annonçait « tout est
+  // saisi » à zéro — donc aussi quand TOUT était bloqué et que rien n'avait été
+  // saisi. Un écran qui se félicite d'un travail qui n'a pas eu lieu.
+  const ouvertes = seances.filter((s) => !s.refus?.length);
+  const restantes = ouvertes.filter((s) => !s.faite).length;
+  const toutBloque = seances.length > 0 && ouvertes.length === 0;
+  const raisonBlocage = toutBloque ? seances[0]?.refus?.[0]?.label : null;
+  const rentree = data?.bornes?.debut ?? null;
 
   return (
     <div className="space-y-4">
@@ -97,11 +109,17 @@ export default function AppelPage() {
             {seances.length > 0 && (
               <>
                 {' · '}
-                {restantes === 0
-                  ? <span className="font-medium text-emerald-700">tout est saisi</span>
-                  : <span className="font-medium text-amber-700">
-                      {restantes} séance{restantes > 1 ? 's' : ''} à faire
-                    </span>}
+                {toutBloque ? (
+                  <span className="font-medium text-muted-foreground">
+                    aucun appel n'est dû ce jour-là
+                  </span>
+                ) : restantes === 0 ? (
+                  <span className="font-medium text-emerald-700">tout est saisi</span>
+                ) : (
+                  <span className="font-medium text-amber-700">
+                    {restantes} séance{restantes > 1 ? 's' : ''} à faire
+                  </span>
+                )}
               </>
             )}
           </p>
@@ -133,6 +151,29 @@ export default function AppelPage() {
       </div>
 
       <PerimetreNote quoi="séances" />
+
+      {/* Douze cartes grisées sans un mot laissent croire à une panne. On dit
+          POURQUOI, et on propose la date qui marche — sans quoi il faut deviner
+          quel jour accepte un appel. */}
+      {toutBloque && (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-amber-900">
+            <span className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                <strong>{raisonBlocage}.</strong> Les {seances.length} séances de ce jour existent
+                bien à l'emploi du temps, mais aucun appel n'y est dû — et aucune ne peut donc être
+                saisie.
+              </span>
+            </span>
+            {rentree && rentree > date && (
+              <Button variant="outline" size="sm" onClick={() => setDate(rentree)}>
+                Aller au {frDate(rentree)}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* --------------------------------------------------- 1. la journée */}
       {isLoading ? (
