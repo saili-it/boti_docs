@@ -81,7 +81,13 @@ export function hauteur(cours, slotMinutes = 30) {
  * L'ordre des motifs est figé, du plus grave au plus discutable : la classe
  * dédoublée est une faute, le dépassement d'heures une alerte.
  */
-export function conflits(cours, { autres = [], canevas = null, disponibilites = null, maxHeuresJour = null } = {}) {
+export function conflits(cours, {
+  autres = [],
+  canevas = null,
+  disponibilites = null,
+  disponibilitesRequises = false,
+  maxHeuresJour = null,
+} = {}) {
   const out = [];
   const debut = minutes(cours?.startTime);
   const fin = minutes(cours?.endTime);
@@ -132,20 +138,38 @@ export function conflits(cours, { autres = [], canevas = null, disponibilites = 
     }
   }
 
-  // Les disponibilités déclarées de l'enseignant. `disponibilites` vaut null
-  // quand on n'en sait rien : ne pas savoir n'est pas un conflit.
+  // Les disponibilités déclarées de l'enseignant.
+  //
+  // UNE LISTE VIDE SE LIT DANS LES DEUX SENS, selon le contrat, et c'est tout
+  // l'intérêt de `disponibilitesRequises`. Un permanent est là toute la
+  // semaine : ne rien avoir déclaré n'empêche rien. UN VACATAIRE ENSEIGNE
+  // AILLEURS — aucun vacataire n'est disponible à plein temps — donc vide veut
+  // dire « on ne sait pas encore », pas « libre ». Le poser quelque part
+  // reviendrait à inventer sa disponibilité.
+  //
+  // C'est la même règle que `canWorkAt` dans `@boti/core/hr`, qui la tenait
+  // déjà côté RH pendant que ce moteur-ci laissait tout passer.
   if (cours.employeeId && Array.isArray(disponibilites)) {
-    const duJour = disponibilites.filter((d) => Number(d.weekday) === Number(cours.weekday));
-    const couvert = duJour.some(
-      (d) => minutes(d.startTime) <= debut && minutes(d.endTime) >= fin
-    );
-    if (disponibilites.length && !couvert) {
-      out.push({
-        type: 'hors-disponibilite',
-        label: duJour.length
-          ? "Hors des heures où l'enseignant est disponible"
-          : "L'enseignant n'est pas disponible ce jour-là",
-      });
+    if (!disponibilites.length) {
+      if (disponibilitesRequises) {
+        out.push({
+          type: 'disponibilites-non-saisies',
+          label: "Vacataire : ses disponibilités ne sont pas saisies",
+        });
+      }
+    } else {
+      const duJour = disponibilites.filter((d) => Number(d.weekday) === Number(cours.weekday));
+      const couvert = duJour.some(
+        (d) => minutes(d.startTime) <= debut && minutes(d.endTime) >= fin
+      );
+      if (!couvert) {
+        out.push({
+          type: 'hors-disponibilite',
+          label: duJour.length
+            ? "Hors des heures où l'enseignant est disponible"
+            : "L'enseignant n'est pas disponible ce jour-là",
+        });
+      }
     }
   }
 

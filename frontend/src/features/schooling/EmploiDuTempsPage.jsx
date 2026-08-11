@@ -138,20 +138,40 @@ export default function EmploiDuTempsPage() {
   const grille = useMemo(() => creneaux(canevas), [canevas]);
   const jours = JOURS.filter((j) => (canevas.teachingDays ?? []).includes(j.iso));
   const reste = data?.reste ?? [];
+  // Les contraintes de chaque enseignant concerné : disponibilités déclarées,
+  // plafond journalier, et si le contrat EXIGE des disponibilités. Sans elles,
+  // le vert du glissement promettait ce que le serveur refusait ensuite.
+  const enseignants = useMemo(() => data?.enseignants ?? {}, [data]);
   const salles = sallesData?.rooms ?? [];
+
 
   const conflitsPar = useMemo(() => {
     const out = new Map();
     for (const c of cours) {
-      const cs = conflits(c, { autres: cours, canevas });
+      const e = c.employeeId ? enseignants[c.employeeId] : null;
+      const cs = conflits(c, {
+        autres: cours,
+        canevas,
+        disponibilites: e?.disponibilites ?? null,
+        disponibilitesRequises: e?.disponibilitesRequises ?? false,
+        maxHeuresJour: e?.maxHeuresJour ?? null,
+      });
       if (cs.length) out.set(c.id, cs);
     }
     return out;
-  }, [cours, canevas]);
+  }, [cours, canevas, enseignants]);
 
   const validite = useMemo(() => {
     if (!porte) return null;
     const autres = porte.coursId ? cours.filter((c) => c.id !== porte.coursId) : cours;
+    const e = porte.employeeId ? enseignants[porte.employeeId] : null;
+    const options = {
+      autres,
+      canevas,
+      disponibilites: e?.disponibilites ?? null,
+      disponibilitesRequises: e?.disponibilitesRequises ?? false,
+      maxHeuresJour: e?.maxHeuresJour ?? null,
+    };
     const out = new Map();
     for (const j of jours) {
       for (const cr of grille) {
@@ -165,12 +185,12 @@ export default function EmploiDuTempsPage() {
             startTime: hhmm(cr.minutes),
             endTime: hhmm(cr.minutes + porte.minutes),
           },
-          { autres, canevas }
+          options
         ));
       }
     }
     return out;
-  }, [porte, cours, grille, jours, canevas, active]);
+  }, [porte, cours, grille, jours, canevas, active, enseignants]);
 
   const lacher = () => { setPorte(null); setCible(null); derniereCible.current = null; };
 
@@ -205,6 +225,16 @@ export default function EmploiDuTempsPage() {
   // Un manque se signale UNE fois, en bas de l'écran — pas sur chacune des
   // vingt-sept cases, où il noierait les noms de matière qu'on vient lire.
   const sansProf = cours.filter((c) => !c.employeeId).length;
+  // Le cas qui rend TOUTE la grille rouge, et qu'il vaut mieux nommer que
+  // laisser deviner.
+  const vacatairesSansDispo = [...new Set(
+    cours
+      .filter((c) => c.employeeId
+        && enseignants[c.employeeId]?.disponibilitesRequises
+        && !(enseignants[c.employeeId]?.disponibilites ?? []).length)
+      .map((c) => c.employee?.lastName)
+      .filter(Boolean)
+  )];
 
   return (
     <div className="space-y-4">
@@ -423,6 +453,18 @@ export default function EmploiDuTempsPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {vacatairesSansDispo.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {vacatairesSansDispo.map((n) => n).join(', ')} — vacataire
+            {vacatairesSansDispo.length > 1 ? 's' : ''} dont les disponibilités ne sont pas
+            saisies. Aucun vacataire n'est disponible à plein temps : tant qu'on ne sait pas
+            quand il l'est, toute case est refusée.
+          </span>
         </div>
       )}
 

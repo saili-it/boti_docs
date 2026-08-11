@@ -113,13 +113,42 @@ test('les conflits se NOMMENT, ils ne se résument pas à un booléen', () => {
   assert.ok(r.every((x) => typeof x.label === 'string' && x.label.length > 5));
 });
 
-test('NE PAS SAVOIR n’est pas un conflit', () => {
+test('NE PAS SAVOIR n’est pas un conflit — pour un PERMANENT', () => {
   const c = cours({ employeeId: 'e1', startTime: '08:00', endTime: '09:00' });
-  // Aucune disponibilité connue : on ne bloque pas.
+  // Aucune disponibilité connue : un permanent est là toute la semaine.
   assert.deepEqual(conflits(c, { canevas: CANEVAS, disponibilites: null }), []);
   assert.deepEqual(conflits(c, { canevas: CANEVAS, disponibilites: [] }), []);
   // Aucun plafond connu non plus.
   assert.deepEqual(conflits(c, { canevas: CANEVAS, maxHeuresJour: null }), []);
+});
+
+test('AUCUN VACATAIRE N’EST DISPONIBLE À PLEIN TEMPS', () => {
+  // L'assertion qui compte : un vacataire enseigne ailleurs, donc une liste
+  // vide veut dire « on ne sait pas encore », pas « libre ». Le poser quelque
+  // part reviendrait à inventer sa disponibilité.
+  const c = cours({ employeeId: 'e1', startTime: '08:00', endTime: '09:00' });
+  const r = conflits(c, { canevas: CANEVAS, disponibilites: [], disponibilitesRequises: true });
+  assert.deepEqual(r.map((x) => x.type), ['disponibilites-non-saisies']);
+
+  // Une fois déclarées, la règle redevient celle de tout le monde.
+  const dispo = [{ weekday: LUNDI, startTime: '08:00', endTime: '12:00' }];
+  assert.deepEqual(
+    conflits(c, { canevas: CANEVAS, disponibilites: dispo, disponibilitesRequises: true }),
+    []
+  );
+  const dehors = conflits(
+    cours({ employeeId: 'e1', startTime: '14:00', endTime: '15:00' }),
+    { canevas: CANEVAS, disponibilites: dispo, disponibilitesRequises: true }
+  );
+  assert.deepEqual(dehors.map((x) => x.type), ['hors-disponibilite']);
+
+  // Et sans enseignant, la question ne se pose pas.
+  assert.deepEqual(
+    conflits(cours({ startTime: '08:00', endTime: '09:00' }), {
+      canevas: CANEVAS, disponibilites: [], disponibilitesRequises: true,
+    }),
+    []
+  );
 });
 
 test('les disponibilités déclarées deviennent les seules heures utilisables', () => {

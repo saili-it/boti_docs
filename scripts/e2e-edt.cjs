@@ -9,6 +9,8 @@
  *  - qu'une unité hors maquette soit refusée
  *  - que le « reste à poser » vienne de la MAQUETTE, jamais de la grille
  *  - que le canevas borne la grille, et que le calendrier le suive
+ *  - qu'AUCUN VACATAIRE ne soit disponible à plein temps : sans disponibilités
+ *    saisies, aucune case ne l'accepte
  */
 
 const BASE = process.env.API_URL || 'http://localhost:3003/api';
@@ -240,6 +242,83 @@ async function call(path, opts = {}) {
   });
   check('le plafond journalier du contrat est signalé', c5.conflits?.some((x) => x.type === 'plafond-journalier'), true);
 
+  /* ------------------------------- le vacataire sans disponibilités ---- */
+
+  // AUCUN VACATAIRE N'EST DISPONIBLE À PLEIN TEMPS. Tant que ses disponibilités
+  // ne sont pas saisies, une liste vide veut dire « on ne sait pas encore », et
+  // le poser reviendrait à inventer sa disponibilité. La règle vivait côté RH ;
+  // le moteur de l'emploi du temps la laissait passer.
+  const vacataire = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Karim`, lastName: 'IDRISSI', posteId: poste.id }),
+  })).employee;
+  await call(`/employees/${vacataire.id}/contrats`, {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'vacataire', startDate: '2020-09-01', weeklyHours: 6 }),
+  });
+
+  const sansDispo = await call('/edt/verifier', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classeA.id, employeeId: vacataire.id,
+      weekday: 3, startTime: '10:00', endTime: '11:00',
+    }),
+  });
+  check(
+    'un vacataire sans disponibilités est refusé partout',
+    sansDispo.conflits?.some((x) => x.type === 'disponibilites-non-saisies'),
+    true
+  );
+
+  // Un PERMANENT dans la même situation ne l'est pas : il est là toute la
+  // semaine, et ne rien avoir déclaré n'empêche rien.
+  const permanent = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Laila`, lastName: 'BENNANI', posteId: poste.id }),
+  })).employee;
+  await call(`/employees/${permanent.id}/contrats`, {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'cdi', startDate: '2020-09-01', weeklyHours: 20 }),
+  });
+  const permanentSansDispo = await call('/edt/verifier', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classeA.id, employeeId: permanent.id,
+      weekday: 3, startTime: '10:00', endTime: '11:00',
+    }),
+  });
+  check('un permanent sans disponibilités n’est PAS refusé', permanentSansDispo.conflits, []);
+
+  // Une fois ses heures déclarées, le vacataire redevient posable — dedans.
+  await call(`/employees/${vacataire.id}/disponibilites`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      academicYearId: year.id,
+      slots: [{ weekday: 3, startTime: '10:00', endTime: '12:00' }],
+    }),
+  });
+  const dedans = await call('/edt/verifier', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classeA.id, employeeId: vacataire.id,
+      weekday: 3, startTime: '10:00', endTime: '11:00',
+    }),
+  });
+  check('… et posable une fois ses heures déclarées', dedans.conflits, []);
+
+  const dehors = await call('/edt/verifier', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classeA.id, employeeId: vacataire.id,
+      weekday: 3, startTime: '14:00', endTime: '15:00',
+    }),
+  });
+  check('… mais toujours refusé en dehors', dehors.conflits?.some((x) => x.type === 'hors-disponibilite'), true);
+
+  // L'écran reçoit ces contraintes pour teinter ses cases AVANT le dépôt.
+  const vue = await call(`/edt/classe?${q}`);
+  check('l’écran reçoit les contraintes de chaque enseignant', typeof vue.enseignants, 'object');
+
   // Hors du canevas : samedi (jour fermé) et 17h30 (après la fermeture).
   const samedi = await call('/edt/verifier', {
     method: 'POST',
@@ -323,7 +402,9 @@ async function call(path, opts = {}) {
   });
 
   for (const c of [classeA.id, classeB.id]) await call(`/classes/${c}`, { method: 'DELETE' });
-  await call(`/employees/${prof.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'e2e' }) });
+  for (const id of [prof.id, vacataire.id, permanent.id]) {
+    await call(`/employees/${id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'e2e' }) });
+  }
   await call(`/levels/${niveau.id}`, { method: 'DELETE' });
   await call(`/postes/${poste.id}`, { method: 'DELETE' });
   for (const u of [uArabe.id, uSport.id, uHors.id]) {

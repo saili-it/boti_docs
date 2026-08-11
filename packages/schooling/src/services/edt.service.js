@@ -1,6 +1,6 @@
 import {
   prisma, NotFoundError, ForbiddenError, BadRequestError,
-  assertYearWritable, currentContract, conflits, resteAPoser,
+  assertYearWritable, currentContract, requiresAvailability, conflits, resteAPoser,
 } from '@boti/core';
 
 /**
@@ -63,14 +63,27 @@ async function tousLesCours(scope, academicYearId) {
   });
 }
 
-/** Le plafond journalier du contrat courant, s'il y en a un. */
-async function plafondJournalier(scope, employeeId) {
-  if (!employeeId) return null;
+/**
+ * Ce que le contrat courant impose : un plafond journalier, et l'obligation de
+ * déclarer ses disponibilités.
+ *
+ * AUCUN VACATAIRE N'EST DISPONIBLE À PLEIN TEMPS — il enseigne ailleurs. Une
+ * liste de disponibilités vide veut donc dire « on ne sait pas encore » pour
+ * lui, et « disponible » pour un permanent. C'est la règle que
+ * `requiresAvailability` tenait déjà côté RH, pendant que le moteur de
+ * l'emploi du temps laissait tout passer.
+ */
+async function contrainteContrat(scope, employeeId) {
+  if (!employeeId) return { maxHeuresJour: null, disponibilitesRequises: false };
   const contracts = await prisma.employeeContract.findMany({
     where: { schoolId: scope, employeeId },
     orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
   });
-  return currentContract(contracts)?.maxHoursPerDay ?? null;
+  const courant = currentContract(contracts);
+  return {
+    maxHeuresJour: courant?.maxHoursPerDay ?? null,
+    disponibilitesRequises: requiresAvailability(courant),
+  };
 }
 
 /** Les disponibilités déclarées, ou null quand on n'en sait rien. */
@@ -126,11 +139,29 @@ export const edtService = {
       employee: profParUnite.get(r.uniteId) ?? null,
     }));
 
+    // Ce dont l'écran a besoin pour teinter ses cases PENDANT le glissement,
+    // sans une requête par survol. Sans ça, le vert promettait ce que le serveur
+    // refusait ensuite — le pire des deux mondes.
+    const employeeIds = [...new Set([
+      ...cours.map((c) => c.employeeId),
+      ...affectations.map((a) => a.employeeId),
+    ].filter(Boolean))];
+
+    const enseignants = {};
+    await Promise.all(employeeIds.map(async (id) => {
+      const [dispos, contrainte] = await Promise.all([
+        disposDe(scope, id, academicYearId),
+        contrainteContrat(scope, id),
+      ]);
+      enseignants[id] = { disponibilites: dispos ?? [], ...contrainte };
+    }));
+
     return {
       class: { id: klass.id, displayName: klass.displayName, level: klass.level },
       canevas,
       cours,
       reste,
+      enseignants,
       // Les chiffres du bandeau : où en est cette grille.
       minutesDues: reste.reduce((s, r) => s + r.minutesDues, 0),
       minutesPosees: reste.reduce((s, r) => s + r.minutesPosees, 0),
@@ -157,15 +188,19 @@ export const edtService = {
    * mentirait serait pire qu'aucun aperçu.
    */
   async verifier(scope, { academicYearId, ...cours }) {
-    const [canevas, autres, dispos, plafond] = await Promise.all([
+    const [canevas, autres, dispos, contrainte] = await Promise.all([
       canevasDe(scope),
       tousLesCours(scope, academicYearId),
       disposDe(scope, cours.employeeId, academicYearId),
-      plafondJournalier(scope, cours.employeeId),
+      contrainteContrat(scope, cours.employeeId),
     ]);
     return {
       conflits: conflits(cours, {
-        autres, canevas, disponibilites: dispos, maxHeuresJour: plafond,
+        autres,
+        canevas,
+        disponibilites: dispos,
+        disponibilitesRequises: contrainte.disponibilitesRequises,
+        maxHeuresJour: contrainte.maxHeuresJour,
       }),
     };
   },
