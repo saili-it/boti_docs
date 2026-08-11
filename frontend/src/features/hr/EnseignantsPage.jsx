@@ -187,7 +187,7 @@ export default function EnseignantsPage() {
                 {rows.map((e) => (
                   <tr
                     key={e.id}
-                    onClick={() => navigate(`/employees/${e.id}`)}
+                    onClick={() => navigate(`/rh/enseignants/${e.id}`)}
                     className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/30"
                   >
                     <td className="px-3 py-2.5">

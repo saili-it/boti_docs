@@ -211,6 +211,7 @@ const EXTRA_TITLES = [
   // `perm` explicite : la fiche employé porte contrats et disponibilités, et
   // une adresse sans entrée de menu n'est PAS restreinte.
   { to: '/employees/', label: 'Fiche employé', perm: 'employee:read' },
+  { to: '/rh/enseignants/', label: 'Fiche enseignant', perm: 'employee:read' },
   { to: '/profile', label: 'Mon profil' },
 ];
 

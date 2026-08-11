@@ -19,7 +19,8 @@ import { useAuthStore } from '@/stores/auth.store';
 import { employeesResource, academicYearsResource } from '@/lib/resources';
 import { useServiceEnseignant } from '@/features/schooling/affectation-prof.api';
 import { useEdtEnseignant } from '@/features/schooling/edt.api';
-import { creneaux, minutes } from '@boti/core/edt';
+import SemaineEnseignant from '@/features/schooling/SemaineEnseignant';
+import { minutes } from '@boti/core/edt';
 import { unites } from '@/features/schooling/teaching.api';
 import { usePostes, useEmployee, useSetMatieres } from './rh.api';
 import ContratsTab from './ContratsTab';
@@ -582,16 +583,7 @@ function EdtTab({ employee }) {
   const { data } = useEdtEnseignant(
     year ? { employeeId: employee.id, academicYearId: year.id } : undefined
   );
-
-  const canevas = data?.canevas;
   const cours = data?.cours ?? [];
-  const grille = useMemo(() => (canevas ? creneaux(canevas) : []), [canevas]);
-  const JOURS = [
-    { iso: 1, label: 'Lundi' }, { iso: 2, label: 'Mardi' }, { iso: 3, label: 'Mercredi' },
-    { iso: 4, label: 'Jeudi' }, { iso: 5, label: 'Vendredi' }, { iso: 6, label: 'Samedi' },
-    { iso: 7, label: 'Dimanche' },
-  ];
-  const jours = JOURS.filter((j) => (canevas?.teachingDays ?? []).includes(j.iso));
 
   if (!cours.length) {
     return (
@@ -606,94 +598,26 @@ function EdtTab({ employee }) {
     );
   }
 
-  const debut = grille[0]?.minutes ?? 0;
-  const pas = (grille[1]?.minutes ?? debut + 30) - debut;
-  const etendue = Math.max(1, (grille.at(-1)?.minutes ?? debut) + pas - debut);
-  const pct = (m) => ((m - debut) / etendue) * 100;
   const total = cours.reduce((s, c) => s + (minutes(c.endTime) - minutes(c.startTime)), 0);
 
   return (
     <div className="space-y-3">
       <Card className="overflow-hidden">
-        <CardContent className="overflow-x-auto p-0">
-          <div className="flex min-w-[640px] flex-col" style={{ height: 'clamp(380px, 60vh, 760px)' }}>
-            <div
-              className="grid shrink-0 border-b bg-muted/40"
-              style={{ gridTemplateColumns: `48px repeat(${jours.length}, 1fr)` }}
-            >
-              <div />
-              {jours.map((j) => (
-                <div key={j.iso} className="border-l px-2 py-2 text-center text-[13px] font-semibold">
-                  {j.label}
-                </div>
-              ))}
-            </div>
-
-            <div
-              className="grid min-h-0 flex-1 pt-2.5"
-              style={{ gridTemplateColumns: `48px repeat(${jours.length}, 1fr)` }}
-            >
-              <div className="relative">
-                {grille.map((cr, i) => (cr.minutes % 60 === 0 ? (
-                  <div
-                    key={cr.startTime}
-                    className={cn(
-                      'absolute right-0 w-full pr-2 text-right text-[11px] font-semibold tabular-nums text-muted-foreground',
-                      i > 0 && '-translate-y-1/2'
-                    )}
-                    style={{ top: `${(i / grille.length) * 100}%` }}
-                  >
-                    {cr.startTime}
-                  </div>
-                ) : null))}
-              </div>
-
-              {jours.map((j, idx) => (
-                <div key={j.iso} className={cn('relative border-l', idx % 2 === 1 && 'bg-muted/15')}>
-                  {grille.map((cr, i) => (
-                    <div
-                      key={cr.startTime}
-                      className={cn(
-                        'absolute inset-x-0',
-                        cr.minutes % 60 === 0
-                          ? 'border-b border-border/60'
-                          : 'border-b border-dashed border-border/25'
-                      )}
-                      style={{ top: `${(i / grille.length) * 100}%`, height: `${100 / grille.length}%` }}
-                    />
-                  ))}
-                  {cours.filter((c) => c.weekday === j.iso).map((c) => {
-                    const h = pct(minutes(c.endTime)) - pct(minutes(c.startTime));
-                    return (
-                      <div
-                        key={c.id}
-                        className="absolute inset-x-1 flex flex-col justify-center overflow-hidden rounded-lg px-2 py-1 text-[11px] leading-snug ring-1 ring-white/25"
-                        style={{
-                          top: `calc(${pct(minutes(c.startTime))}% + 2px)`,
-                          height: `calc(${h}% - 4px)`,
-                          background: c.unite?.colorBg || '#64748b',
-                          color: c.unite?.colorText || '#ffffff',
-                        }}
-                        title={`${c.unite?.labelFr} · ${c.class?.displayName} · ${c.startTime}–${c.endTime}`}
-                      >
-                        <p className="truncate font-semibold">{c.unite?.labelFr}</p>
-                        {h >= 8 && (
-                          <p className="truncate opacity-85">{c.class?.displayName}</p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
+        <CardContent className="p-0">
+          <SemaineEnseignant
+            canevas={data?.canevas}
+            cours={cours}
+            disponibilites={data?.disponibilites ?? []}
+          />
         </CardContent>
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-sm">
         <span className="flex items-center gap-2 text-muted-foreground">
           <Clock className="h-4 w-4" />
-          <strong className="text-foreground tabular-nums">{Math.round((total / 60) * 100) / 100} h</strong>
+          <strong className="text-foreground tabular-nums">
+            {Math.round((total / 60) * 100) / 100} h
+          </strong>
           posées sur {new Set(cours.map((c) => c.classId)).size} classe(s)
         </span>
         <Button variant="outline" size="sm" onClick={() => navigate('/emploi-du-temps')}>

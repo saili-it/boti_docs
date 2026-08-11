@@ -43,6 +43,7 @@ import AffectationPage from '@/features/schooling/AffectationPage';
 import ClassGenerationPage from '@/features/schooling/ClassGenerationPage';
 import EmployeesPage from '@/features/hr/EmployeesPage';
 import EnseignantsPage from '@/features/hr/EnseignantsPage';
+import FicheEnseignantPage from '@/features/hr/FicheEnseignantPage';
 import EmployeeDetailPage from '@/features/hr/EmployeeDetailPage';
 import PostesPage from '@/features/hr/PostesPage';
 import UsersPage from '@/features/auth/UsersPage';
@@ -106,6 +107,7 @@ function App() {
         <Route path="/finance/depenses" element={<DepensesPage />} />
         <Route path="/class-generation" element={<ClassGenerationPage />} />
         <Route path="/rh/enseignants" element={<EnseignantsPage />} />
+        <Route path="/rh/enseignants/:id" element={<FicheEnseignantPage />} />
         <Route path="/employees" element={<EmployeesPage />} />
         <Route path="/employees/:id" element={<EmployeeDetailPage />} />
         <Route path="/rh/postes" element={<PostesPage />} />
