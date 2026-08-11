@@ -50,6 +50,29 @@ async function call(path, opts = {}) {
   T = (await call('/auth/select-school', { method: 'POST', body: JSON.stringify({ schoolId: school }) })).token;
   const year = (await call('/academic-years')).academicYears.find((y) => y.isCurrent);
 
+  /* ------------------------------------------------- purge d'entrée -- */
+  //
+  // Une exécution interrompue laisse son décor derrière elle, et la suivante
+  // échoue à créer une unité qui existe déjà — avec un message qui ne dit rien
+  // de la vraie cause. On repart d'une table nette plutôt que de deviner.
+  for (const c of (await call('/classes')).classes ?? []) {
+    if (c.displayName?.includes(MARK)) await call(`/classes/${c.id}`, { method: 'DELETE' });
+  }
+  for (const e of (await call('/employees')).employees ?? []) {
+    if (e.firstName?.includes(MARK)) {
+      await call(`/employees/${e.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
+    }
+  }
+  for (const l of (await call('/levels')).levels ?? []) {
+    if (l.labelFr?.includes(MARK)) await call(`/levels/${l.id}`, { method: 'DELETE' });
+  }
+  for (const x of (await call('/postes?includeInactive=true')).postes ?? []) {
+    if (x.label?.includes(MARK)) await call(`/postes/${x.id}`, { method: 'DELETE' });
+  }
+  for (const u of (await call('/teaching/unites')).unites ?? []) {
+    if (u.labelFr?.includes(MARK)) await call(`/teaching/unites/${u.id}`, { method: 'DELETE' });
+  }
+
   /* --------------------------------------------------------- le décor -- */
 
   const uArabe = (await call('/teaching/unites', {
@@ -209,7 +232,27 @@ async function call(path, opts = {}) {
   );
   check('la secrétaire n’est PAS proposée', cands.candidates.some((c) => c.id === secretaire.id), false);
 
+  // Le filtre par spécialité est posé À L'ÉCRAN, pas ici : la liste dépend de
+  // l'unité de CHAQUE ligne, et une seule requête les sert toutes. Mais il
+  // repose entièrement sur ce que la charge utile porte — c'est ce contrat-là
+  // qu'on éprouve, sans quoi le filtre masquerait tout le monde en silence.
+  check('chaque candidat porte l’unité de son poste', moi?.poste?.unite?.id, uArabe.id);
+  check(
+    '… ou null quand son poste n’en déclare aucune, pour rester proposable partout',
+    Object.prototype.hasOwnProperty.call(cands.candidates[0]?.poste ?? {}, 'unite'),
+    true
+  );
+
   /* --------------------------- la règle « N classes par professeur » ---- */
+
+  // La règle appartient à l'ÉCOLE : elle survit d'une exécution à l'autre. On
+  // note ce qu'elle valait pour la remettre en fin de suite, puis on part d'un
+  // état connu — une assertion qui suppose l'état du monde passe sur une base
+  // neuve et échoue sur une base utilisée.
+  const regleInitiale = (await call('/affectation-prof/regle')).maxClassesPerTeacher ?? null;
+  await call('/affectation-prof/regle', {
+    method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: null }),
+  });
 
   // Sans règle, aucun avertissement : toutes les écoles n'en ont pas, et un
   // plafond par défaut ferait clignoter des alertes chez celles qui n'ont rien
@@ -275,6 +318,10 @@ async function call(path, opts = {}) {
   });
   check('la règle se retire', (await call('/affectation-prof/regle')).maxClassesPerTeacher, null);
   await call(`/classes/${classe2.id}`, { method: 'DELETE' });
+  // On rend l'école dans l'état où on l'a trouvée.
+  await call('/affectation-prof/regle', {
+    method: 'PUT', body: JSON.stringify({ maxClassesPerTeacher: regleInitiale }),
+  });
 
   /* -------------------------------------------------------- le titulaire */
 

@@ -40,6 +40,22 @@ import {
  * Les deux sont SIGNALÉS, jamais bloquants : une école affecte d'abord et
  * négocie ensuite, et le jour où un professeur part en cours d'année il faut
  * pouvoir confier sa classe à quelqu'un qui a déjà son compte.
+ *
+ * LA LISTE EST FILTRÉE PAR SPÉCIALITÉ : pour les mathématiques, on ne propose
+ * que les professeurs de mathématiques. Deux règles précisent ce que « que »
+ * veut dire, et elles comptent :
+ *
+ *  1. Un professeur dont le poste ne porte AUCUNE unité reste proposé partout.
+ *     On ne sait pas qu'il n'enseigne pas les mathématiques — le masquer
+ *     rendrait un poste « Professeur » tout court inaffectable, ce qui est le
+ *     cas de la plupart des titulaires de primaire.
+ *
+ *  2. Le professeur DÉJÀ affecté reste toujours dans la liste, même hors
+ *     spécialité. Sans ça, une affectation existante s'afficherait vide et le
+ *     premier enregistrement l'effacerait sans que personne l'ait demandé.
+ *
+ * Et « Tous les professeurs » lève le filtre : une école manque de monde et
+ * confie régulièrement une unité à quelqu'un dont ce n'est pas le métier.
  */
 
 /**
@@ -118,8 +134,29 @@ export default function AffectationProfPage() {
   const setTitulaire = useSetTitulaire();
 
   const candidats = candidatsData?.candidates ?? [];
+  // Le filtre est posé par défaut : c'est la règle demandée. Le lever est un
+  // geste explicite, pas un oubli.
+  const [tousVisibles, setTousVisibles] = useState(false);
   const plafond = candidatsData?.maxClassesPerTeacher ?? null;
   const nomDe = (e) => (e ? `${e.lastName} ${e.firstName}` : '—');
+
+  /**
+   * Les professeurs proposables pour une unité.
+   *
+   * Masqués : ceux dont le poste porte une AUTRE unité — les seuls dont on
+   * sache qu'ils enseignent autre chose. Gardés : les spécialistes, ceux sans
+   * unité déclarée, et celui qui est déjà affecté ici.
+   */
+  const proposables = (uniteId, dejaLa) => {
+    if (tousVisibles) return candidats;
+    return candidats.filter((c) => {
+      if (c.id === dejaLa) return true;
+      const sienne = c.poste?.unite?.id;
+      return !sienne || sienne === uniteId;
+    });
+  };
+  const masques = (uniteId, dejaLa) =>
+    candidats.length - proposables(uniteId, dejaLa).length;
 
   const affecter = (uniteId, employeeId) => {
     if (!employeeId) return;
@@ -211,6 +248,18 @@ export default function AffectationProfPage() {
               </Card>
             )}
 
+            {canWrite && !!candidats.length && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-current"
+                  checked={tousVisibles}
+                  onChange={(e) => setTousVisibles(e.target.checked)}
+                />
+                Afficher tous les professeurs, y compris hors spécialité
+              </label>
+            )}
+
             <Card className="overflow-hidden">
               <CardContent className="p-0">
                 {isLoading ? (
@@ -257,7 +306,7 @@ export default function AffectationProfPage() {
                                   onChange={(e) => affecter(l.unite.id, e.target.value)}
                                 >
                                   <option value="">— Personne —</option>
-                                  {candidats.map((c) => (
+                                  {proposables(l.unite.id, l.employee?.id).map((c) => (
                                     <option key={c.id} value={c.id}>
                                       {nomDe(c)}
                                       {c.poste?.unite?.id === l.unite.id ? ' ★' : ''}
@@ -272,6 +321,18 @@ export default function AffectationProfPage() {
                               ) : (
                                 <span className={cn(!l.employee && 'text-amber-700')}>
                                   {l.employee ? nomDe(l.employee) : 'Personne'}
+                                </span>
+                              )}
+                              {canWrite && !tousVisibles && masques(l.unite.id, l.employee?.id) > 0 && (
+                                <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                                  {masques(l.unite.id, l.employee?.id)} masqué
+                                  {masques(l.unite.id, l.employee?.id) > 1 ? 's' : ''} — autre spécialité
+                                </span>
+                              )}
+                              {canWrite && !proposables(l.unite.id, l.employee?.id).length && (
+                                <span className="mt-0.5 block text-[11px] text-amber-700">
+                                  Aucun professeur de cette spécialité. Cochez « tous les
+                                  professeurs » ci-dessus, ou rattachez un poste à cette unité.
                                 </span>
                               )}
                             </td>
@@ -350,9 +411,9 @@ export default function AffectationProfPage() {
 
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              L'étoile ★ dans la liste marque le professeur dont c'est la spécialité, d'après son
-              poste. C'est un repère, pas un filtre — une école confie régulièrement une unité à
-              quelqu'un dont ce n'est pas le métier.
+              La liste ne propose que les professeurs de la spécialité, d'après leur poste. Ceux
+              dont le poste ne porte aucune unité restent proposés partout — on ne sait pas qu'ils
+              n'enseignent pas cette matière. Décochez le filtre pour voir tout le monde.
             </p>
           </div>
 
