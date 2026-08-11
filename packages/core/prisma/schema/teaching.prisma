@@ -78,8 +78,6 @@ model Unite {
   discipline Discipline? @relation(fields: [disciplineId], references: [id], onDelete: SetNull)
   subjects   Subject[]
 
-  postes   Poste[]
-
   programmationUnites ProgrammationUnite[]
   maquetteHoraire     MaquetteHoraire[]
   teachingAssignments TeachingAssignment[]

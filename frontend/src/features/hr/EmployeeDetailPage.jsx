@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import {
   ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users,
-  Save, AlertTriangle, CircleDot, BookOpen,
+  Save, AlertTriangle, CircleDot, BookOpen, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -257,11 +257,15 @@ function MatieresTab({ employee }) {
   const courantes = (employee.unites ?? []).map((u) => u.id);
   const valeur = choisies ?? courantes;
 
-  const bascule = (id) =>
-    setChoisies(valeur.includes(id) ? valeur.filter((x) => x !== id) : [...valeur, id]);
+  const ajouter = (id) => { if (id && !valeur.includes(id)) setChoisies([...valeur, id]); };
+  const retirer = (id) => setChoisies(valeur.filter((x) => x !== id));
 
   const dirty = choisies != null
     && [...valeur].sort().join('|') !== [...courantes].sort().join('|');
+
+  const restantes = toutes.filter((u) => !valeur.includes(u.id));
+  const labelDe = (id) => toutes.find((u) => u.id === id)?.labelFr ?? '—';
+  const couleurDe = (id) => toutes.find((u) => u.id === id)?.colorBg;
 
   const submit = () =>
     save.mutate(
@@ -289,7 +293,7 @@ function MatieresTab({ employee }) {
     <Card>
       <CardContent className="space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-xl text-sm text-muted-foreground">
             Ce que cette personne enseigne. L'écran d'affectation ne la proposera que pour ces
             matières.
           </p>
@@ -300,35 +304,52 @@ function MatieresTab({ employee }) {
           )}
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {toutes.map((u) => {
-            const on = valeur.includes(u.id);
-            return (
-              <button
-                key={u.id}
-                type="button"
-                disabled={!canWrite}
-                onClick={() => bascule(u.id)}
-                className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
-                  on ? 'border-primary bg-primary/5 font-medium' : 'border-border/60 hover:bg-muted/50',
-                  !canWrite && 'cursor-default opacity-70'
-                )}
+        {/* Des puces retirables et une liste pour ajouter — la même mécanique
+            que les types d'évaluation d'un niveau. Une liste NATIVE : elle se
+            navigue au clavier et s'ouvre correctement sur mobile, deux choses
+            qu'un menu sur mesure rate avant d'être fini. */}
+        <div className="space-y-2">
+          <Label className="text-xs">Matières enseignées</Label>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {valeur.map((id) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1e2a5a] px-2.5 py-1 text-xs font-medium text-white"
               >
                 <span
-                  className="h-3 w-3 shrink-0 rounded-sm"
-                  style={{ background: u.colorBg || 'var(--muted)' }}
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{ background: couleurDe(id) || 'rgba(255,255,255,.5)' }}
                 />
-                <span className="truncate">{u.labelFr}</span>
-                {on && <CircleDot className="ml-auto h-3.5 w-3.5 shrink-0 text-primary" />}
-              </button>
-            );
-          })}
+                {labelDe(id)}
+                {canWrite && (
+                  <button
+                    type="button"
+                    title="Retirer"
+                    onClick={() => retirer(id)}
+                    className="opacity-70 transition-opacity hover:opacity-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+            {!valeur.length && (
+              <span className="text-xs text-muted-foreground">Aucune matière déclarée.</span>
+            )}
+          </div>
+
+          {canWrite && !!restantes.length && (
+            <Select className="max-w-xs" value="" onChange={(e) => ajouter(e.target.value)}>
+              <option value="">Ajouter une matière…</option>
+              {restantes.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
+            </Select>
+          )}
         </div>
 
         {!valeur.length && (
           <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            Aucune matière déclarée : cette personne sera proposée pour <strong>toutes</strong> les
+            Sans matière déclarée, cette personne sera proposée pour <strong>toutes</strong> les
             unités. Ne rien savoir de ses matières ne doit pas la rendre inaffectable.
           </p>
         )}

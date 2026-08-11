@@ -3,6 +3,10 @@ import { z } from 'zod';
 /**
  * Le référentiel des postes.
  *
+ * Le poste dit la FONCTION — professeur, responsable pédagogique, agent de
+ * sortie — et RIEN DE PLUS. Il a porté une matière le temps d'une journée ;
+ * elle vit désormais sur la personne, où elle peut être multiple.
+ *
  * `family` est la NATURE du poste, et c'est elle qui alimente `Employee.type`.
  * Le vocabulaire vit ici, en code : une école qui invente une famille ne doit
  * pas attendre une migration — même raisonnement que pour les types de
@@ -22,9 +26,6 @@ export const createPosteSchema = z
   .object({
     label: z.string().trim().min(2, 'Le libellé fait au moins 2 caractères').max(120),
     family: z.enum(POSTE_FAMILIES).default('staff'),
-    // La matière, pour un poste d'enseignant. Vidée automatiquement si le poste
-    // cesse d'en être un — voir le service.
-    uniteId: z.string().min(1).optional().nullable(),
     order: z.coerce.number().int().min(0).max(9999).optional(),
     isActive: z.boolean().optional(),
   })

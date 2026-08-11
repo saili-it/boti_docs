@@ -70,23 +70,24 @@ async function call(path, opts = {}) {
   const p1 = await call('/postes', {
     method: 'POST',
     body: JSON.stringify({
-      label: `${MARK} Proffesseur d'arabe`, family: 'teacher', uniteId: u1.unite.id, order: 900,
+      label: `${MARK} Proffesseur`, family: 'teacher', order: 900,
     }),
   });
   check('poste créé', !!p1.poste?.id, true);
-  check('… et il est rattaché à sa matière', p1.poste?.unite?.labelFr, `${MARK} Arabe`);
+  // Le POSTE ne porte plus de matière : il dit la fonction — professeur,
+  // secrétaire, agent de sortie. Ce qu'un professeur enseigne se déclare sur sa
+  // fiche, où il peut y en avoir plusieurs.
+  check('le poste ne porte aucune matière', 'uniteId' in (p1.poste ?? {}), false);
 
-  // Un poste administratif n'enseigne rien : la matière est VIDÉE, pas refusée.
-  // Refuser bloquerait un changement de nature parfaitement légitime.
   const pAdmin = await call('/postes', {
     method: 'POST',
-    body: JSON.stringify({ label: `${MARK} Secrétaire`, family: 'admin', uniteId: u1.unite.id }),
+    body: JSON.stringify({ label: `${MARK} Secrétaire`, family: 'admin' }),
   });
-  check('un poste non enseignant ne garde pas de matière', pAdmin.poste?.uniteId, null);
+  check('poste administratif créé', !!pAdmin.poste?.id, true);
 
   const dup = await call('/postes', {
     method: 'POST',
-    body: JSON.stringify({ label: `${MARK} Proffesseur d'arabe`, family: 'teacher' }),
+    body: JSON.stringify({ label: `${MARK} Proffesseur`, family: 'teacher' }),
   });
   check('un poste en double est refusé', dup.error, 'CONFLICT');
 
@@ -103,27 +104,31 @@ async function call(path, opts = {}) {
   });
   check('employé créé', !!emp.employee?.id, true);
   check('le type est DÉDUIT du poste', emp.employee?.type, 'teacher');
-  check('et le libellé du poste est recopié sur la fiche', emp.employee?.posteLabel, `${MARK} Proffesseur d'arabe`);
+  check('et le libellé du poste est recopié sur la fiche', emp.employee?.posteLabel, `${MARK} Proffesseur`);
 
   // Corriger la faute doit corriger la fiche : le libellé recopié existe pour
   // survivre à une SUPPRESSION, pas pour figer une coquille.
   await call(`/postes/${p1.poste.id}`, {
     method: 'PUT',
-    body: JSON.stringify({ label: `${MARK} Professeur d'arabe` }),
+    body: JSON.stringify({ label: `${MARK} Professeur` }),
   });
   const apresRenommage = await call(`/employees/${emp.employee.id}`);
-  check('renommer le poste corrige la fiche', apresRenommage.employee?.posteLabel, `${MARK} Professeur d'arabe`);
-  check('la matière suit jusqu’à la fiche', apresRenommage.employee?.poste?.unite?.labelFr, `${MARK} Arabe`);
-
-  // Basculer la nature vide la matière : le poste cesse d'enseigner.
-  const bascule = await call(`/postes/${p1.poste.id}`, {
-    method: 'PUT',
-    body: JSON.stringify({ family: 'admin' }),
+  check('renommer le poste corrige la fiche', apresRenommage.employee?.posteLabel, `${MARK} Professeur`);
+  // Les matières se déclarent sur la PERSONNE, et il peut y en avoir plusieurs.
+  const avecMatiere = await call(`/employees/${emp.employee.id}/matieres`, {
+    method: 'PUT', body: JSON.stringify({ uniteIds: [u1.unite.id] }),
   });
-  check('changer la nature vide la matière', bascule.poste?.uniteId, null);
+  check('la matière est déclarée sur la personne', avecMatiere.employee?.unites?.length, 1);
+
+  // Et elle SURVIT à un changement de poste : le poste dit la fonction, pas ce
+  // qu'on enseigne.
   await call(`/postes/${p1.poste.id}`, {
-    method: 'PUT',
-    body: JSON.stringify({ family: 'teacher', uniteId: u1.unite.id }),
+    method: 'PUT', body: JSON.stringify({ family: 'admin' }),
+  });
+  const apresBascule = await call(`/employees/${emp.employee.id}`);
+  check('la matière survit au changement de poste', apresBascule.employee?.unites?.length, 1);
+  await call(`/postes/${p1.poste.id}`, {
+    method: 'PUT', body: JSON.stringify({ family: 'teacher' }),
   });
 
   /* ----------------------------------------------------------- contrats -- */
@@ -229,17 +234,16 @@ async function call(path, opts = {}) {
 
   /* ------------------------------------------- le poste supprimé survit -- */
 
-  // Retirer la MATIÈRE ne doit pas emporter le poste : son libellé porte
-  // encore le sens, seule la requête perd son lien.
+  // Supprimer l'unité emporte la déclaration de matière, pas la fiche.
   await call(`/teaching/unites/${u1.unite.id}`, { method: 'DELETE' });
-  const sansMatiere = (await call('/postes')).postes.find((x) => x.id === p1.poste.id);
-  check('supprimer la matière laisse le poste debout', sansMatiere?.label, `${MARK} Professeur d'arabe`);
-  check('… détaché, pas cassé', sansMatiere?.uniteId, null);
+  const sansMatiere = await call(`/employees/${emp.employee.id}`);
+  check('supprimer l’unité retire la matière de la fiche', sansMatiere.employee?.unites?.length, 0);
+  check('… sans effacer l’employé', sansMatiere.employee?.lastName, 'FAHINE');
 
   await call(`/postes/${p1.poste.id}`, { method: 'DELETE' });
   await call(`/postes/${pAdmin.poste.id}`, { method: 'DELETE' });
   const orphelin = await call(`/employees/${emp.employee.id}`);
-  check('le poste supprimé laisse le métier lisible', orphelin.employee?.posteLabel, `${MARK} Professeur d'arabe`);
+  check('le poste supprimé laisse le métier lisible', orphelin.employee?.posteLabel, `${MARK} Professeur`);
   check('… et la référence est détachée, pas cassée', orphelin.employee?.posteId, null);
 
   /* ------------------------------------------------------------- ménage -- */

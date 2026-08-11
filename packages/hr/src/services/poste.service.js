@@ -1,29 +1,5 @@
 import { prisma, NotFoundError, ForbiddenError, ConflictError } from '@boti/core';
 
-const UNITE = { unite: { select: { id: true, labelFr: true, colorBg: true, colorText: true } } };
-
-/**
- * Vérifier la matière, et la VIDER si le poste n'enseigne plus.
- *
- * Un « Secrétaire » avec la matière Arabe est une donnée qui ne veut rien dire,
- * et l'emploi du temps finirait par la proposer. La vider plutôt que refuser
- * l'enregistrement : basculer un poste de `teacher` vers `admin` est une
- * décision légitime, et bloquer l'édition obligerait à deux gestes pour une
- * seule intention.
- */
-async function withUnite(scope, data, familleFinale) {
-  if (familleFinale && familleFinale !== 'teacher') return { ...data, uniteId: null };
-  if (data.uniteId === undefined) return data;
-  if (!data.uniteId) return { ...data, uniteId: null };
-
-  const unite = await prisma.unite.findUnique({ where: { id: data.uniteId } });
-  if (!unite) throw new NotFoundError('Matière introuvable');
-  if (unite.schoolId !== scope) {
-    throw new ForbiddenError('La matière appartient à un autre établissement');
-  }
-  return data;
-}
-
 /**
  * Le référentiel des postes.
  *
@@ -43,7 +19,7 @@ export const posteService = {
       // Le `id` départage : deux postes de même rang sortiraient sinon dans un
       // ordre arbitraire, différent d'une requête à l'autre.
       orderBy: [{ order: 'asc' }, { label: 'asc' }, { id: 'asc' }],
-      include: { ...UNITE, _count: { select: { employees: true } } },
+      include: { _count: { select: { employees: true } } },
     });
     return { postes, count: postes.length };
   },
@@ -62,8 +38,7 @@ export const posteService = {
       where: { schoolId_label: { schoolId: scope, label: data.label } },
     });
     if (exists) throw new ConflictError(`Le poste « ${data.label} » existe déjà`);
-    const resolved = await withUnite(scope, data, data.family ?? 'staff');
-    return prisma.poste.create({ data: { ...resolved, schoolId: scope }, include: UNITE });
+    return prisma.poste.create({ data: { ...data, schoolId: scope } });
   },
 
   /**
@@ -88,10 +63,8 @@ export const posteService = {
       if (clash) throw new ConflictError(`Le poste « ${patch.label} » existe déjà`);
     }
 
-    const resolved = await withUnite(scope, patch, patch.family ?? poste.family);
-
     return prisma.$transaction(async (tx) => {
-      const updated = await tx.poste.update({ where: { id }, data: resolved, include: UNITE });
+      const updated = await tx.poste.update({ where: { id }, data: patch });
       const propagation = {};
       if (patch.label && patch.label !== poste.label) propagation.posteLabel = updated.label;
       if (patch.family && patch.family !== poste.family) propagation.type = updated.family;

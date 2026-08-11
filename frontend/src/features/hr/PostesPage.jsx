@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/csv';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
-import { unites } from '@/features/schooling/teaching.api';
 import {
   usePostes, usePosteFamilies, useCreatePoste, useUpdatePoste, useRemovePoste,
 } from './rh.api';
@@ -23,6 +22,12 @@ import {
  * Il existe parce que le texte libre ne se compte pas : « Professeur de
  * maths », « Prof maths » et « Enseignant mathématiques » étaient trois métiers
  * pour la base, et « combien d'enseignants ? » n'avait pas de réponse.
+ *
+ * Le poste dit la FONCTION — professeur, responsable pédagogique, agent de
+ * sortie — et rien de plus. Il a porté une matière le temps d'une journée ;
+ * elle vit désormais sur la personne, dans l'onglet « Matières » de sa fiche,
+ * où elle peut être multiple. Un poste par matière aurait multiplié ce
+ * référentiel par celui des unités.
  *
  * La FAMILLE n'est pas décorative — c'est elle qui rend un employé éligible à
  * une classe. Un « Professeur de SVT » rangé en administratif ne recevra jamais
@@ -47,13 +52,11 @@ export default function PostesPage() {
   const canWrite = useAuthStore((s) => s.can('employee:write'));
   const { data, isLoading } = usePostes({ includeInactive: true });
   const { data: vocab } = usePosteFamilies();
-  const { data: uniteData } = unites.useList();
   const create = useCreatePoste();
   const remove = useRemovePoste();
   const [adding, setAdding] = useState(false);
 
   const families = vocab?.families ?? [];
-  const matieres = uniteData?.unites ?? [];
   const rows = data?.postes ?? [];
   const labelOf = (code) => families.find((f) => f.code === code)?.label ?? code;
 
@@ -62,19 +65,18 @@ export default function PostesPage() {
     [rows]
   );
 
-  const [draft, setDraft] = useState({ label: '', family: 'teacher', uniteId: '', order: '' });
+  const [draft, setDraft] = useState({ label: '', family: 'teacher', order: '' });
   const submit = () => {
     create.mutate(
       {
         label: draft.label.trim(),
         family: draft.family,
-        uniteId: draft.uniteId || null,
         ...(draft.order === '' ? {} : { order: Number(draft.order) }),
       },
       {
         onSuccess: () => {
           toast.success('Poste créé');
-          setDraft({ label: '', family: 'teacher', uniteId: '', order: '' });
+          setDraft({ label: '', family: 'teacher', order: '' });
           setAdding(false);
         },
         onError: (e) => toast.error(e.message || 'Échec'),
@@ -97,9 +99,9 @@ export default function PostesPage() {
   const exporter = () =>
     downloadCsv(
       'postes.csv',
-      ['Poste', 'Nature', 'Matière', 'Ordre', 'Employés', 'Actif'],
+      ['Poste', 'Nature', 'Ordre', 'Employés', 'Actif'],
       rows.map((p) => [
-        p.label, labelOf(p.family), p.unite?.labelFr ?? '', p.order,
+        p.label, labelOf(p.family), p.order,
         p._count?.employees ?? 0, p.isActive ? 'Oui' : 'Non',
       ])
     );
@@ -147,7 +149,6 @@ export default function PostesPage() {
               <TableRow>
                 <TableHead className={HEAD}>Poste</TableHead>
                 <TableHead className={cn(HEAD, 'w-52')}>Nature</TableHead>
-                <TableHead className={cn(HEAD, 'w-48')}>Matière enseignée</TableHead>
                 <TableHead className={cn(HEAD, 'w-24')}>Ordre</TableHead>
                 <TableHead className={cn(HEAD, 'w-28')}>Employés</TableHead>
                 <TableHead className={cn(HEAD, 'w-28')} />
@@ -174,16 +175,6 @@ export default function PostesPage() {
                     </Select>
                   </TableCell>
                   <TableCell className={COL}>
-                    <Select
-                      value={draft.uniteId}
-                      disabled={draft.family !== 'teacher'}
-                      onChange={(e) => setDraft((d) => ({ ...d, uniteId: e.target.value }))}
-                    >
-                      <option value="">{draft.family === 'teacher' ? '— Aucune —' : 'Sans objet'}</option>
-                      {matieres.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
-                    </Select>
-                  </TableCell>
-                  <TableCell className={COL}>
                     <Input
                       type="number"
                       value={draft.order}
@@ -206,7 +197,7 @@ export default function PostesPage() {
 
               {isLoading && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
                     Chargement…
                   </TableCell>
                 </TableRow>
@@ -217,7 +208,6 @@ export default function PostesPage() {
                   key={p.id}
                   poste={p}
                   families={families}
-                  matieres={matieres}
                   canWrite={canWrite}
                   onDelete={del}
                 />
@@ -227,29 +217,10 @@ export default function PostesPage() {
         </CardContent>
       </Card>
 
-      {/* Sans unités, la colonne « Matière enseignée » n'offre rien et l'écran
-          aurait l'air cassé. Le dire, et donner le chemin. */}
-      {!matieres.length && (
-        <Card className="border-amber-300 bg-amber-50">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-amber-900">
-            <span>
-              Aucune matière au référentiel : la colonne « Matière enseignée » restera vide.
-              Sans elle, l'emploi du temps ne saura pas qui peut enseigner l'arabe — seulement
-              que le poste s'appelle « Professeur d'arabe ».
-            </span>
-            <a
-              href="/settings/unites"
-              className="whitespace-nowrap rounded-full border border-amber-400 bg-white px-3 py-1.5 text-xs font-medium"
-            >
-              Créer les matières
-            </a>
-          </CardContent>
-        </Card>
-      )}
-
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Renommer un poste corrige toutes les fiches qui le portent. Le supprimer ne les efface pas :
+        Le poste dit la fonction ; ce qu'un professeur enseigne se déclare sur sa fiche, onglet
+        « Matières ». Renommer un poste corrige toutes les fiches qui le portent. Le supprimer ne les efface pas :
         elles gardent le libellé affiché, mais ne pointent plus vers le référentiel.
       </p>
     </div>
@@ -262,7 +233,7 @@ export default function PostesPage() {
  * Le bouton d'enregistrement ne s'allume que si la ligne a changé — sans quoi
  * on ne sait plus ce qu'on a modifié dans un tableau de trente lignes.
  */
-function PosteRow({ poste, families, matieres, canWrite, onDelete }) {
+function PosteRow({ poste, families, canWrite, onDelete }) {
   const update = useUpdatePoste();
   const [form, setForm] = useState(poste);
   useEffect(() => setForm(poste), [poste]);
@@ -270,7 +241,6 @@ function PosteRow({ poste, families, matieres, canWrite, onDelete }) {
   const dirty =
     form.label !== poste.label
     || form.family !== poste.family
-    || (form.uniteId ?? '') !== (poste.uniteId ?? '')
     || Number(form.order) !== poste.order
     || form.isActive !== poste.isActive;
 
@@ -301,22 +271,6 @@ function PosteRow({ poste, families, matieres, canWrite, onDelete }) {
           <Badge variant={FAMILY_TONE[poste.family] ?? 'muted'}>
             {families.find((f) => f.code === poste.family)?.label ?? poste.family}
           </Badge>
-        )}
-      </TableCell>
-      <TableCell className={COL}>
-        {/* Une matière n'a de sens que pour un enseignant. Le serveur la vide
-            si le poste cesse d'en être un, plutôt que refuser l'édition. */}
-        {canWrite ? (
-          <Select
-            value={form.uniteId ?? ''}
-            disabled={form.family !== 'teacher'}
-            onChange={(e) => setForm((f) => ({ ...f, uniteId: e.target.value }))}
-          >
-            <option value="">{form.family === 'teacher' ? '— Aucune —' : 'Sans objet'}</option>
-            {matieres.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
-          </Select>
-        ) : (
-          <span className="text-sm text-muted-foreground">{poste.unite?.labelFr ?? '—'}</span>
         )}
       </TableCell>
       <TableCell className={COL}>
@@ -362,7 +316,6 @@ function PosteRow({ poste, families, matieres, canWrite, onDelete }) {
               onClick={() => save({
                 label: form.label.trim(),
                 family: form.family,
-                uniteId: form.uniteId || null,
                 order: Number(form.order) || 0,
               })}
             >

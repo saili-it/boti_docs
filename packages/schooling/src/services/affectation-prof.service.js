@@ -24,7 +24,7 @@ const EMPLOYEE_SELECT = {
   firstName: true,
   lastName: true,
   posteLabel: true,
-  poste: { select: { id: true, family: true, unite: { select: { id: true, labelFr: true } } } },
+  poste: { select: { id: true, family: true } },
   contracts: { orderBy: [{ startDate: 'desc' }, { id: 'desc' }] },
   // Les matières de la PERSONNE : c'est sur elles que l'écran filtre la liste,
   // et non plus sur l'unique unité de son poste — un titulaire en enseigne

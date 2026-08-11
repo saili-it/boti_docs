@@ -102,7 +102,7 @@ async function call(path, opts = {}) {
   // Un poste d'enseignant rattaché à l'arabe, et un poste administratif.
   const pProf = (await call('/postes', {
     method: 'POST',
-    body: JSON.stringify({ label: `${MARK} Prof arabe`, family: 'teacher', uniteId: uArabe.id }),
+    body: JSON.stringify({ label: `${MARK} Professeur`, family: 'teacher' }),
   })).poste;
   const pAdmin = (await call('/postes', {
     method: 'POST',
@@ -220,11 +220,15 @@ async function call(path, opts = {}) {
   check('le dépassement de contrat est SIGNALÉ', service.depassement, true);
   check('… et chiffré', service.restant, -2);
 
+  // On déclare l'arabe avant d'éprouver la spécialité : rien ne la sème plus.
+  await call(`/employees/${prof.id}/matieres`, {
+    method: 'PUT', body: JSON.stringify({ uniteIds: [uArabe.id] }),
+  });
   const cands = await call(`/affectation-prof/candidats?academicYearId=${year.id}&uniteId=${uArabe.id}`);
   const moi = cands.candidates.find((c) => c.id === prof.id);
   check('le candidat porte sa charge', moi?.heuresAffectees, 8);
   check('… et son dépassement', moi?.depassement, true);
-  check('sa spécialité est marquée, pas filtrée', moi?.specialiste, true);
+  check('sa spécialité vient des matières DÉCLARÉES', moi?.specialiste, true);
   check(
     'un professeur d’une autre spécialité reste proposé',
     cands.candidates.some((c) => c.id === prof2.id),
@@ -236,12 +240,9 @@ async function call(path, opts = {}) {
   // l'unité de CHAQUE ligne, et une seule requête les sert toutes. Mais il
   // repose entièrement sur ce que la charge utile porte — c'est ce contrat-là
   // qu'on éprouve, sans quoi le filtre masquerait tout le monde en silence.
-  // Le poste a SEMÉ la matière : choisir « Prof arabe » pour quelqu'un qui n'a
-  // rien de déclaré lui donne l'arabe.
-  check('le poste sème la matière de l’employé', moi?.unites?.map((u) => u.id), [uArabe.id]);
-
-  // Et la fiche fait foi ensuite : on lui ajoute le sport, ce qu'aucun poste ne
-  // dit. C'est le cas du titulaire de primaire, qui enseigne trois unités.
+  // Le POSTE ne porte plus de matière — il dit la fonction. Les matières se
+  // déclarent sur la personne, et il y en a plusieurs : un titulaire de
+  // primaire enseigne l'arabe ET le sport.
   await call(`/employees/${prof.id}/matieres`, {
     method: 'PUT',
     body: JSON.stringify({ uniteIds: [uArabe.id, uSport.id] }),

@@ -6,12 +6,7 @@ import { EMPLOYEE_STATUS } from '../schemas/employee.schema.js';
 // Show how many login accounts an employee has (an employee may have several).
 const INCLUDE = {
   users: { select: { id: true, email: true, isActive: true, role: true } },
-  poste: {
-    select: {
-      id: true, label: true, family: true,
-      unite: { select: { id: true, labelFr: true } },
-    },
-  },
+  poste: { select: { id: true, label: true, family: true } },
   // Tous les contrats, pas seulement le courant : c'est la règle des dates qui
   // désigne le courant, et elle vit dans `@boti/core/hr`. Demander à Prisma de
   // filtrer ici, ce serait réécrire la règle une seconde fois, à un endroit où
@@ -45,31 +40,6 @@ async function withPoste(scope, data) {
     throw new ForbiddenError('Le poste appartient à un autre établissement');
   }
   return { ...data, posteLabel: poste.label, type: poste.family };
-}
-
-/**
- * Semer les matières depuis le poste, UNE SEULE FOIS.
- *
- * Choisir « Professeur d'arabe » pour quelqu'un qui n'a rien de déclaré lui
- * donne l'arabe : c'est ce qu'on voulait dire en choisissant ce poste. Mais une
- * fois la liste écrite, elle fait foi — sans quoi changer un poste changerait
- * ce qu'un professeur a le droit d'enseigner, alors qu'il enseigne peut-être
- * trois matières que ce poste ne nomme pas.
- */
-async function semerMatieres(scope, employee) {
-  if (!employee?.posteId || employee.type !== 'teacher') return;
-  if ((employee.unites ?? []).length) return;
-
-  const poste = await prisma.poste.findUnique({
-    where: { id: employee.posteId },
-    select: { uniteId: true },
-  });
-  if (!poste?.uniteId) return;
-
-  await prisma.employeeUnite.createMany({
-    data: [{ schoolId: scope, employeeId: employee.id, uniteId: poste.uniteId }],
-    skipDuplicates: true,
-  });
 }
 
 /**
@@ -119,17 +89,16 @@ export const employeeService = {
       data: { ...resolved, schoolId: scope },
       include: INCLUDE,
     });
-    await semerMatieres(scope, emp);
-    return withCurrent(await prisma.employee.findUnique({ where: { id: emp.id }, include: INCLUDE }));
+    return withCurrent(emp);
   },
 
   async update(scope, id, data) {
     await this.getById(scope, id);
     const { schoolId, ...rest } = data; // école fixed by scope
     const resolved = await withPoste(scope, rest);
-    const emp = await prisma.employee.update({ where: { id }, data: resolved, include: INCLUDE });
-    await semerMatieres(scope, emp);
-    return withCurrent(await prisma.employee.findUnique({ where: { id }, include: INCLUDE }));
+    return withCurrent(
+      await prisma.employee.update({ where: { id }, data: resolved, include: INCLUDE })
+    );
   },
 
   /**
