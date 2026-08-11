@@ -255,6 +255,31 @@ const statut = async (p, o) => (await brut(p, o)).status;
     403
   );
 
+  /* ======================= le TABLEAU DE BORD suit les mêmes règles ====== */
+
+  // C'est la page d'accueil de tout le monde, donc l'endroit où une donnée
+  // fuit le plus discrètement : personne ne pense à vérifier les droits d'un
+  // chiffre. Un bloc interdit vaut `null`, JAMAIS zéro — « 0 employé » serait
+  // un mensonge d'autant plus tenace qu'il a l'air d'une donnée.
+  const tb = await call('/dashboard');
+  check('le tableau de bord s’ouvre pour un professeur', Boolean(tb.counts), true);
+  check('LES EMPLOYÉS LUI SONT RETENUS', tb.counts?.employees, null);
+  check('les inscriptions aussi', tb.counts?.inscriptionsPending, null);
+  check('et les recettes', tb.revenue, null);
+  check('et les dernières inscriptions', tb.recentInscriptions, null);
+  check('son périmètre est annoncé comme restreint', tb.perimetre?.toutes, false);
+  // Les effectifs sont ceux de SES classes : un élève par classe, une seule
+  // classe affectée.
+  check('il ne compte que les élèves de ses classes', tb.counts?.students, 1);
+  check('et que ses classes', tb.counts?.classes, 1);
+
+  T = jetonAdmin;
+  const tbAdmin = await call('/dashboard');
+  check('l’administrateur, lui, voit les employés', typeof tbAdmin.counts?.employees, 'number');
+  check('et les recettes', Array.isArray(tbAdmin.revenue), true);
+  check('et son périmètre est complet', tbAdmin.perimetre?.toutes, true);
+  await connecter('zz-perim-prof@boti.test');
+
   /* ====================== l'assertion qui compte : le défaut est FERMÉ === */
 
   T = jetonAdmin;

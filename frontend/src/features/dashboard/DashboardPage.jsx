@@ -19,6 +19,7 @@ import {
   ArrowUpRight,
   Baby,
   Inbox,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +31,13 @@ const fmtMoney = (n) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n ??
 
 // Tiles tinted with the Jean Cocteau logo palette (cyan → green → gold), with
 // the highlighted one in the primary blue.
+/**
+ * Les tuiles POSSIBLES. Celles dont le serveur ne rend rien disparaissent.
+ *
+ * `null` veut dire « pas pour vous », pas « zéro » : afficher « 0 employé » à
+ * qui n'a pas le droit de lire les RH serait un mensonge — l'école en a douze —
+ * et un mensonge d'autant plus tenace qu'il a l'air d'une donnée.
+ */
 const STAT_CARDS = [
   { key: 'students', label: 'Élèves', icon: Baby, to: '/students', tone: 'cyan' },
   { key: 'employees', label: 'Employés', icon: Users, to: '/employees', tone: 'green' },
@@ -65,7 +73,14 @@ export default function DashboardPage() {
   const canSeeRevenue = data?.revenue != null;
   const revenue = data?.revenue ?? [];
   const hasRevenue = revenue.some((r) => r.total > 0);
-  const recent = data?.recentInscriptions ?? [];
+  // `null` = le serveur retient le bloc (droit manquant) ; `[]` = permis mais
+  // vide. Les deux ne doivent pas se ressembler à l'écran.
+  const recent = data?.recentInscriptions;
+  const appel = data?.appel;
+  // Un périmètre restreint change le SENS des chiffres : ce sont ses classes,
+  // pas celles de l'école. Ne pas le dire fait lire les mauvais nombres.
+  const restreint = data?.perimetre?.toutes === false;
+  const cartes = STAT_CARDS.filter((c) => counts[c.key] != null);
 
   const genderData = [
     { name: 'Garçons', value: gender.male },
@@ -78,7 +93,42 @@ export default function DashboardPage() {
       <p className="text-sm text-muted-foreground">
         Bienvenue{user ? `, ${user.name ?? user.email}` : ''}.
         {data?.year?.label ? ` Année ${data.year.label}.` : ''}
+        {restreint && ' Les chiffres portent sur vos classes, pas sur tout l’établissement.'}
       </p>
+
+      {/* L'appel du jour : pour un enseignant, la seule chose de cet écran sur
+          laquelle il peut agir MAINTENANT. Placé avant les compteurs, qui ne
+          se regardent qu'une fois. */}
+      {appel && appel.dues > 0 && (
+        <Link
+          to="/absences"
+          className={`group flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+            appel.restantes > 0
+              ? 'bg-gradient-to-br from-amber-500 to-amber-600 text-white'
+              : 'bg-gradient-to-br from-emerald-600 to-emerald-700 text-white'
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/25">
+              <ClipboardCheck className="h-6 w-6" />
+            </span>
+            <span>
+              <span className="block text-lg font-bold leading-tight">
+                {appel.restantes > 0
+                  ? `${appel.restantes} appel${appel.restantes > 1 ? 's' : ''} à faire aujourd'hui`
+                  : "Tous les appels du jour sont faits"}
+              </span>
+              <span className="block text-sm opacity-90">
+                {appel.faites}/{appel.dues} séances saisies
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1 text-sm font-semibold">
+            Ouvrir l'appel
+            <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+      )}
 
       {isError && (
         <Card>
@@ -90,7 +140,7 @@ export default function DashboardPage() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {STAT_CARDS.map(({ key, label, icon: Icon, to, tone }) => (
+        {cartes.map(({ key, label, icon: Icon, to, tone }) => (
           <Link
             key={key}
             to={to}
@@ -201,7 +251,10 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Recent inscriptions */}
+      {/* Les dernières inscriptions — seulement pour qui les gère.
+          `null` = le serveur retient le bloc ; afficher la carte vide inviterait
+          à cliquer « Tout voir » vers un écran qui répondrait 403. */}
+      {recent != null && (
       <Card>
         <CardContent className="p-5">
           <div className="mb-3 flex items-center justify-between">
@@ -210,11 +263,11 @@ export default function DashboardPage() {
               Tout voir
             </Link>
           </div>
-          {recent.length === 0 ? (
+          {(recent ?? []).length === 0 ? (
             <EmptyMini label="Aucune inscription récente" />
           ) : (
             <ul className="divide-y">
-              {recent.map((r) => {
+              {(recent ?? []).map((r) => {
                 const st = INS_STATUS[r.status] ?? { label: r.status, variant: 'muted' };
                 return (
                   <li key={r.id} className="flex items-center gap-3 py-3">
@@ -236,6 +289,7 @@ export default function DashboardPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

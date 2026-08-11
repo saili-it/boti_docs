@@ -1,17 +1,25 @@
 import { activeSchoolId } from '@boti/core';
 import { dashboardService } from '../services/dashboard.service.js';
+import { perimetreDeLaRequete } from '../services/perimetre.service.js';
 
 /**
- * Dashboard aggregates for the active établissement.
+ * Le tableau de bord de l'établissement actif.
  *
- * Guarded by `student:read` — the landing page of every STAFF role (direction,
- * enseignant, encadrant, comptable) but not something any authenticated account
- * should reach: it used to require only a valid token, so a parent session could
- * read the école's headcounts and its revenue curve.
+ * Gardé par `student:read` — c'est la page d'accueil de tout rôle du personnel
+ * (direction, enseignant, encadrant, comptable), mais pas quelque chose que
+ * n'importe quel compte authentifié devrait atteindre : elle n'exigeait
+ * autrefois qu'un jeton valide, et une session parent y lisait les effectifs de
+ * l'école et sa courbe de recettes.
  *
- * The revenue series is narrower still: it is money, so it is only computed for
- * a caller holding `finance:read`. Everyone else gets the same page without it,
- * rather than a 403 on their home screen.
+ * LE CONTENU, LUI, DÉPEND DES DROITS ET DU PÉRIMÈTRE. Le service reçoit les
+ * deux et n'assemble que ce qui est permis : l'argent pour qui lit la finance,
+ * les employés pour qui lit les RH, les inscriptions pour qui les gère, et les
+ * effectifs des seules classes qu'on a le droit de voir.
+ *
+ * On passe les permissions plutôt que d'ajouter des gardes : un tableau de bord
+ * qui répond 403 sur sa moitié serait inutilisable, et refuser la page entière
+ * à un enseignant parce qu'il ne lit pas la finance le priverait de son propre
+ * écran d'accueil.
  */
 export default async function dashboardRoutes(fastify) {
   const canRead = {
@@ -19,9 +27,10 @@ export default async function dashboardRoutes(fastify) {
   };
 
   fastify.get('/', canRead, async (request) => {
-    const canSeeMoney = (request.permissions || []).some(
-      (p) => p === '*' || p === 'finance:read'
-    );
-    return dashboardService.overview(activeSchoolId(request), { includeRevenue: canSeeMoney });
+    const scope = activeSchoolId(request);
+    return dashboardService.overview(scope, {
+      permissions: request.permissions || [],
+      perimetre: await perimetreDeLaRequete(request, scope),
+    });
   });
 }
