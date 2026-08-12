@@ -114,9 +114,8 @@ async function charger(scope, id) {
   return row;
 }
 
-function nomDe(user) {
-  const n = [user?.lastName, user?.firstName].filter(Boolean).join(' ').trim();
-  return n || user?.email || 'Inconnu';
+function nomDe(auteur) {
+  return auteur?.label || 'Inconnu';
 }
 
 /**

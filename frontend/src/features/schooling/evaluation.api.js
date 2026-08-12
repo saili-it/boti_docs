@@ -96,7 +96,7 @@ export function useDeciderEvaluation() {
 export function useSupprimerEvaluation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id) => api.delete(`${KEY}/${id}`),
+    mutationFn: (id) => api.del(`${KEY}/${id}`),
     onSuccess: () => invalidate(qc),
   });
 }

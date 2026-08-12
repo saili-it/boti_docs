@@ -51,7 +51,7 @@ export function useEnregistrerAppel() {
 export function useSupprimerFeuille() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id) => api.delete(`${KEY}/feuille/${id}`),
+    mutationFn: (id) => api.del(`${KEY}/feuille/${id}`),
     onSuccess: () => invalidate(qc),
   });
 }

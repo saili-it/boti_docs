@@ -54,6 +54,8 @@ async function authPlugin(fastify, opts) {
     // sans reconnexion, et surtout le DÉTACHER doit refermer le périmètre tout
     // de suite plutôt qu'au bout de la durée de vie du jeton.
     request.employeeId = state.employeeId ?? null;
+    // Le nom qui signera ce que cette requête écrit.
+    request.userLabel = state.label ?? null;
     if (request.user.isAdmin && !state.isAdmin) {
       throw new UnauthorizedError('Privilèges administrateur révoqués');
     }
@@ -102,6 +104,7 @@ async function authPlugin(fastify, opts) {
 
   // Convenience: expose the resolved permissions of the current user.
   fastify.decorateRequest('employeeId', null);
+  fastify.decorateRequest('userLabel', null);
   fastify.decorateRequest('permissions', null);
   fastify.addHook('onRequest', async (request) => {
     Object.defineProperty(request, 'permissions', {

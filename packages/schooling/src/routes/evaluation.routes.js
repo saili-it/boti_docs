@@ -38,9 +38,9 @@ export default async function evaluationRoutes(fastify) {
   // et que la responsabilité de l'épreuve, elle, reste.
   const auteur = (r) => ({
     id: r.user?.sub ?? null,
-    email: r.user?.email ?? null,
-    firstName: r.user?.firstName ?? null,
-    lastName: r.user?.lastName ?? null,
+    // Le nom vient de l'ÉTAT vérifié, pas du jeton : celui-ci ne porte que
+    // `sub`, `schoolId` et `role`, et le lire y donnait « Inconnu ».
+    label: r.userLabel ?? null,
     employeeId: r.employeeId ?? null,
   });
 

@@ -22,7 +22,9 @@ export async function getUserState(userId) {
     select: {
       isActive: true,
       role: true,
+      email: true,
       employeeId: true,
+      employee: { select: { firstName: true, lastName: true } },
       memberships: { select: { schoolId: true, role: true } },
     },
   });
@@ -36,6 +38,13 @@ export async function getUserState(userId) {
         // dans le jeton parce qu'un rattachement change sans reconnexion, et
         // qu'un jeton périmé donnerait alors le périmètre de quelqu'un d'autre.
         employeeId: user.employeeId ?? null,
+        // LE NOM QUI SIGNE LES TRACES — feuilles d'appel, décisions,
+        // justificatifs. Le jeton ne porte que `sub`, `schoolId` et `role` :
+        // chaque service qui voulait écrire « saisi par … » retombait donc sur
+        // « Inconnu », et quinze feuilles d'appel portaient ce mot à la place
+        // d'un nom. Calculé ici, il coûte zéro requête de plus — l'état est
+        // déjà lu et mis en cache une fois par minute.
+        label: nomAffiche(user),
         memberships: user.memberships,
       }
     : null; // deleted user
@@ -47,4 +56,17 @@ export async function getUserState(userId) {
 export function invalidateUserState(userId) {
   if (userId) cache.delete(userId);
   else cache.clear();
+}
+
+/**
+ * Le nom sous lequel une personne signe ce qu'elle fait.
+ *
+ * L'employé s'il existe — c'est ainsi que l'école connaît ses gens —, sinon la
+ * partie gauche de l'adresse. Jamais l'adresse entière : « saisi par
+ * admin@boti.test » dans une feuille d'appel imprimée est illisible.
+ */
+function nomAffiche(user) {
+  const emp = user?.employee;
+  const nom = emp ? `${emp.lastName ?? ''} ${emp.firstName ?? ''}`.trim() : '';
+  return nom || user?.email?.split('@')[0] || 'Inconnu';
 }

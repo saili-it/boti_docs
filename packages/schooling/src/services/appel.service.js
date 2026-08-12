@@ -120,10 +120,16 @@ async function elevesDe(classId) {
   return rows.map((r) => ({ enrollmentId: r.id, ...r.student }));
 }
 
-/** Le nom qu'on recopie dans la feuille — le compte peut disparaître. */
-function nomDe(user) {
-  const n = [user?.lastName, user?.firstName].filter(Boolean).join(' ').trim();
-  return n || user?.email || 'Inconnu';
+/**
+ * Le nom qu'on recopie dans la trace — le compte peut disparaître, la
+ * responsabilité reste.
+ *
+ * Il vient du contexte de requête, calculé une fois par minute depuis l'état
+ * vérifié. Le déduire du JETON, comme on le faisait, donnait « Inconnu » : il
+ * ne porte que `sub`, `schoolId` et `role`.
+ */
+function nomDe(auteur) {
+  return auteur?.label || 'Inconnu';
 }
 
 export const appelService = {
