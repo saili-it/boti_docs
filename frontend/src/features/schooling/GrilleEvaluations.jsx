@@ -65,7 +65,11 @@ export default function GrilleEvaluations({
   const colonnes = useMemo(() => {
     const vues = new Map();
     for (const l of lignes) {
-      for (const c of l.colonnes) {
+      // Les créneaux de l'unité ET ceux de ses matières : une unité qui ne
+      // s'évalue qu'au niveau de ses matières n'a aucune colonne propre, et
+      // ses colonnes disparaîtraient si on ne regardait qu'elle.
+      const toutes = [...l.colonnes, ...(l.matieres ?? []).flatMap((m) => m.colonnes)];
+      for (const c of toutes) {
         const cle = `${c.kind}|${c.rang}`;
         if (!vues.has(cle)) vues.set(cle, { kind: c.kind, kindLabel: c.kindLabel, rang: c.rang });
       }
@@ -86,7 +90,12 @@ export default function GrilleEvaluations({
   }, [colonnes]);
 
   const manquantes = lignes.reduce(
-    (n, l) => n + l.colonnes.filter((c) => !c.evaluation).length, 0
+    (n, l) => n
+      + l.colonnes.filter((c) => !c.evaluation).length
+      + (l.matieres ?? []).reduce(
+        (m, mat) => m + mat.colonnes.filter((c) => !c.evaluation).length, 0
+      ),
+    0
   );
 
   return (
@@ -176,55 +185,67 @@ export default function GrilleEvaluations({
               </thead>
 
               <tbody className="divide-y">
-                {lignes.map((l) => (
-                  <tr key={l.unite.id} className="align-top">
-                    <td className="sticky left-0 z-10 border-r bg-card px-4 py-3">
-                      <span className="block font-semibold" style={{ color: l.unite.colorBg || undefined }}>
-                        {l.unite.labelFr}
-                      </span>
-                      {l.unite.labelAr && (
-                        <span className="block text-xs text-muted-foreground" dir="rtl">
-                          {l.unite.labelAr}
-                        </span>
-                      )}
-                      {canWrite && l.colonnes.some((c) => !c.evaluation) && (
-                        <button
-                          type="button"
-                          onClick={() => onPlanifier?.({
-                            uniteId: l.unite.id,
-                            creneaux: l.colonnes.filter((c) => !c.evaluation),
-                          })}
-                          className="mt-1 text-xs font-medium text-primary hover:underline"
-                        >
-                          + Planifier les évaluations
-                        </button>
-                      )}
-                    </td>
+                {lignes.flatMap((l) => {
+                  const matieres = l.matieres ?? [];
+                  // L'unité ne s'affiche en ligne cochable que si elle a des
+                  // créneaux à elle. Sinon elle sert d'EN-TÊTE à ses matières :
+                  // afficher une rangée de « + » sur l'unité inviterait à poser
+                  // une épreuve d'unité là où l'école a choisi la matière.
+                  const propres = l.colonnes.length > 0;
+                  const rangees = [];
 
-                    {colonnes.map((col) => {
-                      const c = l.colonnes.find((x) => x.kind === col.kind && x.rang === col.rang);
-                      // Cette unité ne prévoit pas ce créneau : grisé, et pas
-                      // un « + » qui laisserait croire qu'on peut l'y ajouter.
-                      if (!c) {
-                        return (
-                          <td key={`${col.kind}|${col.rang}`} className="border-r bg-muted/20 px-3 py-3" />
-                        );
-                      }
-                      return (
-                        <td key={`${col.kind}|${col.rang}`} className="border-r px-3 py-3 text-center">
-                          <Cellule
-                            creneau={c}
-                            uniteId={l.unite.id}
-                            canWrite={canWrite}
-                            onPlanifier={onPlanifier}
-                            onOuvrir={onOuvrir}
-                          />
+                  if (propres || !matieres.length) {
+                    rangees.push(
+                      <LigneGrille
+                        key={l.unite.id}
+                        titre={l.unite.labelFr}
+                        sousTitre={l.unite.labelAr}
+                        couleur={l.unite.colorBg}
+                        colonnes={l.colonnes}
+                        toutes={colonnes}
+                        canWrite={canWrite}
+                        cible={{ uniteId: l.unite.id }}
+                        onPlanifier={onPlanifier}
+                        onOuvrir={onOuvrir}
+                      />
+                    );
+                  } else {
+                    rangees.push(
+                      <tr key={`${l.unite.id}-entete`} className="bg-muted/30">
+                        <td colSpan={colonnes.length + 1}
+                          className="sticky left-0 px-4 py-2 text-sm font-bold"
+                          style={{ color: l.unite.colorBg || undefined }}>
+                          {l.unite.labelFr}
+                          {l.unite.labelAr && (
+                            <span className="ml-2 text-xs font-normal text-muted-foreground" dir="rtl">
+                              {l.unite.labelAr}
+                            </span>
+                          )}
                         </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                      </tr>
+                    );
+                  }
+
+                  for (const m of matieres) {
+                    rangees.push(
+                      <LigneGrille
+                        key={`${l.unite.id}-${m.subject.id}`}
+                        titre={m.subject.labelFr}
+                        sousTitre={m.subject.labelAr}
+                        decalee
+                        colonnes={m.colonnes}
+                        toutes={colonnes}
+                        canWrite={canWrite}
+                        cible={{ uniteId: l.unite.id, subjectId: m.subject.id }}
+                        onPlanifier={onPlanifier}
+                        onOuvrir={onOuvrir}
+                      />
+                    );
+                  }
+                  return rangees;
+                })}
               </tbody>
+
             </table>
           </div>
         </Card>
@@ -276,7 +297,61 @@ export default function GrilleEvaluations({
   );
 }
 
-function Cellule({ creneau, uniteId, canWrite, onPlanifier, onOuvrir }) {
+/**
+ * Une rangée : l'unité, ou l'une de ses matières évaluées.
+ *
+ * Le décalage visuel dit la subordination — la lecture appartient à l'arabe —
+ * sans répéter le nom de l'unité sur chaque ligne.
+ */
+function LigneGrille({
+  titre, sousTitre, couleur, decalee, colonnes, toutes, canWrite, cible, onPlanifier, onOuvrir,
+}) {
+  const vides = colonnes.filter((c) => !c.evaluation);
+  return (
+    <tr className="align-top">
+      <td className={cn('sticky left-0 z-10 border-r bg-card px-4 py-3', decalee && 'pl-8')}>
+        <span className={cn('block font-semibold', decalee && 'text-sm font-medium')}
+          style={couleur ? { color: couleur } : undefined}>
+          {titre}
+        </span>
+        {sousTitre && (
+          <span className="block text-xs text-muted-foreground" dir="rtl">{sousTitre}</span>
+        )}
+        {canWrite && vides.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onPlanifier?.({ ...cible, creneaux: vides })}
+            className="mt-1 text-xs font-medium text-primary hover:underline"
+          >
+            + Planifier les évaluations
+          </button>
+        )}
+      </td>
+
+      {toutes.map((col) => {
+        const c = colonnes.find((x) => x.kind === col.kind && x.rang === col.rang);
+        // Ce créneau n'est pas prévu ici : grisé, et pas un « + » qui laisserait
+        // croire qu'on peut l'ajouter.
+        if (!c) {
+          return <td key={`${col.kind}|${col.rang}`} className="border-r bg-muted/20 px-3 py-3" />;
+        }
+        return (
+          <td key={`${col.kind}|${col.rang}`} className="border-r px-3 py-3 text-center">
+            <Cellule
+              creneau={c}
+              cible={cible}
+              canWrite={canWrite}
+              onPlanifier={onPlanifier}
+              onOuvrir={onOuvrir}
+            />
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
+
+function Cellule({ creneau, cible, canWrite, onPlanifier, onOuvrir }) {
   const e = creneau.evaluation;
 
   if (!e) {
@@ -285,7 +360,7 @@ function Cellule({ creneau, uniteId, canWrite, onPlanifier, onOuvrir }) {
       <button
         type="button"
         title={`Planifier ${creneau.kindLabel} ${creneau.rang}`}
-        onClick={() => onPlanifier?.({ uniteId, creneaux: [creneau] })}
+        onClick={() => onPlanifier?.({ ...cible, creneaux: [creneau] })}
         className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary transition hover:bg-primary hover:text-primary-foreground"
       >
         <Plus className="h-5 w-5" strokeWidth={3} />

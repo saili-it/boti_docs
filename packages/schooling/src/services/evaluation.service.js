@@ -308,7 +308,7 @@ export const evaluationService = {
     await assertSaMatiere(scope, perimetre, { classId: data.classId, uniteId: data.uniteId });
     await assertYearWritable(data.academicYearId, scope);
 
-    const [klass, unite] = await Promise.all([
+    const [klass, unite, matiere] = await Promise.all([
       prisma.class.findUnique({
         where: { id: data.classId },
         select: { id: true, displayName: true, levelId: true, schoolId: true },
@@ -317,9 +317,18 @@ export const evaluationService = {
         where: { id: data.uniteId },
         select: { id: true, labelFr: true, colorBg: true, schoolId: true },
       }),
+      data.subjectId
+        ? prisma.subject.findUnique({
+          where: { id: data.subjectId },
+          select: { id: true, labelFr: true, schoolId: true },
+        })
+        : null,
     ]);
     if (!klass || klass.schoolId !== scope) throw new NotFoundError('Classe introuvable');
     if (!unite || unite.schoolId !== scope) throw new NotFoundError('Unité introuvable');
+    if (data.subjectId && (!matiere || matiere.schoolId !== scope)) {
+      throw new NotFoundError('Matière introuvable');
+    }
 
     const j = await jugement(scope, {
       academicYearId: data.academicYearId,
@@ -349,6 +358,8 @@ export const evaluationService = {
         uniteId: unite.id,
         uniteLabel: unite.labelFr,
         uniteColorBg: unite.colorBg ?? null,
+        subjectId: matiere?.id ?? null,
+        subjectLabel: matiere?.labelFr ?? null,
         periodId: j.periode?.id ?? null,
         kind: data.kind,
         date: toDay(data.date),
@@ -519,6 +530,13 @@ export const evaluationService = {
       include: {
         unite: { select: { id: true, labelFr: true, labelAr: true, colorBg: true } },
         evaluations: { select: { kind: true, nombre: true, coef: true } },
+        // Les matières que l'école a marquées « évaluées séparément » : chacune
+        // obtient sa propre rangée de créneaux, avec ses propres dates.
+        matieres: {
+          where: { evaluee: true },
+          include: { subject: { select: { id: true, labelFr: true, labelAr: true } } },
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        },
       },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
     });
@@ -531,24 +549,26 @@ export const evaluationService = {
 
     // Rangées par (unité, type) et triées par DATE : le rang d'une épreuve est
     // sa position dans sa série, jamais un numéro qu'on lui aurait donné.
+    // Indexées par (unité, MATIÈRE, type) : deux matières d'une même unité ont
+    // chacune leur série, et donc chacune leur CC 1. Les confondre ferait
+    // compter le contrôle de lecture comme le premier de l'expression écrite.
     const parSerie = new Map();
     for (const e of posees) {
       if (e.state === 'refused') continue;
-      const cle = `${e.uniteId}|${e.kind}`;
+      const cle = `${e.uniteId}|${e.subjectId ?? ''}|${e.kind}`;
       if (!parSerie.has(cle)) parSerie.set(cle, []);
       parSerie.get(cle).push(e);
     }
 
-    const lignes = programmes.map((pu) => {
-      const quotas = new Map(pu.evaluations.map((q) => [q.kind, q]));
+    // Les créneaux d'une SÉRIE — (unité, matière) — d'après le quota de l'unité.
+    const creneauxDe = (pu, quotas, subjectId) => {
       const colonnes = [];
       const horsQuota = [];
-
       for (const k of EVALUATION_KINDS) {
         const q = quotas.get(k.code);
         const nombre = Number(q?.nombre ?? 0);
         if (!nombre) continue;
-        const serie = parSerie.get(`${pu.uniteId}|${k.code}`) ?? [];
+        const serie = parSerie.get(`${pu.uniteId}|${subjectId ?? ''}|${k.code}`) ?? [];
         for (let i = 0; i < nombre; i += 1) {
           const e = serie[i];
           colonnes.push({
@@ -559,13 +579,44 @@ export const evaluationService = {
             evaluation: e ? { ...e, date: dayKey(e.date) } : null,
           });
         }
-        // Au-delà du quota : rendues à part plutôt que masquées.
         for (const e of serie.slice(nombre)) {
           horsQuota.push({ ...e, date: dayKey(e.date), kindLabel: k.label });
         }
       }
+      return { colonnes, horsQuota };
+    };
 
-      return { unite: pu.unite, base: pu.base, colonnes, horsQuota };
+    const lignes = programmes.map((pu) => {
+      const quotas = new Map(pu.evaluations.map((q) => [q.kind, q]));
+      const evaluees = pu.matieres ?? [];
+
+      // UNE LIGNE PAR MATIÈRE ÉVALUÉE. Le quota de l'unité s'applique à
+      // chacune : « 4 contrôles d'arabe » veut dire quatre par matière
+      // contrôlée, pas quatre à se partager — sinon la lecture et l'expression
+      // écrite se disputeraient les mêmes créneaux.
+      const matieres = evaluees.map((m) => ({
+        subject: m.subject,
+        ...creneauxDe(pu, quotas, m.subjectId),
+      }));
+
+      // La ligne de l'unité elle-même : ses épreuves à elle, celles qui ne
+      // visent aucune matière. Elle reste visible même quand des matières sont
+      // évaluées — une école peut poser un examen d'unité ET des contrôles par
+      // matière.
+      const propre = creneauxDe(pu, quotas, null);
+
+      return {
+        unite: pu.unite,
+        base: pu.base,
+        matieres,
+        // Compatibilité : les écrans qui lisent `colonnes` continuent de voir
+        // les créneaux de l'unité.
+        colonnes: propre.colonnes,
+        horsQuota: [
+          ...propre.horsQuota,
+          ...matieres.flatMap((m) => m.horsQuota.map((e) => ({ ...e, subject: m.subject }))),
+        ],
+      };
     });
 
     return {

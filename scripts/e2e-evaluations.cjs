@@ -73,6 +73,9 @@ const iso = (d) => d.toISOString().slice(0, 10);
   for (const p of (await call('/postes')).postes ?? []) {
     if (p.label?.includes(MARK)) await call(`/postes/${p.id}`, { method: 'DELETE' });
   }
+  for (const m of (await call('/teaching/subjects')).subjects ?? []) {
+    if (m.labelFr?.includes(MARK)) await call(`/teaching/subjects/${m.id}`, { method: 'DELETE' });
+  }
   for (const u of (await call('/teaching/unites')).unites ?? []) {
     if (u.labelFr?.includes(MARK)) await call(`/teaching/unites/${u.id}`, { method: 'DELETE' });
   }
@@ -142,6 +145,19 @@ const iso = (d) => d.toISOString().slice(0, 10);
     method: 'POST',
     body: JSON.stringify({ classId: classe.id, uniteId: uFrancais.id, employeeId: collegue.id, academicYearId: year.id }),
   });
+
+  // Les MATIÈRES de l'unité Arabe. La programmation en tire ses lignes de
+  // matière au moment où l'unité y est attachée : créées après, elles
+  // n'apparaîtraient pas.
+  const mLecture = (await call('/teaching/subjects', {
+    method: 'POST',
+    body: JSON.stringify({ uniteId: uArabe.id, labelFr: `${MARK} Lecture`, labelAr: 'القراءة' }),
+  })).subject;
+  const mExpression = (await call('/teaching/subjects', {
+    method: 'POST',
+    body: JSON.stringify({ uniteId: uArabe.id, labelFr: `${MARK} Expression`, labelAr: 'التعبير الكتابي' }),
+  })).subject;
+  check('l’unité Arabe a deux matières', Boolean(mLecture?.id && mExpression?.id), true);
 
   // LA PROGRAMMATION PÉDAGOGIQUE — distincte de la maquette horaire, qui ne
   // dit que des heures. C'est elle qui déclare « 2 contrôles continus pour
@@ -356,6 +372,66 @@ const iso = (d) => d.toISOString().slice(0, 10);
   check('un créneau porte son épreuve', Boolean(colonnesCC[0]?.evaluation), true);
   check('et le suivant reste vide', colonnesCC[1]?.evaluation, null);
 
+  /* ============ 6quater. UNE ÉPREUVE PEUT VISER UNE SEULE MATIÈRE ======== */
+
+  // Une unité « Arabe » regroupe la lecture et l'expression écrite : l'école
+  // décide lesquelles se contrôlent SÉPARÉMENT, avec leur propre date.
+  T = jetonAdmin;
+  const matieres = (await call(
+    `/programmation?levelId=${niveau.id}&academicYearId=${year.id}&periodId=${periode.id}`
+  )).unites?.find((u) => u.uniteId === uArabe.id)?.matieres ?? [];
+
+  check('la programmation a repris les matières de l’unité', matieres.length, 2);
+  {
+    const cible = matieres[0];
+    await call(`/programmation/matieres/${cible.id}`, {
+      method: 'PUT', body: JSON.stringify({ evaluee: true }),
+    });
+
+    const avecMatiere = await call(
+      `/evaluations/grille?classId=${classe.id}&academicYearId=${year.id}&periodId=${periode.id}`
+    );
+    const ligneArabe2 = (avecMatiere.lignes ?? []).find((l) => l.unite.id === uArabe.id);
+    check('une matière déclarée évaluée obtient sa propre rangée',
+      (ligneArabe2?.matieres ?? []).length, 1);
+    // Le quota de l'unité s'applique à CHAQUE matière contrôlée : « 2 contrôles
+    // d'arabe » veut dire deux par matière, pas deux à se partager.
+    check('elle reçoit ses propres créneaux',
+      (ligneArabe2?.matieres?.[0]?.colonnes ?? []).filter((c) => c.kind === 'controle_continu').length,
+      2);
+    check('et ils sont vides, indépendants de ceux de l’unité',
+      (ligneArabe2?.matieres?.[0]?.colonnes ?? []).every((c) => !c.evaluation), true);
+
+    // Poser une épreuve SUR la matière : elle occupe le créneau de la matière,
+    // pas celui de l'unité.
+    const surMatiere = await call('/evaluations', {
+      method: 'POST',
+      body: JSON.stringify({
+        academicYearId: year.id, classId: classe.id, uniteId: uArabe.id,
+        subjectId: cible.subject?.id ?? cible.subjectId,
+        kind: 'controle_continu', date: J2, title: `${MARK} Lecture`,
+      }),
+    });
+    check('une épreuve peut viser une matière', Boolean(surMatiere.evaluation?.id), true);
+    check('et son libellé est recopié',
+      Boolean(surMatiere.evaluation?.subjectLabel), true);
+
+    const apres = await call(
+      `/evaluations/grille?classId=${classe.id}&academicYearId=${year.id}&periodId=${periode.id}`
+    );
+    const l3 = (apres.lignes ?? []).find((l) => l.unite.id === uArabe.id);
+    check('elle occupe le créneau de SA matière',
+      Boolean(l3?.matieres?.[0]?.colonnes?.[0]?.evaluation), true);
+    // Et surtout : elle ne consomme pas un créneau de l'unité.
+    check('sans consommer un créneau de l’unité',
+      l3?.colonnes?.filter((c) => c.evaluation).length,
+      ligneArabe?.colonnes?.filter((c) => c.evaluation).length);
+
+    if (surMatiere.evaluation?.id) {
+      await call(`/evaluations/${surMatiere.evaluation.id}`, { method: 'DELETE' });
+    }
+  }
+
   /* ================================ 6bis. la FILE DE VALIDATION ========== */
 
   T = jetonAdmin;
@@ -449,6 +525,9 @@ const iso = (d) => d.toISOString().slice(0, 10);
     await call(`/employees/${p.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   }
   await call(`/postes/${poste.id}`, { method: 'DELETE' });
+  for (const m of [mLecture, mExpression]) {
+    if (m?.id) await call(`/teaching/subjects/${m.id}`, { method: 'DELETE' });
+  }
   for (const u of [uArabe, uFrancais]) await call(`/teaching/unites/${u.id}`, { method: 'DELETE' });
   await call(`/levels/${niveau.id}`, { method: 'DELETE' });
 

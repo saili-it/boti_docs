@@ -102,6 +102,18 @@ model ProgrammationMatiere {
   programmationUniteId String
   subjectId            String
 
+  /// Cette matière a-t-elle SES PROPRES épreuves ?
+  ///
+  /// Une unité « Arabe » regroupe la lecture, l'expression écrite et les
+  /// phénomènes linguistiques : l'école décide lesquelles se contrôlent
+  /// séparément, avec leur propre date. Les autres n'apparaissent pas au
+  /// planning — elles comptent dans la moyenne sans donner lieu à une épreuve.
+  ///
+  /// Faux par défaut : jusqu'ici tout se contrôlait à l'unité, et allumer
+  /// l'interrupteur pour toutes ferait apparaître d'un coup des dizaines de
+  /// créneaux vides qu'aucune école n'a demandés.
+  evaluee Boolean @default(false)
+
   coefInterneActive Boolean @default(false)
   coefInterne       Float   @default(1)
   coefMassarActive  Boolean @default(false)

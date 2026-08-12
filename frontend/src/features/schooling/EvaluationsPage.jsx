@@ -192,8 +192,11 @@ export default function EvaluationsPage() {
           classes={classes}
           canWrite={canWrite}
           onChoisirClasse={setClassId}
-          onPlanifier={({ uniteId, creneaux }) => {
-            setCreneau({ uniteId, kind: creneaux[0]?.kind, rang: creneaux[0]?.rang });
+          onPlanifier={({ uniteId, subjectId, creneaux }) => {
+            setCreneau({
+              uniteId, subjectId: subjectId ?? null,
+              kind: creneaux[0]?.kind, rang: creneaux[0]?.rang,
+            });
             setEdite('new');
           }}
           onOuvrir={(e) => setEdite(e)}
@@ -515,6 +518,7 @@ function DialogEvaluation({ evaluation, creneau, classe, academicYearId, onClose
     // reste que la date — ce qui est exactement la question qu'on se pose en
     // cliquant sur une case vide.
     uniteId: evaluation?.uniteId ?? creneau?.uniteId ?? '',
+    subjectId: evaluation?.subjectId ?? creneau?.subjectId ?? null,
     kind: evaluation?.kind ?? creneau?.kind ?? 'controle_continu',
     date: evaluation?.date ?? aujourdhui(),
     startTime: evaluation?.startTime ?? '',
@@ -594,7 +598,12 @@ function DialogEvaluation({ evaluation, creneau, classe, academicYearId, onClose
     };
     if (modification) maj.mutate({ id: evaluation.id, ...corps }, options);
     else creer.mutate({
-      academicYearId, classId: classe.id, uniteId: form.uniteId, kind: form.kind, ...corps,
+      academicYearId,
+      classId: classe.id,
+      uniteId: form.uniteId,
+      ...(form.subjectId ? { subjectId: form.subjectId } : {}),
+      kind: form.kind,
+      ...corps,
     }, options);
   };
 

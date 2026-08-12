@@ -54,6 +54,9 @@ export const createEvaluationSchema = z
     academicYearId: z.string().min(1),
     classId: z.string().min(1),
     uniteId: z.string().min(1),
+    // La matière visée, quand l'épreuve n'en vise qu'une. Absente = l'unité
+    // entière, ce qui reste le cas courant.
+    subjectId: z.string().min(1).optional().nullable(),
     kind: z.enum(KINDS),
     date: jour,
     // L'heure est FACULTATIVE : beaucoup d'écoles annoncent le jour sans
@@ -84,6 +87,7 @@ export const verifierEvaluationSchema = z
     academicYearId: z.string().min(1),
     classId: z.string().min(1),
     uniteId: z.string().min(1),
+    subjectId: z.string().min(1).optional().nullable(),
     kind: z.enum(KINDS),
     date: jour,
     // Fourni quand on DÉPLACE : sans lui, l'évaluation se compterait

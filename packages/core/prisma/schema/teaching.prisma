@@ -128,6 +128,7 @@ model Subject {
   @@unique([schoolId, uniteId, labelFr])
   @@index([schoolId, uniteId, order])
   @@map("subjects")
+  evaluations Evaluation[]
 }
 
 // « Qui enseigne quoi, à quelle classe. »

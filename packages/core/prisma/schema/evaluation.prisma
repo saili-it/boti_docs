@@ -37,6 +37,18 @@ model Evaluation {
   uniteLabel   String
   uniteColorBg String?
 
+  /// LA MATIÈRE, quand l'épreuve en vise une seule.
+  ///
+  /// Une unité « Arabe » regroupe plusieurs matières, et l'école peut décider
+  /// que la lecture et l'expression écrite se contrôlent SÉPARÉMENT — deux
+  /// épreuves, deux dates. `null` veut dire que l'épreuve porte sur l'unité
+  /// entière, ce qui reste le cas courant.
+  ///
+  /// `SetNull` avec le libellé recopié, comme partout : retirer une matière du
+  /// référentiel ne doit pas effacer les épreuves qu'on y a passées.
+  subjectId    String?
+  subjectLabel String?
+
   /// La période à laquelle elle appartient — c'est elle qui borne la date et
   /// qui désigne la ligne de programmation où lire le quota.
   periodId String?
@@ -94,6 +106,7 @@ model Evaluation {
   unite        Unite?       @relation(fields: [uniteId], references: [id], onDelete: SetNull)
   period       Period?      @relation(fields: [periodId], references: [id], onDelete: SetNull)
   teacher      Employee?    @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  subject      Subject?     @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   /// « Le calendrier de cette classe sur cette période » — la requête que fait
   /// chaque écran, celui du professeur comme celui du valideur.
