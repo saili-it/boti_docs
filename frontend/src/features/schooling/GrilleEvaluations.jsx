@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
-  Plus, CalendarDays, AlertTriangle, Check, Clock, XCircle, Info, ChevronDown,
+  Plus, CalendarDays, AlertTriangle, Check, Clock, XCircle, Info, ArrowRight,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { libelleEtat } from '@boti/core/evaluation';
 import { useGrilleEvaluations } from './evaluation.api';
@@ -24,18 +23,36 @@ import { useGrilleEvaluations } from './evaluation.api';
  * prennent les rangées. Lui laisser une rangée de « + » inviterait à poser une
  * épreuve d'unité là où l'école a choisi la matière.
  *
- * LA PASTILLE DE LA CELLULE porte aujourd'hui l'état et la date. Sa place est
- * celle de la moyenne de la classe, qui viendra avec les notes : le dessin est
- * fait pour l'accueillir, un chiffre remplacera l'icône sans que rien d'autre
- * bouge.
+ * ------------------------------------------------------------------------
+ * CE QUE LE DESSIN DOIT FAIRE VOIR EN PREMIER : LE VIDE.
+ * ------------------------------------------------------------------------
+ *
+ * Une case pleine est une bonne nouvelle ; une case vide est du travail. Les
+ * vides portent donc un contour tireté et un « + » qui se remplit au survol —
+ * ils appellent sans crier —, tandis que les pleines s'effacent en aplat doux.
+ * L'inverse — des cases pleines tape-à-l'œil — ferait chercher les trous.
+ *
+ * La couleur de chaque unité vient du référentiel, comme dans l'emploi du temps
+ * et l'appel : c'est le même arabe partout, et le reconnaître à sa couleur
+ * évite de lire son nom.
  */
 
 const frDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+const frCourt = (iso) => (iso ? String(iso).slice(0, 10).split('-').slice(1).reverse().join('/') : '');
 
 const ETAT = {
-  proposed: { pastille: 'bg-amber-500', texte: 'text-amber-700', icone: Clock },
-  validated: { pastille: 'bg-emerald-600', texte: 'text-emerald-700', icone: Check },
-  refused: { pastille: 'bg-muted-foreground/50', texte: 'text-muted-foreground', icone: XCircle },
+  proposed: {
+    pastille: 'bg-amber-500', bord: 'border-amber-300', fond: 'bg-amber-50/70',
+    texte: 'text-amber-800', icone: Clock,
+  },
+  validated: {
+    pastille: 'bg-emerald-600', bord: 'border-emerald-300', fond: 'bg-emerald-50/70',
+    texte: 'text-emerald-800', icone: Check,
+  },
+  refused: {
+    pastille: 'bg-muted-foreground/60', bord: 'border-border', fond: 'bg-muted/40',
+    texte: 'text-muted-foreground', icone: XCircle,
+  },
 };
 
 /** Le raccourci d'un type, comme la référence l'écrit : CC 1, AI 2. */
@@ -63,9 +80,6 @@ export default function GrilleEvaluations({
   const lignes = useMemo(() => data?.lignes ?? [], [data]);
   const periodes = data?.periodes ?? [];
 
-  // Les colonnes : celles de l'unité ET celles de ses matières. Une unité qui
-  // ne s'évalue qu'au niveau de ses matières n'a aucune colonne propre, et ses
-  // colonnes disparaîtraient si on ne regardait qu'elle.
   const colonnes = useMemo(() => {
     const vues = new Map();
     for (const l of lignes) {
@@ -88,183 +102,242 @@ export default function GrilleEvaluations({
     return out;
   }, [colonnes]);
 
-  const manquantes = lignes.reduce(
-    (n, l) => n
-      + l.colonnes.filter((c) => !c.evaluation).length
-      + (l.matieres ?? []).reduce((m, mat) => m + mat.colonnes.filter((c) => !c.evaluation).length, 0),
-    0
-  );
+  // Le compte, une fois pour l'en-tête et une fois par unité : c'est
+  // l'information qui décide de ce qu'on fait en ouvrant l'écran.
+  const compte = useMemo(() => {
+    let total = 0;
+    let poses = 0;
+    for (const l of lignes) {
+      const toutes = [...l.colonnes, ...(l.matieres ?? []).flatMap((m) => m.colonnes)];
+      total += toutes.length;
+      poses += toutes.filter((c) => c.evaluation).length;
+    }
+    return { total, poses, vides: total - poses };
+  }, [lignes]);
+
+  const pct = compte.total ? Math.round((compte.poses / compte.total) * 100) : 0;
+  const classe = classes?.find((c) => c.id === classId);
 
   return (
     <div className="space-y-4">
-      {/* Le rappel de la référence : rouge, souligné, juste sous le titre. */}
+      {/* ================================================= l'en-tête coloré */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider opacity-80">
+                Programmation des évaluations
+              </p>
+              <h2 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                {classe?.displayName ?? '—'}
+              </h2>
+              <p className="mt-1 text-sm opacity-90">
+                {compte.total === 0
+                  ? 'La programmation ne prévoit aucune épreuve sur cette période.'
+                  : compte.vides === 0
+                    ? `Les ${compte.total} épreuves de la période sont datées.`
+                    : <><strong className="text-base">{compte.vides}</strong> épreuve
+                      {compte.vides > 1 ? 's' : ''} reste{compte.vides > 1 ? 'nt' : ''} à dater
+                      sur {compte.total}</>}
+              </p>
+            </div>
+
+            {/* Les filtres, dans l'en-tête : ils déterminent tout ce qui suit. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={yearId ?? ''}
+                onChange={(e) => onChoisirAnnee?.(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </select>
+              <select
+                value={classId ?? ''}
+                onChange={(e) => onChoisirClasse?.(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(classes ?? []).map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* La barre d'avancement : l'essentiel, lisible sans lire un mot. */}
+          {compte.total > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${pct}%` }} />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {compte.poses}/{compte.total}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Les PÉRIODES en onglets : deux ou trois valeurs, jamais plus — une
+            liste déroulante cacherait un choix qui se prend d'un coup d'œil. */}
+        {periodes.length > 0 && (
+          <div className="flex flex-wrap gap-1 border-b bg-muted/30 px-3 py-2">
+            {periodes.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriodId(p.id)}
+                className={cn(
+                  'rounded-xl px-4 py-2 text-sm font-semibold transition',
+                  (data?.periodeId ?? '') === p.id
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* L'alerte des propositions en attente — une carte, pas une ligne de
+          texte : c'est une action, et elle doit se cliquer sans viser. */}
       {enAttente > 0 && (
         <button
           type="button"
           onClick={onVoirFile}
-          className="text-sm font-medium text-destructive underline underline-offset-2 hover:opacity-80"
+          className="group flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-left transition hover:border-amber-400 hover:shadow-md"
         >
-          {enAttente} évaluation{enAttente > 1 ? 's' : ''} proposée{enAttente > 1 ? 's' : ''} par les
-          enseignants à valider
+          <span className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+              <Clock className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block text-sm font-bold text-amber-900">
+                {enAttente} évaluation{enAttente > 1 ? 's' : ''} proposée
+                {enAttente > 1 ? 's' : ''} par les enseignants
+              </span>
+              <span className="block text-xs text-amber-800">
+                Elles ne sont pas annoncées tant qu'elles ne sont pas validées.
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+            Les examiner
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </span>
         </button>
       )}
 
-      <Card className="overflow-hidden">
-        {/* ------------------------------------------ les filtres, centrés */}
-        <div className="flex flex-wrap items-center justify-center gap-3 border-b px-4 py-4">
-          <Select className="h-11 w-auto min-w-36 rounded-xl" value={yearId ?? ''}
-            onChange={(e) => onChoisirAnnee?.(e.target.value)}>
-            {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-          </Select>
-          <Select className="h-11 w-auto min-w-44 rounded-xl" value={classId ?? ''}
-            onChange={(e) => onChoisirClasse?.(e.target.value)}>
-            {(classes ?? []).map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-          </Select>
-          <Select className="h-11 w-auto min-w-40 rounded-xl" value={data?.periodeId ?? ''}
-            onChange={(e) => setPeriodId(e.target.value)}>
-            {periodes.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </Select>
-          {lignes.length > 0 && (
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {manquantes === 0
-                ? <span className="font-medium text-emerald-700">tout est planifié</span>
-                : <>{manquantes} créneau{manquantes > 1 ? 'x' : ''} vide{manquantes > 1 ? 's' : ''}</>}
-            </span>
-          )}
-        </div>
-
-        {/* --------------------------------------------------------- la grille */}
-        {isLoading ? (
-          <div className="m-4 h-64 animate-pulse rounded-2xl bg-muted/60" />
-        ) : data?.raison === 'aucune-periode' ? (
-          <Vide
-            ton="amber"
-            titre="Aucune période pour ce cycle"
-            texte="Une évaluation appartient à une période — sans elles, aucun créneau ne peut être
-                   proposé. Elles se définissent dans Paramétrage › Année scolaire."
-          />
-        ) : !lignes.length ? (
-          <Vide
-            titre="La programmation ne prévoit aucune évaluation sur cette période"
-            texte="Les colonnes de cette grille viennent de la programmation pédagogique : c'est là
-                   qu'on déclare combien de contrôles chaque matière comporte."
-          />
-        ) : (
-          <div className="overflow-x-auto px-2 pb-6 pt-2">
-            <table className="w-full min-w-[820px] border-separate border-spacing-0 text-sm">
-              <thead>
-                <tr>
+      {/* ============================================================ la grille */}
+      {isLoading ? (
+        <div className="h-72 animate-pulse rounded-2xl bg-muted/60" />
+      ) : data?.raison === 'aucune-periode' ? (
+        <Vide
+          ton="amber"
+          titre="Aucune période pour ce cycle"
+          texte="Une évaluation appartient à une période — sans elles, aucun créneau ne peut être
+                 proposé. Elles se définissent dans Paramétrage › Année scolaire."
+        />
+      ) : !lignes.length ? (
+        <Vide
+          titre="La programmation ne prévoit aucune évaluation sur cette période"
+          texte="Les colonnes de cette grille viennent de la programmation pédagogique : c'est là
+                 qu'on déclare combien de contrôles chaque matière comporte."
+        />
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] border-collapse text-sm">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-muted/60">
                   <th rowSpan={2}
-                    className="w-56 px-4 pb-3 pt-2 text-center text-xs font-bold uppercase tracking-wide">
+                    className="sticky left-0 z-30 w-64 border-b border-r bg-muted/60 px-4 py-3 text-left text-xs font-bold uppercase tracking-wide">
                     Unité / Matière
                   </th>
                   {groupes.map((g) => (
                     <th key={g.kind} colSpan={g.n}
-                      className="px-3 pb-1 pt-2 text-center text-xs font-bold uppercase tracking-wide">
+                      className="border-b border-l px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                       {g.label}
                     </th>
                   ))}
                 </tr>
-                <tr>
+                <tr className="bg-muted/40">
                   {colonnes.map((c) => (
-                    <th key={`${c.kind}|${c.rang}`} className="px-3 pb-3 text-center">
-                      <span className="inline-flex items-center gap-1 text-sm font-bold">
-                        {CODE_COURT[c.kind] ?? '?'} {c.rang}
-                        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-                      </span>
+                    <th key={`${c.kind}|${c.rang}`}
+                      className="border-b border-l px-3 py-2 text-center text-sm font-bold">
+                      {CODE_COURT[c.kind] ?? '?'} {c.rang}
                     </th>
                   ))}
                 </tr>
               </thead>
 
               <tbody>
-                {lignes.flatMap((l) => {
+                {lignes.map((l) => {
                   const matieres = l.matieres ?? [];
-                  const rangees = [];
+                  const propres = l.colonnes.length > 0 || !matieres.length;
+                  const toutes = [...l.colonnes, ...matieres.flatMap((m) => m.colonnes)];
+                  const poses = toutes.filter((c) => c.evaluation).length;
 
-                  // L'ÉTIQUETTE DE L'UNITÉ, dans sa pastille grise — et les
-                  // intitulés complets au-dessus de ses colonnes : « CC 1 » seul
-                  // en tête de tableau ne dit pas ce qu'est un contrôle continu.
-                  //
-                  // Pas de lien de planification groupée ici : il annonçait
-                  // « planifier LES évaluations » et n'en ouvrait qu'une. Le
-                  // « + » de chaque cellule dit ce qu'il fait, et le fait.
-                  rangees.push(
-                    <tr key={`${l.unite.id}-titre`}>
-                      <td className="px-3 pb-1 pt-5 align-bottom">
-                        <div className="rounded-md bg-muted/70 px-4 py-3 text-center">
-                          <span className="block text-sm font-bold text-primary">
-                            {l.unite.labelFr}
-                          </span>
-                        </div>
-                      </td>
-                      {colonnes.map((c) => (
-                        <td key={`${c.kind}|${c.rang}`}
-                          className="px-3 pb-1 pt-5 text-center align-bottom">
-                          <span className="text-xs font-semibold">{c.kindLabel} {c.rang}</span>
+                  return (
+                    <Fragment key={l.unite.id}>
+                      {/* La bande de l'unité : sa couleur, son nom, son compte.
+                          Elle sépare visuellement les groupes sans ajouter une
+                          ligne vide entre eux. */}
+                      <tr>
+                        <td colSpan={colonnes.length + 1} className="p-0">
+                          <div className="flex items-center gap-3 border-y bg-muted/25 px-4 py-2">
+                            <span className="h-6 w-1.5 shrink-0 rounded-full"
+                              style={{ background: l.unite.colorBg || '#64748b' }} />
+                            <span className="text-sm font-bold">{l.unite.labelFr}</span>
+                            {l.unite.labelAr && (
+                              <span className="text-xs text-muted-foreground" dir="rtl">
+                                {l.unite.labelAr}
+                              </span>
+                            )}
+                            <span className={cn(
+                              'ml-auto rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums',
+                              poses === toutes.length
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            )}>
+                              {poses}/{toutes.length}
+                            </span>
+                          </div>
                         </td>
+                      </tr>
+
+                      {propres && (
+                        <Rangee
+                          titre={l.unite.labelFr}
+                          colonnes={l.colonnes}
+                          toutes={colonnes}
+                          canWrite={canWrite}
+                          cible={{ uniteId: l.unite.id }}
+                          onPlanifier={onPlanifier}
+                          onOuvrir={onOuvrir}
+                        />
+                      )}
+                      {matieres.map((m) => (
+                        <Rangee
+                          key={m.subject.id}
+                          titre={m.subject.labelFr}
+                          sousTitre={m.subject.labelAr}
+                          decalee
+                          colonnes={m.colonnes}
+                          toutes={colonnes}
+                          canWrite={canWrite}
+                          cible={{ uniteId: l.unite.id, subjectId: m.subject.id }}
+                          onPlanifier={onPlanifier}
+                          onOuvrir={onOuvrir}
+                        />
                       ))}
-                    </tr>
+                    </Fragment>
                   );
-
-                  const rangee = (cle, titre, sousTitre, cols, cible) => (
-                    <tr key={cle}>
-                      <td className="px-4 py-6 text-center align-middle">
-                        <span className="block text-sm">{titre}</span>
-                        {sousTitre && (
-                          <span className="block text-sm text-muted-foreground" dir="rtl">
-                            {sousTitre}
-                          </span>
-                        )}
-                      </td>
-                      {colonnes.map((col) => {
-                        const c = cols.find((x) => x.kind === col.kind && x.rang === col.rang);
-                        if (!c) {
-                          // Créneau non prévu ici : un aplat gris, jamais un
-                          // « + » qui laisserait croire qu'on peut l'ajouter.
-                          return (
-                            <td key={`${col.kind}|${col.rang}`} className="p-2 align-middle">
-                              <div className="mx-auto h-24 w-full max-w-[10rem] rounded bg-muted/50" />
-                            </td>
-                          );
-                        }
-                        return (
-                          <td key={`${col.kind}|${col.rang}`} className="p-2 text-center align-middle">
-                            <Cellule
-                              creneau={c}
-                              cible={cible}
-                              canWrite={canWrite}
-                              onPlanifier={onPlanifier}
-                              onOuvrir={onOuvrir}
-                            />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-
-                  // L'unité garde une rangée quand elle a des créneaux à elle
-                  // — ou quand aucune de ses matières n'est activée.
-                  if (l.colonnes.length > 0 || !matieres.length) {
-                    rangees.push(rangee(
-                      l.unite.id, l.unite.labelFr, l.unite.labelAr, l.colonnes,
-                      { uniteId: l.unite.id }
-                    ));
-                  }
-                  for (const m of matieres) {
-                    rangees.push(rangee(
-                      `${l.unite.id}-${m.subject.id}`,
-                      m.subject.labelFr, m.subject.labelAr, m.colonnes,
-                      { uniteId: l.unite.id, subjectId: m.subject.id }
-                    ));
-                  }
-                  return rangees;
                 })}
               </tbody>
             </table>
           </div>
-        )}
-      </Card>
+        </Card>
+      )}
 
       {/* Les épreuves sans colonne — au-delà du quota. Montrées, jamais tues. */}
       {lignes.some((l) => l.horsQuota?.length > 0) && (
@@ -315,48 +388,82 @@ export default function GrilleEvaluations({
   );
 }
 
-function Vide({ titre, texte, ton }) {
-  const amber = ton === 'amber';
+/* ---------------------------------------------------------------- pièces -- */
+
+function Rangee({
+  titre, sousTitre, decalee, colonnes, toutes, canWrite, cible, onPlanifier, onOuvrir,
+}) {
   return (
-    <div className={cn('px-6 py-16 text-center', amber && 'bg-amber-50')}>
-      {amber
-        ? <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-amber-700 opacity-70" />
-        : <CalendarDays className="mx-auto mb-2 h-8 w-8 opacity-40" />}
-      <p className={cn('text-sm font-semibold', amber && 'text-amber-900')}>{titre}</p>
-      <p className={cn(
-        'mx-auto mt-1 max-w-lg text-xs text-muted-foreground',
-        amber && 'text-amber-900/80'
+    <tr className="group/row border-b transition-colors hover:bg-muted/20">
+      <td className={cn(
+        'sticky left-0 z-10 border-r bg-card px-4 py-3 transition-colors group-hover/row:bg-muted/20',
+        decalee && 'pl-9'
       )}>
-        {texte}
-      </p>
-    </div>
+        <span className={cn('block leading-tight', decalee ? 'text-sm' : 'text-sm font-semibold')}>
+          {titre}
+        </span>
+        {sousTitre && (
+          <span className="block text-xs text-muted-foreground" dir="rtl">{sousTitre}</span>
+        )}
+      </td>
+
+      {toutes.map((col) => {
+        const c = colonnes.find((x) => x.kind === col.kind && x.rang === col.rang);
+        if (!c) {
+          // Créneau non prévu ici : une case neutre, jamais un « + » qui
+          // laisserait croire qu'on peut y ajouter une épreuve hors quota.
+          return (
+            <td key={`${col.kind}|${col.rang}`} className="border-l bg-muted/25 p-2">
+              <span className="sr-only">Non prévu</span>
+            </td>
+          );
+        }
+        return (
+          <td key={`${col.kind}|${col.rang}`} className="border-l p-2 align-middle">
+            <Cellule
+              creneau={c}
+              cible={cible}
+              canWrite={canWrite}
+              onPlanifier={onPlanifier}
+              onOuvrir={onOuvrir}
+            />
+          </td>
+        );
+      })}
+    </tr>
   );
 }
 
 /**
- * Une case de la grille.
+ * Une case.
  *
- * La PASTILLE porte l'état ; sa place est celle de la moyenne de la classe, qui
- * viendra avec les notes. Un chiffre y remplacera l'icône sans que rien d'autre
- * bouge.
+ * VIDE, elle appelle : contour tireté, « + » discret qui se remplit au survol.
+ * PLEINE, elle s'efface en aplat doux — une bonne nouvelle n'a pas besoin de
+ * crier, et si les cases pleines attiraient l'œil il faudrait chercher les
+ * trous, qui sont précisément le travail restant.
  */
 function Cellule({ creneau, cible, canWrite, onPlanifier, onOuvrir }) {
   const e = creneau.evaluation;
 
   if (!e) {
     if (!canWrite) {
-      return <div className="mx-auto h-24 w-full max-w-[10rem] rounded bg-muted/50" />;
+      return (
+        <div className="flex h-[4.5rem] items-center justify-center rounded-xl border border-dashed border-border/70">
+          <span className="text-xs text-muted-foreground">—</span>
+        </div>
+      );
     }
     return (
       <button
         type="button"
         title={`Planifier ${creneau.kindLabel} ${creneau.rang}`}
         onClick={() => onPlanifier?.({ ...cible, creneaux: [creneau] })}
-        className="mx-auto flex h-24 w-full max-w-[10rem] items-center justify-center rounded transition hover:bg-primary/5"
+        className="group flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border transition hover:border-primary hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-500 text-white shadow-sm transition hover:bg-sky-600">
-          <Plus className="h-5 w-5" strokeWidth={3} />
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition group-hover:bg-primary group-hover:text-primary-foreground">
+          <Plus className="h-4 w-4" strokeWidth={3} />
         </span>
+        <span className="text-[11px] font-medium text-muted-foreground">à dater</span>
       </button>
     );
   }
@@ -369,16 +476,44 @@ function Cellule({ creneau, cible, canWrite, onPlanifier, onOuvrir }) {
       type="button"
       onClick={() => onOuvrir?.(e)}
       title={`${libelleEtat(e.state)} — ${e.title}`}
-      className="mx-auto flex h-24 w-full max-w-[10rem] flex-col items-center justify-center gap-1 rounded transition hover:bg-muted/40"
+      className={cn(
+        'flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-xl border transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground',
+        style.bord, style.fond
+      )}
     >
-      <span className={cn(
-        'flex h-10 w-10 items-center justify-center rounded-full text-white shadow-sm',
-        style.pastille
-      )}>
-        <Icone className="h-5 w-5" strokeWidth={2.5} />
+      <span className="flex items-center gap-1.5">
+        <span className={cn(
+          'flex h-6 w-6 items-center justify-center rounded-full text-white',
+          style.pastille
+        )}>
+          <Icone className="h-3.5 w-3.5" strokeWidth={3} />
+        </span>
+        <span className="text-sm font-bold tabular-nums">{frCourt(e.date)}</span>
       </span>
-      <span className="text-xs font-semibold tabular-nums">{frDate(e.date)}</span>
-      <span className={cn('text-[11px]', style.texte)}>{libelleEtat(e.state)}</span>
+      <span className={cn('text-[11px] font-medium', style.texte)}>{libelleEtat(e.state)}</span>
+      {e.startTime && (
+        <span className="text-[10px] tabular-nums text-muted-foreground">{e.startTime}</span>
+      )}
     </button>
+  );
+}
+
+function Vide({ titre, texte, ton }) {
+  const amber = ton === 'amber';
+  return (
+    <Card className={cn(amber && 'border-amber-300 bg-amber-50')}>
+      <CardContent className="px-6 py-16 text-center">
+        {amber
+          ? <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-amber-700 opacity-70" />
+          : <CalendarDays className="mx-auto mb-3 h-10 w-10 opacity-40" />}
+        <p className={cn('text-base font-semibold', amber && 'text-amber-900')}>{titre}</p>
+        <p className={cn(
+          'mx-auto mt-1.5 max-w-lg text-sm text-muted-foreground',
+          amber && 'text-amber-900/80'
+        )}>
+          {texte}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
