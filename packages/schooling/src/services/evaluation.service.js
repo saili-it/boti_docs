@@ -237,6 +237,9 @@ export const evaluationService = {
   /** Éprouver une date SANS l'enregistrer — ce que l'écran fait pendant la saisie. */
   async verifier(scope, { academicYearId, classId, uniteId, kind, date, id }, perimetre) {
     assertClasseDansPerimetre(perimetre, classId);
+    // La même règle qu'à la création : sans elle, l'écran annoncerait « rien à
+    // signaler » sur une matière que l'enregistrement refusera.
+    await assertSaMatiere(scope, perimetre, { classId, uniteId });
     const klass = await prisma.class.findUnique({
       where: { id: classId }, select: { levelId: true, schoolId: true },
     });
@@ -259,6 +262,7 @@ export const evaluationService = {
    */
   async create(scope, data, perimetre, auteur) {
     assertClasseDansPerimetre(perimetre, data.classId);
+    await assertSaMatiere(scope, perimetre, { classId: data.classId, uniteId: data.uniteId });
     await assertYearWritable(data.academicYearId, scope);
 
     const [klass, unite] = await Promise.all([
@@ -433,3 +437,37 @@ export const evaluationService = {
     return { evaluations: rows.map((e) => ({ ...e, date: dayKey(e.date) })) };
   },
 };
+
+/**
+ * Refuse une matière qu'on n'enseigne pas dans cette classe.
+ *
+ * LA CLASSE NE SUFFIT PAS, et c'est la même leçon que pour l'appel. Un
+ * professeur affecté au français d'un CE1 a cette classe dans son périmètre ;
+ * il pouvait donc y déclarer un contrôle d'ARABE, qui apparaîtrait au
+ * calendrier sous le nom de personne et occuperait une journée que le
+ * professeur d'arabe croyait libre.
+ *
+ * L'écran ne lui proposait déjà que ses propres matières — mais un filtre
+ * d'écran que le serveur n'applique pas est une décoration, et c'est
+ * exactement ce que ce dépôt corrige partout ailleurs.
+ *
+ * La permission de tout voir passe outre : le responsable pédagogique inscrit
+ * un examen officiel sans enseigner quoi que ce soit.
+ */
+async function assertSaMatiere(scope, perimetre, { classId, uniteId }) {
+  if (perimetre?.toutes) return;
+  if (!perimetre?.employeeId) {
+    throw new ForbiddenError(
+      "Ce compte n'est rattaché à aucun employé : il n'enseigne aucune matière."
+    );
+  }
+  const sienne = await prisma.teachingAssignment.findFirst({
+    where: { schoolId: scope, classId, uniteId, employeeId: perimetre.employeeId },
+    select: { id: true },
+  });
+  if (!sienne) {
+    throw new ForbiddenError(
+      "Vous n'enseignez pas cette matière dans cette classe : l'évaluation revient à l'enseignant qui l'assure."
+    );
+  }
+}

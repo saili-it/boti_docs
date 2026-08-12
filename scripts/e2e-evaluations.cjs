@@ -321,6 +321,40 @@ const iso = (d) => d.toISOString().slice(0, 10);
     await statut(`/evaluations/en-attente?academicYearId=${year.id}`), 403
   );
   // e2 est celle du COLLÈGUE : la classe est commune, l'épreuve ne l'est pas.
+  // SA CLASSE NE SUFFIT PAS : il faut aussi que ce soit SA matière. Le
+  // professeur d'arabe a bien cette classe dans son périmètre, et pouvait donc
+  // y poser un contrôle de FRANÇAIS — qui aurait occupé une journée que le
+  // professeur de français croyait libre.
+  const matiereDuVoisin = await brut('/evaluations', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classe.id, uniteId: uFrancais.id,
+      kind: 'controle_continu', date: J2, title: `${MARK} Intrus`,
+    }),
+  });
+  check('IL NE POSE PAS D’ÉPREUVE DANS LA MATIÈRE D’UN COLLÈGUE', matiereDuVoisin.status, 403);
+  check(
+    'et la vérification à blanc dit la même chose',
+    await statut('/evaluations/verifier', {
+      method: 'POST',
+      body: JSON.stringify({
+        academicYearId: year.id, classId: classe.id, uniteId: uFrancais.id,
+        kind: 'controle_continu', date: J2,
+      }),
+    }), 403
+  );
+  // Sa propre matière, elle, passe.
+  check(
+    'sa propre matière reste ouverte',
+    await statut('/evaluations/verifier', {
+      method: 'POST',
+      body: JSON.stringify({
+        academicYearId: year.id, classId: classe.id, uniteId: uArabe.id,
+        kind: 'controle_continu', date: J2,
+      }),
+    }), 200
+  );
+
   check(
     'IL NE DÉPLACE PAS L’ÉPREUVE D’UN COLLÈGUE',
     await statut(`/evaluations/${e2.id}`, { method: 'PUT', body: JSON.stringify({ date: J2 }) }), 403
