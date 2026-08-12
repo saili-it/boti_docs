@@ -130,7 +130,12 @@ function App() {
         {/* L'écran a d'abord vécu à la racine : la redirection garde les liens
             déjà posés ailleurs dans le produit. */}
         <Route path="/affectation-prof" element={<Navigate to="/settings/affectation-prof" replace />} />
-        <Route path="/programmation" element={<ProgrammationPage />} />
+        {/* La programmation a rejoint Paramétrage › Pédagogie, et son adresse
+            a suivi : c'est le préfixe `/settings` qui bascule le menu, donc la
+            laisser à la racine l'aurait fait DISPARAÎTRE au moment même où l'on
+            clique dessus. L'ancienne adresse redirige — des liens existent. */}
+        <Route path="/settings/programmation" element={<ProgrammationPage />} />
+        <Route path="/programmation" element={<Navigate to="/settings/programmation" replace />} />
         <Route path="/finance/comptes-bancaires" element={<BankAccountsPage />} />
         <Route path="/settings/documents" element={<DocumentTypesPage />} />
         <Route path="/settings/tests" element={<TestTemplatesPage />} />

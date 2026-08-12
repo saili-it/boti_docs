@@ -56,16 +56,6 @@ const TOP_LINKS = [
   // jours, et le ranger dans Paramétrage le rendrait introuvable pour ceux qui
   // n'y vont jamais.
   { to: '/calendrier', label: 'Calendrier', icon: CalendarDays, perm: 'academicYear:read' },
-  // Écran de TRAVAIL et non de paramétrage : on y revient à chaque période,
-  // pas une fois pour toutes à la rentrée.
-  { to: '/programmation', label: 'Programmation', icon: ClipboardList, perm: 'teaching:read' },
-  // Écran de TRAVAIL : on y revient toute l'année, pas une fois à la rentrée.
-  { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
-  // L'appel est le geste QUOTIDIEN du produit — six fois par jour et par
-  // classe, là où la finance est mensuelle. Il ouvre enfin les droits que huit
-  // rôles détenaient sans qu'ils mènent à un écran.
-  { to: '/absences', label: 'Appel', icon: ClipboardCheck, perm: 'attendance:read' },
-  { to: '/absences/suivi', label: 'Suivi des absences', icon: ListChecks, perm: 'attendance:read' },
 ];
 
 /**
@@ -90,6 +80,13 @@ const WORK_GROUPS = [
     items: [
       { to: '/students', label: 'Élèves', icon: Baby, perm: 'student:read' },
       { to: '/classes', label: 'Classes', icon: GraduationCap, perm: 'class:read' },
+      // La vie d'une classe, dans l'ordre où on la vit : sa grille, puis
+      // l'appel qu'on y fait, puis ce qu'on en retient. L'appel est le geste
+      // QUOTIDIEN du produit — six fois par jour et par classe, là où la
+      // finance est mensuelle.
+      { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
+      { to: '/absences', label: 'Appel', icon: ClipboardCheck, perm: 'attendance:read' },
+      { to: '/absences/suivi', label: 'Suivi des absences', icon: ListChecks, perm: 'attendance:read' },
     ],
   },
   {
@@ -182,6 +179,7 @@ const SETTINGS_GROUPS = [
     label: 'Pédagogie',
     icon: BookOpen,
     items: [
+      { to: '/settings/programmation', label: 'Programmation pédagogique', icon: ClipboardList, perm: 'teaching:read' },
       { to: '/settings/unites', label: "Unités d'enseignement", icon: Layers3, perm: 'teaching:read' },
       { to: '/settings/matieres', label: 'Matières', icon: BookOpen, perm: 'teaching:read' },
       { to: '/settings/maquette', label: 'Maquette horaire', icon: Clock, perm: 'teaching:read' },
