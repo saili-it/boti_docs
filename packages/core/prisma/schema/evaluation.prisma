@@ -114,4 +114,5 @@ model Evaluation {
   @@index([schoolId, academicYearId, state, date])
   @@index([schoolId, teacherId, date])
   @@map("evaluations")
+  notes EvaluationNote[]
 }

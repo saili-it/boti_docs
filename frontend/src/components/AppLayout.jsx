@@ -220,6 +220,9 @@ const EXTRA_TITLES = [
   // une adresse sans entrée de menu n'est PAS restreinte.
   { to: '/employees/', label: 'Fiche employé', perm: 'employee:read' },
   { to: '/rh/enseignants/', label: 'Fiche enseignant', perm: 'employee:read' },
+  // La feuille de notes d'une épreuve. `perm` explicite : sans entrée ici,
+  // l'adresse ne serait gardée que par le serveur.
+  { to: '/evaluations/', label: 'Notes de l’évaluation', perm: 'evaluation:read' },
   { to: '/profile', label: 'Mon profil' },
 ];
 

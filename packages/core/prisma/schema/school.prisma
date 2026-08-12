@@ -137,6 +137,7 @@ model School {
   attendanceEntries AttendanceEntry[]
   justificationRequests JustificationRequest[]
   evaluations Evaluation[]
+  evaluationNotes EvaluationNote[]
 }
 
 // A bank account belonging to an établissement (Comptes bancaires).

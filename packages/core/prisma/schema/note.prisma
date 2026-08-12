@@ -1,0 +1,66 @@
+// Les notes d'une épreuve.
+//
+// ---------------------------------------------------------------------------
+// TROIS ÉTATS, ET ILS NE SE CONFONDENT PAS.
+// ---------------------------------------------------------------------------
+//
+//   pas de ligne          → l'élève n'a pas encore été noté
+//   `absent = true`       → il n'était pas là ; il n'y a pas de note à attendre
+//   `value` renseignée    → sa note
+//
+// Écraser les deux premiers en un seul — un zéro, ou une note nulle — est
+// l'erreur qui coûte le plus cher : « non saisi » deviendrait « zéro », et la
+// moyenne d'une classe à moitié corrigée s'effondrerait sans que personne ne
+// comprenne pourquoi. La MOYENNE ne compte donc que les notes réellement
+// saisies, et l'écran dit combien manquent.
+//
+// LA MOYENNE N'EST JAMAIS STOCKÉE. Elle se recalcule, et une valeur figée se
+// met à mentir dès qu'une note est corrigée — même raisonnement que pour les
+// impayés et le taux d'assiduité.
+
+/// La note d'un élève à une épreuve.
+model EvaluationNote {
+  id           String @id @default(cuid())
+  schoolId     String
+  evaluationId String
+
+  /// L'élève est OBLIGATOIRE : la note appartient à la personne, qui survit à
+  /// une réinscription. L'inscription est le lien vivant vers sa classe.
+  studentId    String
+  enrollmentId String?
+
+  /// La note, sur le BARÈME de l'unité programmée — 10 ou 20 selon l'école.
+  /// `null` quand l'élève est absent, ou quand rien n'a encore été saisi : ces
+  /// deux cas se distinguent par `absent`, jamais par la valeur.
+  value Float?
+
+  /// Il n'était pas là. Ce n'est pas un zéro : une absence ne pèse pas dans la
+  /// moyenne, alors qu'un zéro l'écrase.
+  absent Boolean @default(false)
+
+  /// L'appréciation du professeur, telle qu'elle paraîtra au bulletin.
+  appreciation String?
+
+  /// La copie numérisée, s'il y en a une. Un chemin de stockage, pas le fichier.
+  copiePath String?
+  copieName String?
+
+  /// Qui a saisi, et quand. Le libellé est recopié : le compte peut être
+  /// supprimé, la responsabilité de la note reste.
+  savedById    String?
+  savedByLabel String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  evaluation Evaluation  @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  student    Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  /// Une seule note par élève et par épreuve. Deux lignes le compteraient deux
+  /// fois dans la moyenne, et rien à l'écran ne le montrerait.
+  @@unique([evaluationId, studentId])
+  @@index([schoolId, studentId])
+  @@map("evaluation_notes")
+}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EVALUATION_STATE_CODES, refusDeDate, signaux, rangDe, etatApresModification,
+  moyenneEpreuve, noteValide,
 } from '../src/evaluation/index.js';
 
 /**
@@ -155,4 +156,65 @@ test('DÉPLACER UNE ÉVALUATION VALIDÉE LA RENVOIE EN ATTENTE', () => {
 
 test('le vocabulaire des états est fermé', () => {
   assert.deepEqual([...EVALUATION_STATE_CODES], ['proposed', 'validated', 'refused']);
+});
+
+test('UN ABSENT N’EST PAS UN ZÉRO, ET UN NON-SAISI N’EST NI L’UN NI L’AUTRE', () => {
+  // L'erreur qui coûte le plus cher : compter l'absent comme zéro punirait deux
+  // fois — l'élève de son absence, la classe de sa moyenne. Compter le non-saisi
+  // comme zéro ferait s'effondrer la moyenne d'une classe à moitié corrigée, et
+  // le professeur chercherait la cause dans les copies.
+  const r = moyenneEpreuve([
+    { value: 10, absent: false },
+    { value: 8, absent: false },
+    { value: null, absent: true },      // absent
+    { value: null, absent: false },     // pas encore corrigé
+  ], { base: 10 });
+
+  assert.equal(r.moyenne, 9, 'la moyenne ne porte que sur les copies corrigées');
+  assert.equal(r.notees, 2);
+  assert.equal(r.absents, 1);
+  // Si l'un des deux comptait pour zéro, la moyenne tomberait à 6 ou 4,5.
+  assert.notEqual(r.moyenne, 6);
+  assert.notEqual(r.moyenne, 4.5);
+});
+
+test('sans aucune copie corrigée, la moyenne est NULLE — jamais zéro', () => {
+  // Zéro serait une note ; `null` dit « rien à calculer », et l'écran écrit
+  // « — » plutôt qu'un chiffre qui a l'air d'être celui de la classe.
+  const r = moyenneEpreuve([{ value: null, absent: true }], { base: 20 });
+  assert.equal(r.moyenne, null);
+  assert.equal(r.notees, 0);
+  assert.equal(r.absents, 1);
+  assert.deepEqual(moyenneEpreuve([], { base: 20 }).moyenne, null);
+});
+
+test('la moyenne s’arrondit APRÈS la somme, et l’écart se rend', () => {
+  // Arrondir chaque note avant de sommer décale le résultat : 7,33 et 7,34
+  // arrondis d'abord donnent 7,3 — la moyenne exacte est 7,335.
+  const r = moyenneEpreuve([
+    { value: 7.33, absent: false },
+    { value: 7.34, absent: false },
+  ], { base: 20 });
+  assert.equal(r.moyenne, 7.34, 'deux décimales, sur la somme exacte');
+
+  // Le min et le max disent si la moyenne cache un écart : 10 de moyenne entre
+  // 0 et 20 n'est pas 10 de moyenne entre 9 et 11.
+  const e = moyenneEpreuve([
+    { value: 0, absent: false }, { value: 20, absent: false },
+  ], { base: 20 });
+  assert.equal(e.moyenne, 10);
+  assert.equal(e.min, 0);
+  assert.equal(e.max, 20);
+});
+
+test('une note se juge sur SON barème, et « pas encore saisie » reste valide', () => {
+  assert.equal(noteValide(9.5, 10), true);
+  assert.equal(noteValide(10, 10), true, 'la note maximale est atteignable');
+  assert.equal(noteValide(10.5, 10), false, 'au-delà du barème, non');
+  assert.equal(noteValide(-1, 20), false);
+  // Vide et null veulent dire « pas encore corrigé » : les refuser obligerait
+  // à inventer un zéro pour effacer une faute de frappe.
+  assert.equal(noteValide('', 20), true);
+  assert.equal(noteValide(null, 20), true);
+  assert.equal(noteValide('abc', 20), false);
 });

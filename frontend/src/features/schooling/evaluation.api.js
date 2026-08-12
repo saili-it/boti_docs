@@ -120,6 +120,30 @@ export function useDeciderPlusieurs() {
   });
 }
 
+/** La feuille de notes d'une épreuve : la classe, et ce qui est déjà saisi. */
+export function useFeuilleNotes(id) {
+  return useQuery({
+    queryKey: [KEY, 'notes', id],
+    enabled: !!id,
+    queryFn: () => api.get(`${KEY}/${id}/notes`),
+  });
+}
+
+/**
+ * Enregistrer le lot entier.
+ *
+ * Invalide toute la clé : les notes changent la moyenne de l'épreuve, et
+ * bientôt celle de la période — une clé étroite laisserait la grille afficher
+ * l'état d'avant.
+ */
+export function useEnregistrerNotes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }) => api.put(`${KEY}/${id}/notes`, body),
+    onSuccess: () => invalidate(qc),
+  });
+}
+
 export function useSupprimerEvaluation() {
   const qc = useQueryClient();
   return useMutation({

@@ -5,6 +5,7 @@ import {
 import { toDay, dayKey } from '@boti/core/seances';
 import {
   refusDeDate, signaux, rangDe, etatApresModification, EVALUATION_KINDS,
+  moyenneEpreuve, noteValide,
 } from '@boti/core/evaluation';
 import { filtreClassId, assertClasseDansPerimetre } from './perimetre.service.js';
 
@@ -666,6 +667,111 @@ export const evaluationService = {
     };
   },
 
+  /* ============================================================= LES NOTES */
+
+  /**
+   * La feuille de notes d'une épreuve : la classe, et ce qui est déjà saisi.
+   *
+   * Rend TOUJOURS la liste des élèves, même vierge — c'est le même écran qui
+   * sert à saisir et à relire, et deux formes de réponse obligeraient l'écran
+   * à s'en occuper.
+   */
+  async feuilleNotes(scope, id, perimetre) {
+    const evaluation = await charger(scope, id);
+    assertSeanceOuEvaluation(perimetre, evaluation);
+
+    const [eleves, notes, base] = await Promise.all([
+      elevesDe(evaluation.classId),
+      prisma.evaluationNote.findMany({ where: { evaluationId: id } }),
+      baremeDe(scope, evaluation),
+    ]);
+
+    const parEleve = new Map(notes.map((n) => [n.studentId, n]));
+    return {
+      evaluation: { ...evaluation, date: dayKey(evaluation.date) },
+      base,
+      eleves: eleves.map((e) => ({ ...e, note: parEleve.get(e.id) ?? null })),
+      resume: moyenneEpreuve(notes, { base }),
+      // Combien restent à corriger : sans ce chiffre, une moyenne calculée sur
+      // trois copies a l'air d'être celle de la classe.
+      attendus: eleves.length,
+    };
+  },
+
+  /**
+   * Enregistrer les notes.
+   *
+   * Le lot ENTIER, comme la feuille d'appel : on corrige une pile de copies
+   * puis on enregistre d'un geste. Une note effacée retire sa ligne — « pas
+   * encore saisie » doit pouvoir se retrouver, sinon corriger une faute de
+   * frappe obligerait à inventer un zéro.
+   */
+  async enregistrerNotes(scope, id, { notes = [] }, perimetre, auteur) {
+    const evaluation = await charger(scope, id);
+    assertSeanceOuEvaluation(perimetre, evaluation);
+    await assertYearWritable(evaluation.academicYearId, scope);
+
+    // Une épreuve REFUSÉE n'a pas eu lieu : elle n'a pas de notes à recevoir.
+    if (evaluation.state === 'refused') {
+      throw new BadRequestError(
+        "Cette évaluation a été refusée : elle n'a pas eu lieu, et ne peut pas être notée."
+      );
+    }
+
+    const base = await baremeDe(scope, evaluation);
+    const eleves = await elevesDe(evaluation.classId);
+    const connus = new Set(eleves.map((e) => e.id));
+    const parEleve = new Map(eleves.map((e) => [e.id, e]));
+
+    for (const n of notes) {
+      if (!connus.has(n.studentId)) {
+        throw new BadRequestError("Un élève noté n'est pas inscrit dans cette classe");
+      }
+      if (!n.absent && !noteValide(n.value, base)) {
+        throw new BadRequestError(`Une note doit être comprise entre 0 et ${base}`);
+      }
+    }
+
+    const nom = nomDe(auteur);
+    await prisma.$transaction(async (tx) => {
+      for (const n of notes) {
+        const vide = !n.absent && (n.value == null || n.value === '')
+          && !(n.appreciation ?? '').trim();
+        if (vide) {
+          // Rien à dire de cet élève : on retire la ligne plutôt que d'en
+          // garder une vide, qui compterait comme « traité ».
+          await tx.evaluationNote.deleteMany({
+            where: { evaluationId: id, studentId: n.studentId },
+          });
+          continue;
+        }
+        const donnees = {
+          // Un absent n'a PAS de note : la garder ferait réapparaître un
+          // chiffre le jour où l'on décoche la case.
+          value: n.absent || n.value == null || n.value === '' ? null : Number(n.value),
+          absent: Boolean(n.absent),
+          appreciation: n.appreciation?.trim() || null,
+          savedById: auteur?.id ?? null,
+          savedByLabel: nom,
+        };
+        await tx.evaluationNote.upsert({
+          where: { evaluationId_studentId: { evaluationId: id, studentId: n.studentId } },
+          create: {
+            schoolId: scope,
+            evaluationId: id,
+            studentId: n.studentId,
+            enrollmentId: parEleve.get(n.studentId)?.enrollmentId ?? null,
+            ...donnees,
+          },
+          update: donnees,
+        });
+      }
+    });
+
+    const finales = await prisma.evaluationNote.findMany({ where: { evaluationId: id } });
+    return { resume: moyenneEpreuve(finales, { base }), base, enregistrees: finales.length };
+  },
+
   /** La file du valideur : ce qui attend une décision. */
   async enAttente(scope, { academicYearId } = {}) {
     const rows = await prisma.evaluation.findMany({
@@ -740,4 +846,71 @@ async function voisinesDuLot(scope, rows) {
     out.set(cle, (out.get(cle) ?? 0) + 1);
   }
   return out;
+}
+
+/**
+ * Le barème de l'unité, tel que la programmation le fixe.
+ *
+ * Sur 10 ou sur 20 selon l'école, et par unité : l'arabe peut se noter sur 10
+ * quand les maths se notent sur 20. Faute de programmation, on retient 20 —
+ * c'est le barème par défaut du secondaire, et refuser la saisie parce qu'une
+ * ligne de paramétrage manque serait disproportionné.
+ */
+async function baremeDe(scope, evaluation) {
+  if (!evaluation.periodId || !evaluation.uniteId) return 20;
+  const klass = evaluation.class
+    ?? await prisma.class.findUnique({
+      where: { id: evaluation.classId ?? '' }, select: { levelId: true },
+    });
+  if (!klass?.levelId) return 20;
+  const pu = await prisma.programmationUnite.findFirst({
+    where: {
+      schoolId: scope,
+      academicYearId: evaluation.academicYearId,
+      levelId: klass.levelId,
+      periodId: evaluation.periodId,
+      uniteId: evaluation.uniteId,
+    },
+    select: { base: true },
+  });
+  return Number(pu?.base ?? 20);
+}
+
+/** Les élèves de la classe, dans l'ordre du cahier d'appel. */
+async function elevesDe(classId) {
+  if (!classId) return [];
+  const rows = await prisma.enrollment.findMany({
+    where: {
+      classId,
+      status: 'active',
+      student: { status: 'active' },
+    },
+    select: {
+      id: true,
+      student: { select: { id: true, firstName: true, lastName: true, masarCode: true } },
+    },
+    orderBy: [
+      { student: { lastName: 'asc' } },
+      { student: { firstName: 'asc' } },
+      { id: 'asc' },
+    ],
+  });
+  return rows.map((r) => ({ enrollmentId: r.id, ...r.student }));
+}
+
+/**
+ * Qui peut toucher aux notes d'une épreuve.
+ *
+ * Les mêmes que pour l'épreuve elle-même : sa classe, sa matière, et sa propre
+ * déclaration. Corriger les copies d'un collègue n'a pas plus de sens que
+ * déplacer sa date.
+ */
+function assertSeanceOuEvaluation(perimetre, evaluation) {
+  if (perimetre?.toutes) return;
+  if (evaluation.classId) assertClasseDansPerimetre(perimetre, evaluation.classId);
+  if (evaluation.teacherId && evaluation.teacherId !== perimetre?.employeeId) {
+    throw new ForbiddenError(
+      "Cette évaluation a été déclarée par un autre enseignant : ses notes lui reviennent."
+    );
+  }
 }

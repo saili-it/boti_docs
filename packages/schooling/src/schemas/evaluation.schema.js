@@ -128,3 +128,31 @@ export const grilleEvaluationsQuery = z.object({
   // sur celle de septembre.
   periodId: z.string().min(1).optional(),
 });
+
+/**
+ * Les notes d'une épreuve, par lot.
+ *
+ * `value` accepte `null` et la chaîne vide : ce sont les deux façons dont un
+ * écran dit « pas encore saisie », et les refuser obligerait à inventer un
+ * zéro pour effacer une faute de frappe.
+ */
+export const notesEvaluationSchema = z
+  .object({
+    notes: z
+      .array(
+        z
+          .object({
+            studentId: z.string().min(1),
+            // L'ORDRE COMPTE : `z.coerce.number()` transforme `null` en ZÉRO,
+            // et une note effacée serait revenue à 0 — précisément l'erreur que
+            // ce modèle existe pour empêcher. Les cas « pas saisie » se
+            // reconnaissent donc EN PREMIER.
+            value: z.union([z.null(), z.literal(''), z.coerce.number().min(0).max(100)]).optional(),
+            absent: z.boolean().optional(),
+            appreciation: z.string().max(1000).optional().nullable(),
+          })
+          .strict()
+      )
+      .max(300),
+  })
+  .strict();

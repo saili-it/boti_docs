@@ -59,6 +59,11 @@ const iso = (d) => d.toISOString().slice(0, 10);
   for (const e of (await call(`/evaluations?academicYearId=${year.id}`)).evaluations ?? []) {
     if (e.title?.includes(MARK)) await call(`/evaluations/${e.id}`, { method: 'DELETE' });
   }
+  for (const st of (await call('/students')).students ?? []) {
+    if (st.firstName?.includes(MARK)) {
+      await call(`/students/${st.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
+    }
+  }
   for (const u of (await call('/users')).users ?? []) {
     if (u.email?.startsWith('zz-eval')) await call(`/users/${u.id}`, { method: 'DELETE' });
   }
@@ -145,6 +150,28 @@ const iso = (d) => d.toISOString().slice(0, 10);
     method: 'POST',
     body: JSON.stringify({ classId: classe.id, uniteId: uFrancais.id, employeeId: collegue.id, academicYearId: year.id }),
   });
+
+  // Des ÉLÈVES : une feuille de notes sans classe ne mesure rien, et les
+  // assertions sur la moyenne passeraient en ne s'exécutant pas.
+  const eleves = [];
+  for (let i = 1; i <= 8; i += 1) {
+    const el = (await call('/students', {
+      method: 'POST',
+      body: JSON.stringify({
+        firstName: `${MARK}-E${i}`, lastName: 'ELEVE', gender: i % 2 ? 'M' : 'F',
+        levelId: niveau.id, academicYearId: year.id,
+      }),
+    })).student;
+    const detail = (await call(`/students/${el.id}/detail`)).student;
+    const insc = (detail?.enrollments ?? [])[0];
+    if (insc) {
+      await call(`/enrollments/${insc.id}/affect`, {
+        method: 'PUT', body: JSON.stringify({ classId: classe.id }),
+      });
+    }
+    eleves.push(el);
+  }
+  check('huit élèves inscrits dans la classe', eleves.length, 8);
 
   // Les MATIÈRES de l'unité Arabe. La programmation en tire ses lignes de
   // matière au moment où l'unité y est attachée : créées après, elles
@@ -434,6 +461,53 @@ const iso = (d) => d.toISOString().slice(0, 10);
     }
   }
 
+  /* ============================ 6quinquies. LES NOTES ==================== */
+
+  T = jetonAdmin;
+  const feuille = await call(`/evaluations/${e1.id}/notes`);
+  check('la feuille de notes propose les huit élèves', feuille.eleves?.length, 8);
+  check('sur le barème de la programmation', feuille.base, 10);
+  check('et rien n’est encore corrigé', feuille.resume?.moyenne, null);
+
+  // Deux notes, un absent, cinq non corrigés.
+  const saisie = await call(`/evaluations/${e1.id}/notes`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      notes: [
+        { studentId: eleves[0].id, value: 10 },
+        { studentId: eleves[1].id, value: 8 },
+        { studentId: eleves[2].id, absent: true },
+      ],
+    }),
+  });
+  // L'ASSERTION QUI COMPTE : ni l'absent ni les non-corrigés ne tirent la
+  // moyenne vers le bas. Comptés zéro, elle tomberait à 2,25.
+  check('UN ABSENT N’EST PAS UN ZÉRO', saisie.resume?.moyenne, 9);
+  check('deux copies corrigées', saisie.resume?.notees, 2);
+  check('un absent', saisie.resume?.absents, 1);
+
+  // Une note au-delà du barème est refusée : 12 sur 10 ne veut rien dire.
+  const horsBareme = await brut(`/evaluations/${e1.id}/notes`, {
+    method: 'PUT',
+    body: JSON.stringify({ notes: [{ studentId: eleves[3].id, value: 12 }] }),
+  });
+  check('une note au-delà du barème est refusée', horsBareme.status, 400);
+
+  // Effacer une note la RETIRE, elle ne la met pas à zéro : corriger une faute
+  // de frappe ne doit pas obliger à inventer un chiffre.
+  const efface = await call(`/evaluations/${e1.id}/notes`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      notes: [
+        { studentId: eleves[0].id, value: null },
+        { studentId: eleves[1].id, value: 8 },
+        { studentId: eleves[2].id, absent: true },
+      ],
+    }),
+  });
+  check('effacer une note la retire, sans la mettre à zéro', efface.resume?.moyenne, 8);
+  check('il ne reste qu’une copie corrigée', efface.resume?.notees, 1);
+
   /* ================================ 6bis. la FILE DE VALIDATION ========== */
 
   T = jetonAdmin;
@@ -533,6 +607,9 @@ const iso = (d) => d.toISOString().slice(0, 10);
   await call('/evaluations/regle', {
     method: 'PUT', body: JSON.stringify({ maxParJour: null, maxParSemaine: null }),
   });
+  for (const el of eleves) {
+    await call(`/students/${el.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
+  }
   await call(`/classes/${classe.id}`, { method: 'DELETE' });
   for (const p of [prof, collegue]) {
     await call(`/employees/${p.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });

@@ -31,6 +31,7 @@ model Enrollment {
   @@index([schoolId])
   @@map("enrollments")
   attendanceEntries AttendanceEntry[]
+  evaluationNotes EvaluationNote[]
 }
 
 // NOTE: attendance, subjects, evaluations & grades (notes/bulletins) belong to

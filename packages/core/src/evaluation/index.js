@@ -230,3 +230,48 @@ function lundiDe(d) {
   const jour = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
   return new Date(d.getTime() - (jour - 1) * 86400000);
 }
+
+/**
+ * La moyenne d'une épreuve, et ce qu'il reste à corriger.
+ *
+ * ------------------------------------------------------------------------
+ * UN ABSENT N'EST PAS UN ZÉRO, ET UN NON-SAISI N'EST NI L'UN NI L'AUTRE.
+ * ------------------------------------------------------------------------
+ *
+ * Compter l'absent comme zéro punirait deux fois : l'élève de son absence, la
+ * classe de sa moyenne. Compter le non-saisi comme zéro ferait s'effondrer la
+ * moyenne d'une classe à moitié corrigée, et le professeur chercherait la
+ * cause dans les copies.
+ *
+ * La moyenne ne porte donc QUE sur les notes réellement saisies, et le reste
+ * est rendu à part pour que l'écran puisse dire « 12 sur 22 corrigées » plutôt
+ * que d'afficher un chiffre qui a l'air d'être le bon.
+ *
+ * Jamais stockée : elle se recalcule, et une valeur figée se met à mentir dès
+ * qu'une note est corrigée.
+ */
+export function moyenneEpreuve(notes = [], { base = 20 } = {}) {
+  const lignes = notes ?? [];
+  const notees = lignes.filter((n) => !n.absent && n.value != null && Number.isFinite(Number(n.value)));
+  const absents = lignes.filter((n) => n.absent).length;
+  const somme = notees.reduce((t, n) => t + Number(n.value), 0);
+
+  return {
+    base,
+    notees: notees.length,
+    absents,
+    // Arrondie à deux décimales, comme la référence l'affiche — mais calculée
+    // sur les valeurs exactes : arrondir avant de sommer décale la moyenne.
+    moyenne: notees.length ? Math.round((somme / notees.length) * 100) / 100 : null,
+    // La plus haute et la plus basse, qui disent si la moyenne cache un écart.
+    min: notees.length ? Math.min(...notees.map((n) => Number(n.value))) : null,
+    max: notees.length ? Math.max(...notees.map((n) => Number(n.value))) : null,
+  };
+}
+
+/** Une note est-elle recevable sur ce barème ? */
+export function noteValide(valeur, base = 20) {
+  if (valeur == null || valeur === '') return true; // « pas encore saisie »
+  const n = Number(valeur);
+  return Number.isFinite(n) && n >= 0 && n <= Number(base);
+}

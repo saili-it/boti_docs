@@ -14,6 +14,7 @@ import AffectationProfPage from '@/features/schooling/AffectationProfPage';
 import EmploiDuTempsPage from '@/features/schooling/EmploiDuTempsPage';
 import AppelPage from '@/features/schooling/AppelPage';
 import EvaluationsPage from '@/features/schooling/EvaluationsPage';
+import NotesEvaluationPage from '@/features/schooling/NotesEvaluationPage';
 import SuiviAbsencesPage from '@/features/schooling/SuiviAbsencesPage';
 import CalendrierScolairePage from '@/features/structure/CalendrierScolairePage';
 import CalendrierPage from '@/features/structure/CalendrierPage';
@@ -128,6 +129,7 @@ function App() {
         <Route path="/emploi-du-temps" element={<EmploiDuTempsPage />} />
         <Route path="/absences" element={<AppelPage />} />
         <Route path="/evaluations" element={<EvaluationsPage />} />
+        <Route path="/evaluations/:id" element={<NotesEvaluationPage />} />
         <Route path="/absences/suivi" element={<SuiviAbsencesPage />} />
         {/* L'écran a d'abord vécu à la racine : la redirection garde les liens
             déjà posés ailleurs dans le produit. */}

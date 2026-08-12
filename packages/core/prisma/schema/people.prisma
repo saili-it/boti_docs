@@ -129,6 +129,7 @@ model Student {
   @@index([schoolId])
   @@map("students")
   attendanceEntries AttendanceEntry[]
+  evaluationNotes EvaluationNote[]
 }
 
 // A tuteur (guardian) link: a Student ↔ Parent relation carrying the guardian's

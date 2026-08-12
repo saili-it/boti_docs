@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { ClipboardList, AlertTriangle, CalendarDays, X, Save, Gavel, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -45,6 +46,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
 
 export default function EvaluationsPage() {
+  const navigate = useNavigate();
   const canWrite = useAuthStore((s) => s.can('evaluation:write'));
   const canValidate = useAuthStore((s) => s.can('evaluation:planValidate'));
 
@@ -138,7 +140,10 @@ export default function EvaluationsPage() {
             });
             setEdite('new');
           }}
-          onOuvrir={(e) => setEdite(e)}
+          // Cliquer une épreuve posée ouvre SA FEUILLE DE NOTES : c'est ce
+          // qu'on vient y chercher une fois la date fixée. La modifier reste
+          // possible depuis là.
+          onOuvrir={(e) => navigate(`/evaluations/${e.id}`)}
         />
       ) : (
         <FileValidationEvaluations academicYearId={yearId} />

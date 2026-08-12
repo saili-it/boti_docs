@@ -3,7 +3,7 @@ import { EVALUATION_KINDS, EVALUATION_STATES } from '@boti/core/evaluation';
 import {
   listEvaluationsQuery, createEvaluationSchema, updateEvaluationSchema,
   verifierEvaluationSchema, decisionEvaluationSchema, regleEvaluationSchema,
-  decisionsGroupeesSchema, grilleEvaluationsQuery,
+  decisionsGroupeesSchema, grilleEvaluationsQuery, notesEvaluationSchema,
 } from '../schemas/evaluation.schema.js';
 import { evaluationService } from '../services/evaluation.service.js';
 import { perimetreDeLaRequete } from '../services/perimetre.service.js';
@@ -110,6 +110,23 @@ export default async function evaluationRoutes(fastify) {
     evaluationService.deciderPlusieurs(
       scope(r), decisionsGroupeesSchema.parse(r.body), auteur(r)
     ));
+
+  /* ------------------------------------------------------------ les notes */
+
+  /** La feuille de notes : la classe, et ce qui est déjà saisi. */
+  fastify.get('/:id/notes', canRead, async (r) => {
+    const s = scope(r);
+    return evaluationService.feuilleNotes(s, r.params.id, await perimetreDeLaRequete(r, s));
+  });
+
+  /** Le lot entier, comme la feuille d'appel : on corrige une pile puis on enregistre. */
+  fastify.put('/:id/notes', canWrite, async (r) => {
+    const s = scope(r);
+    return evaluationService.enregistrerNotes(
+      s, r.params.id, notesEvaluationSchema.parse(r.body),
+      await perimetreDeLaRequete(r, s), auteur(r)
+    );
+  });
 
   /** Trancher : annoncer, ou refuser avec son motif. */
   fastify.put('/:id/decision', canValidate, async (r) =>
