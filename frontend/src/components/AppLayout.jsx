@@ -87,6 +87,9 @@ const WORK_GROUPS = [
       { to: '/emploi-du-temps', label: 'Emploi du temps', icon: CalendarRange, perm: 'teaching:read' },
       { to: '/absences', label: 'Appel', icon: ClipboardCheck, perm: 'attendance:read' },
       { to: '/absences/suivi', label: 'Suivi des absences', icon: ListChecks, perm: 'attendance:read' },
+      // Le planning des évaluations vit AVEC la classe : c'est sa charge de
+      // travail, et le conflit qu'on y cherche est celui de sa semaine.
+      { to: '/evaluations', label: 'Évaluations', icon: ClipboardList, perm: 'evaluation:read' },
     ],
   },
   {
