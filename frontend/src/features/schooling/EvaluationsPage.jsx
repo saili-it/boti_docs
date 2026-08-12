@@ -106,6 +106,12 @@ export default function EvaluationsPage() {
   const { data, isLoading } = useEvaluations(
     yearId && active ? { academicYearId: yearId, classId: active.id, from, to } : undefined
   );
+  // Ce qui attend une décision, TOUTES classes confondues : le responsable veut
+  // savoir ce qui l'attend en tout, pas seulement sur la classe affichée.
+  const { data: attente } = useEvaluations(
+    yearId ? { academicYearId: yearId, state: 'proposed' } : undefined
+  );
+  const enAttenteTotal = (attente?.evaluations ?? []).length;
   const evaluations = data?.evaluations ?? [];
   const enAttente = evaluations.filter((e) => e.state === 'proposed');
 
@@ -127,7 +133,10 @@ export default function EvaluationsPage() {
           </p>
         </div>
 
-        <div className={cn('flex flex-wrap items-end gap-2', onglet === 'file' && 'hidden')}>
+        <div className={cn(
+          'flex flex-wrap items-end gap-2',
+          onglet !== 'planning' && 'hidden'
+        )}>
           <div className="space-y-1">
             <Label className="text-[11px]">Classe</Label>
             <Select
@@ -191,6 +200,11 @@ export default function EvaluationsPage() {
           classId={active?.id}
           classes={classes}
           canWrite={canWrite}
+          years={years}
+          yearId={yearId}
+          onChoisirAnnee={setAcademicYearId}
+          enAttente={enAttenteTotal}
+          onVoirFile={() => setOnglet('file')}
           onChoisirClasse={setClassId}
           onPlanifier={({ uniteId, subjectId, creneaux }) => {
             setCreneau({
