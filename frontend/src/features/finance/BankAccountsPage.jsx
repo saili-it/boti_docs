@@ -2,11 +2,45 @@ import ResourcePage from '@/components/resource/ResourcePage';
 import { bankAccountsResource, schoolsResource } from '@/lib/resources';
 import { bankAccountSchema as schema } from './finance.schemas';
 
+/**
+ * Un RIB marocain fait 24 chiffres d'affilée.
+ *
+ * Recopié sur un ordre de virement, il se lit chiffre par chiffre : le
+ * présenter en blocs de quatre est la différence entre une lecture sûre et un
+ * virement parti au mauvais compte. Le découpage n'a lieu QUE sur les 24
+ * chiffres attendus — un RIB saisi autrement (espaces, format étranger) est
+ * rendu tel qu'il a été enregistré plutôt que recomposé de travers.
+ */
+const formatRib = (rib) => {
+  const brut = String(rib ?? '').trim();
+  if (!/^\d{24}$/.test(brut)) return brut || '—';
+  return brut.replace(/(\d{4})(?=\d)/g, '$1 ');
+};
+
 const columns = [
   { key: 'school', label: 'Établissement', render: (r) => r.school?.name ?? '—' },
-  { key: 'banque', label: 'Banque' },
-  { key: 'agence', label: 'Agence', render: (r) => r.agence || '—' },
-  { key: 'rib', label: 'RIB' },
+  {
+    key: 'banque',
+    label: 'Banque',
+    // La banque et son agence sont UNE information — « BMCE, agence Maârif ».
+    // Deux colonnes pour cela poussaient le RIB, qui est le vrai contenu de la
+    // ligne, à l'extrémité droite de l'écran.
+    render: (r) => (
+      <div className="min-w-0">
+        <div className="truncate font-semibold">{r.banque}</div>
+        {r.agence && <div className="truncate text-xs text-muted-foreground">{r.agence}</div>}
+      </div>
+    ),
+  },
+  {
+    key: 'rib',
+    label: 'RIB',
+    render: (r) => (
+      <span className="whitespace-nowrap font-mono text-sm tabular-nums tracking-wide">
+        {formatRib(r.rib)}
+      </span>
+    ),
+  },
 ];
 
 export default function BankAccountsPage() {
@@ -28,7 +62,7 @@ export default function BankAccountsPage() {
   return (
     <ResourcePage
       title="Comptes bancaires"
-      description="Les comptes bancaires des établissements du groupe. Chaque compte est lié à un établissement."
+      description="Les comptes bancaires des établissements du groupe. Chaque compte est lié à un établissement, et c'est son RIB qui figure sur les documents remis aux parents."
       resource={bankAccountsResource}
       schema={schema}
       columns={columns}

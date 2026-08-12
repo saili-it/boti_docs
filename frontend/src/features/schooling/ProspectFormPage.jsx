@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Trash2, UserPlus, Baby } from 'lucide-react';
+import {
+  Plus, Trash2, UserPlus, Baby, ArrowLeft, Search, Check, FileText, AlertCircle, Users,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { prospectsResource, levelsResource, academicYearsResource } from '@/lib/resources';
-import { selectableYears } from '@/lib/utils';
+import { selectableYears, cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 
 const SOURCES = [
@@ -19,7 +20,22 @@ const SOURCES = [
 
 const blankStudent = () => ({ firstName: '', lastName: '', gender: 'M', dateOfBirth: '', academicYearId: '', levelId: '' });
 
-/** Create a family file: the parent + one or more students. */
+/**
+ * Créer un dossier famille : le parent, puis ses enfants.
+ *
+ * ------------------------------------------------------------------------
+ * LA LONGUEUR DE CE FORMULAIRE DÉPEND DU NOMBRE D'ENFANTS.
+ * ------------------------------------------------------------------------
+ *
+ * Une famille de quatre, c'est vingt-huit champs : le bouton d'enregistrement
+ * était alors deux écrans plus bas que le dernier élève saisi. D'où la barre
+ * collée en bas — elle compte les enfants et NOMME ce qui manque encore, au lieu
+ * de laisser la découvrir au refus.
+ *
+ * CHAQUE ENFANT EST UNE CARTE NUMÉROTÉE, avec son nom en titre dès qu'il est
+ * saisi : sur une fratrie, « Élève 3 » ne dit rien, « Élève 3 — Fassi Sara » dit
+ * tout, et c'est ce qui permet de retrouver celui qu'on était en train de remplir.
+ */
 export default function ProspectFormPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -42,12 +58,13 @@ export default function ProspectFormPage() {
   });
   const [note, setNote] = useState('');
 
-  // Existing-parent selection: pick a prior prospect (parent) to reuse. When set,
-  // the parent fields are locked and copied server-side; students still attach to
-  // the new file, which links to the same shared Parent client.
+  // Sélection d'un parent EXISTANT : on reprend un prospect (parent) antérieur.
+  // Quand il est choisi, les champs parent sont verrouillés et recopiés côté
+  // serveur ; les élèves se rattachent quand même au nouveau dossier, qui pointe
+  // vers le même client Parent partagé.
   const [parentMode, setParentMode] = useState('new'); // 'new' | 'existing'
   const [parentSearch, setParentSearch] = useState('');
-  const [selectedParent, setSelectedParent] = useState(null); // a prospect row
+  const [selectedParent, setSelectedParent] = useState(null); // une ligne prospect
   const parentQuery = useQuery({
     queryKey: ['/prospects', 'parent-search', parentSearch],
     enabled: parentMode === 'existing' && parentSearch.trim().length >= 2,
@@ -85,7 +102,13 @@ export default function ProspectFormPage() {
   }, [pre]);
 
   if (preId && preLoading) {
-    return <p className="text-sm text-muted-foreground">Chargement du lead…</p>;
+    return (
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="h-32 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-64 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-64 animate-pulse rounded-2xl bg-muted/60" />
+      </div>
+    );
   }
 
   const setP = (k, v) => setParent((p) => ({ ...p, [k]: v }));
@@ -95,6 +118,22 @@ export default function ProspectFormPage() {
   const removeStudent = (i) => setStudents((arr) => arr.filter((_, idx) => idx !== i));
 
   const usingExisting = parentMode === 'existing';
+
+  /**
+   * Ce qui manque, NOMMÉ — exactement les contrôles que `submit` applique et
+   * dans le même ordre, pour que la barre du bas ne promette jamais un
+   * enregistrement que la validation refusera.
+   */
+  const manquants = [
+    usingExisting
+      ? !selectedParent && 'un parent existant à choisir'
+      : (!parent.lastName.trim() || !parent.firstName.trim()) && 'le nom du parent',
+    !usingExisting && parent.source === 'other' && !parent.sourceDetail.trim() && 'la précision de la source',
+    !students.length && 'au moins un élève',
+    students.some((s) => !s.lastName.trim() || !s.firstName.trim()) && "le nom d'un élève",
+    students.some((s) => !(s.academicYearId || defaultYearId)) && "l'année d'un élève",
+    students.some((s) => !s.levelId) && "le niveau d'un élève",
+  ].filter(Boolean);
 
   const submit = async () => {
     if (usingExisting) {
@@ -144,31 +183,61 @@ export default function ProspectFormPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Nouveau prospect (famille)</h1>
-        <Button variant="secondary" className="rounded-full" onClick={() => navigate('/prospects')}>Annuler</Button>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-5 pb-24">
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <button
+            type="button"
+            onClick={() => navigate('/prospects')}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Retour aux prospects
+          </button>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+            <Users className="h-4 w-4" /> Dossier famille
+          </p>
+          <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">Nouveau prospect</h1>
+          <p className="mt-1.5 text-sm opacity-90">
+            {pre
+              ? 'Prérempli depuis le lead — vérifiez, complétez, ajoutez la fratrie.'
+              : <>Un parent et <strong>{students.length}</strong> élève{students.length > 1 ? 's' : ''} : la fratrie se saisit ici, en une fois.</>}
+          </p>
+        </div>
+      </Card>
 
-      {/* Parent */}
+      {/* ============================================== 1. le parent */}
       <Card>
-        <CardContent className="space-y-4 p-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <UserPlus className="h-4 w-4 text-primary" /> Parent / Responsable
+        <CardContent className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <div className="flex items-center gap-3">
+              <Numero>1</Numero>
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold leading-tight">
+                  <UserPlus className="h-4 w-4 text-muted-foreground" /> Parent / Responsable
+                </h2>
+                <p className="text-xs text-muted-foreground">Le titulaire du dossier famille</p>
+              </div>
             </div>
-            {/* Mode toggle: new vs existing parent */}
-            <div className="flex overflow-hidden rounded-full border text-xs">
+
+            {/* Nouveau vs existant : un choix, deux formulaires très différents. */}
+            <div className="flex overflow-hidden rounded-xl border text-sm">
               <button
                 type="button"
-                className={`px-3 py-1.5 ${!usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/40'}`}
+                className={cn(
+                  'px-3.5 py-2 font-semibold transition',
+                  !usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60'
+                )}
                 onClick={() => { setParentMode('new'); setSelectedParent(null); }}
               >
                 Nouveau parent
               </button>
               <button
                 type="button"
-                className={`px-3 py-1.5 ${usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/40'}`}
+                className={cn(
+                  'px-3.5 py-2 font-semibold transition',
+                  usingExisting ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/60'
+                )}
                 onClick={() => setParentMode('existing')}
               >
                 Parent existant
@@ -178,49 +247,68 @@ export default function ProspectFormPage() {
 
           {usingExisting ? (
             selectedParent ? (
-              // Locked view of the chosen existing parent.
-              <div className="flex items-start justify-between rounded-lg border bg-muted/30 p-4">
-                <div className="space-y-0.5 text-sm">
-                  <div className="font-semibold">{selectedParent.lastName} {selectedParent.firstName}</div>
-                  {selectedParent.phone && <div className="text-muted-foreground">{selectedParent.phone}</div>}
-                  {selectedParent.email && <div className="text-muted-foreground">{selectedParent.email}</div>}
-                  <div className="text-xs text-muted-foreground">
-                    {selectedParent._count?.students ?? 0} élève(s) · {selectedParent._count?.inscriptions ?? 0} inscription(s)
+              // Le parent choisi, en lecture seule.
+              <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                    <Check className="h-4 w-4" strokeWidth={3} />
+                  </span>
+                  <div className="min-w-0 space-y-0.5 text-sm">
+                    <div className="truncate font-bold text-emerald-900">
+                      {selectedParent.lastName} {selectedParent.firstName}
+                    </div>
+                    {selectedParent.phone && (
+                      <div className="tabular-nums text-emerald-800">{selectedParent.phone}</div>
+                    )}
+                    {selectedParent.email && <div className="truncate text-emerald-800">{selectedParent.email}</div>}
+                    <div className="text-xs tabular-nums text-emerald-800/80">
+                      {selectedParent._count?.students ?? 0} élève(s) ·{' '}
+                      {selectedParent._count?.inscriptions ?? 0} inscription(s)
+                    </div>
                   </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setSelectedParent(null)}>Changer</Button>
+                <Button variant="outline" size="sm" onClick={() => setSelectedParent(null)}>Changer</Button>
               </div>
             ) : (
-              // Search box for an existing parent.
               <div className="space-y-2">
-                <F label="Rechercher un parent (nom ou téléphone)" full>
+                <div className="relative">
+                  <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     autoFocus
+                    className="h-11 pl-10"
                     value={parentSearch}
                     onChange={(e) => setParentSearch(e.target.value)}
-                    placeholder="Ex. Fassi ou 0611…"
+                    placeholder="Rechercher un parent — nom ou téléphone (ex. Fassi, 0611…)"
                   />
-                </F>
+                </div>
                 {parentSearch.trim().length < 2 ? (
-                  <p className="text-xs text-muted-foreground">Tapez au moins 2 caractères.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Tapez au moins 2 caractères — la recherche part à partir de là.
+                  </p>
                 ) : parentQuery.isLoading ? (
-                  <p className="text-xs text-muted-foreground">Recherche…</p>
+                  <div className="space-y-1.5">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="h-11 animate-pulse rounded-xl bg-muted/60" />
+                    ))}
+                  </div>
                 ) : !parentQuery.data?.length ? (
-                  <p className="text-xs text-muted-foreground">Aucun parent trouvé.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Aucun parent ne porte ce nom ni ce numéro — repassez sur « Nouveau parent ».
+                  </p>
                 ) : (
-                  <div className="max-h-56 overflow-y-auto rounded-lg border">
+                  <div className="max-h-56 overflow-y-auto rounded-2xl border">
                     {parentQuery.data.map((p) => (
                       <button
                         key={p.id}
                         type="button"
-                        className="flex w-full items-center justify-between border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted/40"
+                        className="flex w-full items-center justify-between gap-3 border-b px-3.5 py-2.5 text-left text-sm transition last:border-0 hover:bg-muted/60"
                         onClick={() => setSelectedParent(p)}
                       >
-                        <span>
-                          <span className="font-medium">{p.lastName} {p.firstName}</span>
-                          {p.phone && <span className="ml-2 text-muted-foreground">{p.phone}</span>}
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold">{p.lastName} {p.firstName}</span>
+                          {p.phone && <span className="ml-2 tabular-nums text-muted-foreground">{p.phone}</span>}
                         </span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                           {p._count?.students ?? 0} élève(s)
                         </span>
                       </button>
@@ -231,88 +319,168 @@ export default function ProspectFormPage() {
             )
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <F label="Nom"><Input value={parent.lastName} onChange={(e) => setP('lastName', e.target.value)} /></F>
-              <F label="Prénom"><Input value={parent.firstName} onChange={(e) => setP('firstName', e.target.value)} /></F>
-              <F label="Téléphone"><Input value={parent.phone} onChange={(e) => setP('phone', e.target.value)} /></F>
-              <F label="Email"><Input type="email" value={parent.email} onChange={(e) => setP('email', e.target.value)} /></F>
-              <F label="Adresse" full><Input value={parent.address} onChange={(e) => setP('address', e.target.value)} /></F>
+              <F label="Nom" requis manquant={!parent.lastName.trim()}>
+                <Input className="h-11" value={parent.lastName} onChange={(e) => setP('lastName', e.target.value)} />
+              </F>
+              <F label="Prénom" requis manquant={!parent.firstName.trim()}>
+                <Input className="h-11" value={parent.firstName} onChange={(e) => setP('firstName', e.target.value)} />
+              </F>
+              <F label="Téléphone">
+                <Input className="h-11" value={parent.phone} onChange={(e) => setP('phone', e.target.value)} />
+              </F>
+              <F label="Email">
+                <Input className="h-11" type="email" value={parent.email} onChange={(e) => setP('email', e.target.value)} />
+              </F>
+              <F label="Adresse" full>
+                <Input className="h-11" value={parent.address} onChange={(e) => setP('address', e.target.value)} />
+              </F>
               <F label="Comment nous a-t-il connu ?">
-                <Select value={parent.source} onChange={(e) => setP('source', e.target.value)}>
+                <Select className="h-11" value={parent.source} onChange={(e) => setP('source', e.target.value)}>
                   {SOURCES.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
                 </Select>
               </F>
               {parent.source === 'other' && (
-                <F label="Précisez"><Input value={parent.sourceDetail} onChange={(e) => setP('sourceDetail', e.target.value)} /></F>
+                <F label="Précisez" requis manquant={!parent.sourceDetail.trim()}>
+                  <Input className="h-11" value={parent.sourceDetail} onChange={(e) => setP('sourceDetail', e.target.value)} />
+                </F>
               )}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Students */}
+      {/* ============================================== 2. les élèves */}
       <Card>
-        <CardContent className="space-y-4 p-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Baby className="h-4 w-4 text-primary" /> Élèves ({students.length})
+        <CardContent className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+            <div className="flex items-center gap-3">
+              <Numero>2</Numero>
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold leading-tight">
+                  <Baby className="h-4 w-4 text-muted-foreground" /> Élèves
+                  <span className="tabular-nums">({students.length})</span>
+                </h2>
+                <p className="text-xs text-muted-foreground">Toute la fratrie, en une seule saisie</p>
+              </div>
             </div>
-            <Button variant="outline" size="sm" onClick={addStudent}>
+            <Button variant="outline" onClick={addStudent}>
               <Plus className="h-4 w-4" /> Ajouter un élève
             </Button>
           </div>
 
-          {students.map((s, i) => (
-            <div key={i} className="rounded-lg border p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-sm font-semibold">Élève {i + 1}</span>
-                {students.length > 1 && (
-                  <Button variant="ghost" size="icon" title="Retirer" onClick={() => removeStudent(i)}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                )}
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <F label="Nom"><Input value={s.lastName} onChange={(e) => setS(i, 'lastName', e.target.value)} /></F>
-                <F label="Prénom"><Input value={s.firstName} onChange={(e) => setS(i, 'firstName', e.target.value)} /></F>
-                <F label="Sexe">
-                  <Select value={s.gender} onChange={(e) => setS(i, 'gender', e.target.value)}>
-                    <option value="M">Garçon</option><option value="F">Fille</option>
-                  </Select>
-                </F>
-                <F label="Date de naissance"><Input type="date" value={s.dateOfBirth} onChange={(e) => setS(i, 'dateOfBirth', e.target.value)} /></F>
-                <F label="Promotion (année)">
-                  <Select value={s.academicYearId || defaultYearId} onChange={(e) => setS(i, 'academicYearId', e.target.value)}>
-                    {writableYears.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-                  </Select>
-                </F>
-                <F label="Niveau">
-                  <Select value={s.levelId} onChange={(e) => setS(i, 'levelId', e.target.value)}>
-                    <option value="">— Choisir —</option>
-                    {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-                  </Select>
-                </F>
-              </div>
-            </div>
-          ))}
+          <div className="space-y-3">
+            {students.map((s, i) => {
+              const nom = `${s.lastName} ${s.firstName}`.trim();
+              return (
+                <div key={i} className="rounded-2xl border bg-card p-4 shadow-sm">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    {/* Le nom en titre dès qu'il est saisi : « Élève 3 » ne dit
+                        rien sur une fratrie de quatre. */}
+                    <span className="min-w-0 truncate text-sm font-bold">
+                      Élève {i + 1}
+                      {nom && <span className="text-muted-foreground"> — {nom}</span>}
+                    </span>
+                    {students.length > 1 && (
+                      <Button variant="ghost" size="icon" title="Retirer cet élève" onClick={() => removeStudent(i)}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <F label="Nom" requis manquant={!s.lastName.trim()}>
+                      <Input className="h-11" value={s.lastName} onChange={(e) => setS(i, 'lastName', e.target.value)} />
+                    </F>
+                    <F label="Prénom" requis manquant={!s.firstName.trim()}>
+                      <Input className="h-11" value={s.firstName} onChange={(e) => setS(i, 'firstName', e.target.value)} />
+                    </F>
+                    <F label="Sexe">
+                      <Select className="h-11" value={s.gender} onChange={(e) => setS(i, 'gender', e.target.value)}>
+                        <option value="M">Garçon</option><option value="F">Fille</option>
+                      </Select>
+                    </F>
+                    <F label="Date de naissance">
+                      <Input className="h-11" type="date" value={s.dateOfBirth} onChange={(e) => setS(i, 'dateOfBirth', e.target.value)} />
+                    </F>
+                    <F label="Promotion (année)" requis>
+                      <Select className="h-11" value={s.academicYearId || defaultYearId} onChange={(e) => setS(i, 'academicYearId', e.target.value)}>
+                        {writableYears.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+                      </Select>
+                    </F>
+                    <F label="Niveau" requis manquant={!s.levelId}>
+                      <Select className="h-11" value={s.levelId} onChange={(e) => setS(i, 'levelId', e.target.value)}>
+                        <option value="">— Choisir —</option>
+                        {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+                      </Select>
+                    </F>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
-      {/* Note (finance-visible) */}
+      {/* ============================================== 3. la note */}
       <Card>
-        <CardContent className="space-y-2 p-6">
-          <Label className="text-sm font-semibold">Note du secrétaire <span className="font-normal text-muted-foreground">(visible par la finance)</span></Label>
+        <CardContent className="p-5">
+          <div className="mb-4 flex items-center gap-3 border-b pb-3">
+            <Numero>3</Numero>
+            <div>
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold leading-tight">
+                <FileText className="h-4 w-4 text-muted-foreground" /> Note du secrétaire
+                <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                  visible finance
+                </span>
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Ce qui a été promis au comptoir et que la facture devra respecter
+              </p>
+            </div>
+          </div>
           <textarea
-            className="min-h-[70px] w-full rounded-lg border border-input bg-muted/40 px-3.5 py-2 text-sm focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="min-h-[80px] w-full rounded-xl border border-input bg-muted/40 px-3.5 py-2 text-sm focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             placeholder="Ex. remise fratrie promise à confirmer…"
             value={note} onChange={(e) => setNote(e.target.value)}
           />
         </CardContent>
       </Card>
 
-      <div className="flex justify-center">
-        <Button className="rounded-full px-10" onClick={submit} disabled={create.isPending}>
-          {create.isPending ? 'Enregistrement…' : 'Enregistrer le prospect'}
-        </Button>
+      {/* ---------------------------------------------- la barre d'action
+          Collée en bas : une famille de quatre repousse « Enregistrer » deux
+          écrans plus bas que le dernier champ rempli. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2 text-sm">
+            {manquants.length ? (
+              <>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                  <AlertCircle className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 text-muted-foreground">
+                  Il manque <strong className="text-foreground">{manquants.join(', ')}</strong>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+                <span className="text-muted-foreground tabular-nums">
+                  1 parent · {students.length} élève{students.length > 1 ? 's' : ''} — prêt
+                </span>
+              </>
+            )}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate('/prospects')} disabled={create.isPending}>
+              Annuler
+            </Button>
+            <Button size="lg" className="min-w-52" onClick={submit} disabled={create.isPending}>
+              {create.isPending ? 'Enregistrement…' : 'Enregistrer le prospect'}
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -325,10 +493,31 @@ function splitContact(contactName, phone, email) {
   return { firstName, lastName, phone: phone ?? '', email: email ?? '' };
 }
 
-function F({ label, children, full }) {
+/** Le numéro d'un bloc — on sait toujours où l'on en est dans le formulaire. */
+function Numero({ children }) {
   return (
-    <div className={`space-y-1 ${full ? 'sm:col-span-2' : ''}`}>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold tabular-nums text-primary-foreground">
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Un champ. `manquant` marque en ambre une obligation encore vide — le même
+ * signal que la barre du bas, pour retrouver du regard le champ qu'elle nomme.
+ */
+function F({ label, children, full, requis, manquant }) {
+  return (
+    <div className={cn('min-w-0 space-y-1.5', full && 'sm:col-span-2')}>
+      <label className="flex items-center gap-1.5 text-sm font-medium">
+        {label}
+        {requis && <span className="text-destructive">*</span>}
+        {manquant && (
+          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+            à remplir
+          </span>
+        )}
+      </label>
       {children}
     </div>
   );

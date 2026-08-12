@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
@@ -39,12 +37,35 @@ const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
  * Une couleur par RAISON, pas une couleur unique pour « fermé » : un férié, des
  * vacances et un week-end ne se lisent pas de la même façon, et c'est ce que
  * l'œil cherche en survolant un mois.
+ *
+ * Les fonds sont des APLATS PLEINS, et chaque case fermée porte en plus un
+ * bandeau de couleur sur son bord haut. Une teinte transparente posée sur le
+ * fond lavande de l'application virait au gris dès qu'on tirait dessus : deux
+ * fermetures voisines finissaient par se ressembler, et c'est précisément ce
+ * que cet écran doit distinguer.
  */
 const TONE = {
-  ferie: { cell: 'bg-rose-50 border-rose-200', dot: 'bg-rose-500', label: 'text-rose-700' },
-  vacances: { cell: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500', label: 'text-amber-700' },
-  'week-end': { cell: 'bg-muted/40 border-border/60', dot: 'bg-muted-foreground/40', label: 'text-muted-foreground' },
-  'hors-annee': { cell: 'bg-muted/20 border-border/40', dot: 'bg-muted-foreground/25', label: 'text-muted-foreground' },
+  ferie: { cell: 'bg-rose-100 border-rose-300', bar: 'bg-rose-500', label: 'text-rose-900' },
+  vacances: { cell: 'bg-amber-100 border-amber-300', bar: 'bg-amber-500', label: 'text-amber-900' },
+  'week-end': {
+    cell: 'bg-muted border-border', bar: 'bg-muted-foreground/50', label: 'text-muted-foreground',
+  },
+  'hors-annee': {
+    cell: 'border-dashed border-border/70', bar: 'bg-transparent',
+    label: 'text-muted-foreground/70',
+  },
+};
+
+/**
+ * Le hachurage du hors-année.
+ *
+ * C'est le seul état qui ne soit pas une décision de l'école mais une absence
+ * de scolarité : un aplat de plus l'aurait rangé parmi les fermetures, alors
+ * qu'il n'y a rien à y ouvrir ni à y fermer.
+ */
+const HACHURE = {
+  backgroundImage:
+    'repeating-linear-gradient(45deg, hsl(var(--muted)) 0 6px, transparent 6px 12px)',
 };
 
 const LEGENDE = [
@@ -83,7 +104,17 @@ export default function CalendrierPage() {
 
   const days = data?.days ?? [];
   const ouverts = days.filter((d) => d.open).length;
+  const fermes = days.filter((d) => !d.open && d.reason !== 'hors-annee').length;
   const todayKey = new Date().toISOString().slice(0, 10);
+
+  // Sans année scolaire la requête ne part MÊME PAS : une grille vide se lirait
+  // alors comme « aucun jour d'école en janvier », ce qui est faux.
+  //
+  // `years` encore indéfini veut dire « en cours de chargement », pas « aucune » :
+  // annoncer l'absence avant d'avoir la réponse ferait clignoter une alerte à
+  // chaque ouverture de l'écran.
+  const sansAnnee = years != null && !yearId;
+  const enChargement = isLoading || (!yearId && !sansAnnee);
 
   /**
    * Les cases vides avant le 1er, pour que le mois tombe sous le bon jour de
@@ -114,111 +145,185 @@ export default function CalendrierPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Calendrier</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Les jours d'école, les fériés et les vacances.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-xs">Année scolaire</Label>
-            <Select className="w-auto min-w-32" value={yearId} onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Cycle</Label>
-            <Select className="w-auto min-w-32" value={cycle} onChange={(e) => setCycle(e.target.value)}>
-              {CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </Select>
-          </div>
-          {canWrite && (
-            <Button onClick={() => setAdding({})} disabled={!yearId}>
-              <Plus className="h-4 w-4" /> Nouveau jour férié
-            </Button>
-          )}
-        </div>
-      </div>
+      {/* ============================================== l'en-tête du mois
+          Le mois, son compte de jours d'école, et tout ce qui change ce que la
+          grille montre : année, cycle, navigation. Réunis, parce qu'on les
+          manipule ensemble et qu'aucun ne se lit sans les autres. */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <CalendarDays className="h-4 w-4" /> Calendrier
+              </p>
+              <h1 className="mt-1 text-2xl font-bold capitalize leading-tight tracking-tight">
+                {MOIS[cursor.month - 1]} {cursor.year}
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {enChargement || sansAnnee ? (
+                  'Les jours d’école, les fériés et les vacances.'
+                ) : (
+                  <>
+                    <strong className="text-base tabular-nums">{ouverts}</strong> jour
+                    {ouverts > 1 ? 's' : ''} d'école
+                    {fermes > 0 && (
+                      <>
+                        {' · '}
+                        <span className="tabular-nums">{fermes}</span> jour{fermes > 1 ? 's' : ''} fermé
+                        {fermes > 1 ? 's' : ''}
+                      </>
+                    )}
+                  </>
+                )}
+              </p>
+            </div>
 
+            {/* La navigation par mois : trois gestes, gros et côte à côte. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-2xl bg-white/15 p-1">
+                <button
+                  type="button"
+                  title="Mois précédent"
+                  onClick={() => shift(-1)}
+                  className="rounded-xl p-2 transition hover:bg-white/25"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCursor({ year: today.getFullYear(), month: today.getMonth() + 1 })}
+                  className="rounded-xl px-3 py-1.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  Aujourd'hui
+                </button>
+                <button
+                  type="button"
+                  title="Mois suivant"
+                  onClick={() => shift(1)}
+                  className="rounded-xl p-2 transition hover:bg-white/25"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+
+              <select
+                aria-label="Année scolaire"
+                value={yearId}
+                onChange={(e) => setAcademicYearId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </select>
+              <select
+                aria-label="Cycle"
+                value={cycle}
+                onChange={(e) => setCycle(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => setAdding({})}
+                  disabled={!yearId}
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-primary shadow-sm transition hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={3} /> Jour férié
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {sansAnnee ? (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+            <AlertTriangle className="h-10 w-10 text-amber-700 opacity-70" />
+            <p className="text-base font-semibold text-amber-900">Aucune année scolaire lisible</p>
+            <p className="max-w-lg text-sm text-amber-900/80">
+              Un calendrier se rattache à une année scolaire, et ce compte n'en voit aucune. Tant
+              qu'il n'y en a pas, la grille resterait vide sans que cela veuille dire « aucun jour
+              d'école » — elles se créent depuis Paramétrage › Années scolaires.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          {/* Le bandeau du mois */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon" onClick={() => shift(-1)} title="Mois précédent">
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <span className="min-w-44 text-center text-base font-semibold capitalize">
-                {MOIS[cursor.month - 1]} {cursor.year}
-              </span>
-              <Button variant="outline" size="icon" onClick={() => shift(1)} title="Mois suivant">
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCursor({ year: today.getFullYear(), month: today.getMonth() + 1 })}
-              >
-                Aujourd'hui
-              </Button>
-            </div>
-            <span className="text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground tabular-nums">{ouverts}</span> jour
-              {ouverts > 1 ? 's' : ''} d'école
-            </span>
-          </div>
-
-          {/* La grille */}
-          <div className="p-3">
-            <div className="grid grid-cols-7 gap-1.5">
+          {/* La grille — repoussée à 620px de large : en dessous, une case n'a
+              plus la place d'écrire POURQUOI elle est fermée, et un mois de
+              cases muettes ne vaut pas mieux qu'un tableau. */}
+          <div className="overflow-x-auto p-3">
+            <div className="grid min-w-[620px] grid-cols-7 gap-1.5">
               {JOURS.map((j) => (
-                <div key={j} className="pb-1 text-center text-xs font-semibold text-muted-foreground">
+                <div key={j} className="pb-1 text-center text-xs font-bold uppercase tracking-wide text-muted-foreground">
                   {j}
                 </div>
               ))}
 
               {Array.from({ length: offset }, (_, i) => <div key={`vide-${i}`} />)}
 
-              {isLoading
+              {enChargement
                 ? Array.from({ length: 28 }, (_, i) => (
-                    <div key={`sk-${i}`} className="h-20 animate-pulse rounded-lg bg-muted" />
+                    <div key={`sk-${i}`} className="h-24 animate-pulse rounded-xl bg-muted/60" />
                   ))
                 : days.map((d) => {
                     const tone = d.open ? null : TONE[d.reason] ?? TONE.vacances;
                     const num = Number(d.date.slice(8, 10));
+                    const estAujourdhui = d.date === todayKey;
                     return (
                       <button
                         key={d.date}
                         type="button"
                         disabled={!canWrite}
                         onClick={() => canWrite && setAdding({ defaultDate: d.date })}
+                        style={d.reason === 'hors-annee' ? HACHURE : undefined}
                         title={
                           d.open
                             ? canWrite ? "Jour d'école — cliquer pour y poser une fermeture" : "Jour d'école"
                             : d.label ?? ''
                         }
                         className={cn(
-                          'flex h-20 flex-col items-start rounded-lg border p-1.5 text-left transition-colors',
-                          d.open ? 'border-border/60 bg-card' : tone.cell,
-                          canWrite && 'hover:border-primary/40',
+                          'relative flex h-24 flex-col items-start overflow-hidden rounded-xl border p-2 pt-2.5 text-left transition',
+                          d.open ? 'border-border bg-card' : tone.cell,
+                          canWrite && 'hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md',
                           !canWrite && 'cursor-default',
-                          d.date === todayKey && 'ring-2 ring-primary/60'
+                          // `ring-offset-background` et pas l'offset par défaut :
+                          // celui-ci est blanc en dur et cerclait la case du jour
+                          // d'un halo clair en thème sombre.
+                          estAujourdhui && 'ring-2 ring-primary ring-offset-1 ring-offset-background'
                         )}
                       >
-                        <span
-                          className={cn(
-                            'text-sm font-semibold tabular-nums',
-                            d.open ? '' : tone.label,
-                            d.date === todayKey && 'text-primary'
+                        {/* Le bandeau de couleur : il dit la RAISON avant même
+                            qu'on lise le libellé, et survit au coup d'œil
+                            rapide qu'on donne à un mois entier. */}
+                        {!d.open && d.reason !== 'hors-annee' && (
+                          <span className={cn('absolute inset-x-0 top-0 h-1.5', tone.bar)} />
+                        )}
+
+                        <span className="flex w-full items-center justify-between gap-1">
+                          <span
+                            className={cn(
+                              'text-sm font-bold tabular-nums',
+                              d.open ? 'text-foreground' : tone.label,
+                              estAujourdhui && 'text-primary'
+                            )}
+                          >
+                            {num}
+                          </span>
+                          {estAujourdhui && (
+                            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-primary-foreground">
+                              Auj.
+                            </span>
                           )}
-                        >
-                          {num}
                         </span>
+
                         {!d.open && d.label && (
                           // Le libellé est ce qui distingue « fermé » de « pourquoi ».
-                          <span className={cn('mt-0.5 line-clamp-3 text-[11px] leading-tight', tone.label)}>
+                          <span className={cn('mt-1 line-clamp-3 text-[11px] font-medium leading-tight', tone.label)}>
                             {d.label}
                           </span>
                         )}
@@ -228,14 +333,17 @@ export default function CalendrierPage() {
             </div>
           </div>
 
-          {/* La légende */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
+          {/* La légende — les MÊMES aplats que les cases, pas des pastilles
+              approchantes : une clé qui ne ressemble pas à ce qu'elle explique
+              se relit à chaque visite. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 px-4 py-3 text-xs font-medium text-muted-foreground">
             {LEGENDE.map((l) => (
               <span key={l.key} className="flex items-center gap-1.5">
                 <span
+                  style={l.key === 'hors-annee' ? HACHURE : undefined}
                   className={cn(
-                    'inline-block h-2.5 w-2.5 rounded-sm',
-                    l.key === 'ouvert' ? 'border border-border bg-card' : TONE[l.key].dot
+                    'inline-block h-3.5 w-3.5 rounded border',
+                    l.key === 'ouvert' ? 'border-border bg-card' : TONE[l.key].cell
                   )}
                 />
                 {l.label}
@@ -244,28 +352,34 @@ export default function CalendrierPage() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Les fermetures du mois, pour les retirer sans changer d'écran */}
       {duMois.length > 0 && (
         <Card>
           <CardContent className="space-y-2 p-4">
-            <h3 className="text-sm font-semibold">
-              Fermetures de {MOIS[cursor.month - 1]}
+            <h3 className="text-sm font-bold">
+              Fermetures de <span className="capitalize">{MOIS[cursor.month - 1]}</span>
+              <span className="ml-1.5 text-muted-foreground tabular-nums">({duMois.length})</span>
             </h3>
             {duMois.map((h) => {
               const un = h.startDate.slice(0, 10) === h.endDate.slice(0, 10);
               const fr = (iso) => iso.slice(0, 10).split('-').reverse().join('/');
+              const t = TONE[h.kind === 'ferie' ? 'ferie' : 'vacances'];
               return (
-                <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn('inline-block h-2.5 w-2.5 rounded-sm', (TONE[h.kind === 'ferie' ? 'ferie' : 'vacances']).dot)}
-                    />
-                    <span className="text-sm font-medium">{h.title}</span>
-                    <span className="text-xs text-muted-foreground">
+                <div
+                  key={h.id}
+                  className="flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl border border-border/60 pr-2 transition hover:border-foreground/20"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-2">
+                    {/* Le même code couleur que la grille : on retrouve la ligne
+                        de la case qu'on vient de regarder. */}
+                    <span className={cn('h-9 w-1.5 shrink-0 rounded-r-full', t.bar)} />
+                    <span className="truncate text-sm font-semibold">{h.title}</span>
+                    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                       {un ? `Le ${fr(h.startDate)}` : `Du ${fr(h.startDate)} au ${fr(h.endDate)}`}
                     </span>
-                    {h.cycle && <Badge variant="muted">{h.cycle}</Badge>}
+                    <Badge variant="muted">{h.cycle ?? "Toute l'école"}</Badge>
                   </div>
                   {canWrite && (
                     <Button variant="ghost" size="icon" title="Supprimer" onClick={() => del(h)}>

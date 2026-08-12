@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, Save, Info, FileSpreadsheet } from 'lucide-react';
+import {
+  Plus, Trash2, Save, Info, FileSpreadsheet, Briefcase, AlertTriangle, X,
+} from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -57,11 +59,21 @@ export default function PostesPage() {
   const [adding, setAdding] = useState(false);
 
   const families = vocab?.families ?? [];
-  const rows = data?.postes ?? [];
+  // Mémoïsée : `?? []` fabrique un tableau neuf à chaque rendu tant que la
+  // requête n'a rien retourné, ce qui relancerait les comptes en boucle.
+  const rows = useMemo(() => data?.postes ?? [], [data]);
   const labelOf = (code) => families.find((f) => f.code === code)?.label ?? code;
 
   const sansEnseignant = useMemo(
     () => rows.filter((p) => p.family === 'teacher' && p.isActive).length === 0 && rows.length > 0,
+    [rows]
+  );
+
+  // Les deux chiffres qui décrivent le référentiel : combien de postes servent,
+  // et combien de personnes ils rangent.
+  const actifs = useMemo(() => rows.filter((p) => p.isActive).length, [rows]);
+  const employes = useMemo(
+    () => rows.reduce((n, p) => n + (p._count?.employees ?? 0), 0),
     [rows]
   );
 
@@ -108,42 +120,72 @@ export default function PostesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Gestion des postes</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Les métiers de l'établissement. La nature du poste décide de ce que l'employé peut faire.
-          </p>
-          {sansEnseignant && (
-            <p className="mt-1 text-sm text-red-600">
-              Aucun poste de nature « Enseignant ». Personne ne pourra être affecté à une classe
-              tant qu'il n'y en a pas.
-            </p>
-          )}
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <Briefcase className="h-4 w-4" /> Référentiel
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                Les postes de l'établissement
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {rows.length === 0
+                  ? 'La nature du poste décide de ce que l’employé peut faire.'
+                  : <>
+                    <strong className="text-base tabular-nums">{actifs}</strong> poste
+                    {actifs > 1 ? 's' : ''} en service sur <span className="tabular-nums">{rows.length}</span>
+                    {' · '}<span className="tabular-nums">{employes}</span> employé
+                    {employes > 1 ? 's' : ''} rangé{employes > 1 ? 's' : ''}
+                  </>}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => setAdding((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                  {adding ? 'Annuler' : 'Nouveau poste'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={exporter}
+                disabled={!rows.length}
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Excel
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setAdding((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#0f1b3d] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-            >
-              <Plus className="h-4 w-4" /> Nouveau poste
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={exporter}
-            disabled={!rows.length}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted/60 disabled:opacity-50"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
-          </button>
-        </div>
-      </div>
+      </Card>
+
+      {/* Un référentiel sans poste enseignant bloque TOUT l'emploi du temps sans
+          rien dire : c'est une alerte, pas une ligne de texte gris. */}
+      {sansEnseignant && (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex items-start gap-3 p-4 text-sm text-amber-900">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            <span>
+              <strong>Aucun poste de nature « Enseignant ».</strong> Personne ne pourra être affecté
+              à une classe tant qu'il n'y en a pas — c'est la famille du poste, et elle seule, qui
+              rend un employé éligible.
+            </span>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
-        <CardContent className="p-0">
+        <CardContent className="overflow-x-auto p-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -151,15 +193,16 @@ export default function PostesPage() {
                 <TableHead className={cn(HEAD, 'w-52')}>Nature</TableHead>
                 <TableHead className={cn(HEAD, 'w-24')}>Ordre</TableHead>
                 <TableHead className={cn(HEAD, 'w-28')}>Employés</TableHead>
-                <TableHead className={cn(HEAD, 'w-28')} />
+                <TableHead className={cn(HEAD, 'w-32')} />
               </TableRow>
             </TableHeader>
             <TableBody>
               {adding && canWrite && (
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-primary/5">
                   <TableCell className={COL}>
                     <Input
                       autoFocus
+                      className="h-11"
                       value={draft.label}
                       onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
                       placeholder="Professeur d'arabe"
@@ -168,6 +211,7 @@ export default function PostesPage() {
                   </TableCell>
                   <TableCell className={COL}>
                     <Select
+                      className="h-11"
                       value={draft.family}
                       onChange={(e) => setDraft((d) => ({ ...d, family: e.target.value }))}
                     >
@@ -177,6 +221,7 @@ export default function PostesPage() {
                   <TableCell className={COL}>
                     <Input
                       type="number"
+                      className="h-11 tabular-nums"
                       value={draft.order}
                       onChange={(e) => setDraft((d) => ({ ...d, order: e.target.value }))}
                       placeholder="0"
@@ -185,7 +230,6 @@ export default function PostesPage() {
                   <TableCell className={COL} />
                   <TableCell className={cn(COL, 'text-right')}>
                     <Button
-                      size="sm"
                       onClick={submit}
                       disabled={draft.label.trim().length < 2 || create.isPending}
                     >
@@ -195,10 +239,35 @@ export default function PostesPage() {
                 </TableRow>
               )}
 
-              {isLoading && (
+              {/* Des squelettes plutôt qu'un « Chargement… » : le tableau garde
+                  sa hauteur, et rien ne saute au moment où les lignes arrivent. */}
+              {isLoading && [0, 1, 2, 3].map((i) => (
+                <TableRow key={`sk-${i}`}>
+                  {[0, 1, 2, 3, 4].map((j) => (
+                    <TableCell key={j} className={COL}>
+                      <div className="h-5 animate-pulse rounded bg-muted/60" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+
+              {!isLoading && !rows.length && !adding && (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-                    Chargement…
+                  <TableCell colSpan={5} className="py-16">
+                    <div className="flex flex-col items-center gap-2.5 text-center">
+                      <Briefcase className="h-10 w-10 opacity-40" />
+                      <p className="text-base font-semibold">Aucun poste au référentiel</p>
+                      <p className="max-w-lg text-sm text-muted-foreground">
+                        Chaque employé se range dans un poste, et c'est la nature de ce poste qui
+                        le rend affectable à une classe. Tant qu'il est vide, aucune fiche ne peut
+                        être classée.
+                      </p>
+                      {canWrite && (
+                        <Button variant="outline" className="mt-2" onClick={() => setAdding(true)}>
+                          <Plus className="h-4 w-4" /> Créer le premier poste
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               )}
@@ -254,12 +323,18 @@ function PosteRow({ poste, families, canWrite, onDelete }) {
     );
 
   return (
-    <TableRow className={cn(!poste.isActive && 'opacity-55')}>
+    <TableRow
+      className={cn(
+        'transition-colors',
+        !poste.isActive && 'opacity-55',
+        dirty && 'bg-amber-50/60'
+      )}
+    >
       <TableCell className={COL}>
         {canWrite ? (
           <Input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
         ) : (
-          <span className="font-medium">{poste.label}</span>
+          <span className="font-semibold">{poste.label}</span>
         )}
       </TableCell>
       <TableCell className={COL}>
@@ -277,6 +352,7 @@ function PosteRow({ poste, families, canWrite, onDelete }) {
         {canWrite ? (
           <Input
             type="number"
+            className="tabular-nums"
             value={form.order ?? 0}
             onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
           />
@@ -285,26 +361,34 @@ function PosteRow({ poste, families, canWrite, onDelete }) {
         )}
       </TableCell>
       <TableCell className={cn(COL, 'text-center')}>
-        <span className="tabular-nums text-sm text-muted-foreground">
-          {poste._count?.employees ?? 0}
-        </span>
+        {/* Le nombre de fiches concernées : c'est lui qui dit ce qu'une
+            suppression coûterait, et il se lit avant de cliquer la corbeille. */}
+        {(poste._count?.employees ?? 0) > 0 ? (
+          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-muted px-2 text-sm font-semibold tabular-nums">
+            {poste._count.employees}
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">—</span>
+        )}
       </TableCell>
       <TableCell className={cn(COL, 'text-right')}>
         {canWrite && (
-          <div className="flex items-center justify-end gap-1">
+          <div className="flex items-center justify-end gap-1.5">
+            {/* Un poste désactivé reste dans l'histoire des fiches mais ne se
+                propose plus : l'aplat vert dit « en service » sans légende. */}
             <button
               type="button"
-              title={poste.isActive ? 'Désactiver' : 'Activer'}
+              title={poste.isActive ? 'Désactiver ce poste' : 'Remettre ce poste en service'}
               onClick={() => save({ isActive: !poste.isActive })}
               className={cn(
-                'h-5 w-9 rounded-full transition-colors',
-                poste.isActive ? 'bg-emerald-500' : 'bg-muted-foreground/30'
+                'flex h-6 w-11 shrink-0 items-center rounded-full transition-colors',
+                poste.isActive ? 'bg-emerald-600' : 'bg-muted-foreground/30'
               )}
             >
               <span
                 className={cn(
-                  'block h-4 w-4 rounded-full bg-white transition-transform',
-                  poste.isActive ? 'translate-x-4' : 'translate-x-0.5'
+                  'block h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
+                  poste.isActive ? 'translate-x-5' : 'translate-x-0.5'
                 )}
               />
             </button>

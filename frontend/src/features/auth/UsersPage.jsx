@@ -1,25 +1,63 @@
 import { useState } from 'react';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Link2Off, Mail } from 'lucide-react';
 import ResourcePage from '@/components/resource/ResourcePage';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { employeesResource, usersResource } from '@/lib/resources';
 import { userSchema as schema } from './users.schemas';
 import UserMembershipsDialog from './UserMembershipsDialog';
 
+/**
+ * Les comptes de connexion.
+ *
+ * UN UTILISATEUR N'EST PAS UN EMPLOYÉ : c'est un identifiant, généralement
+ * rattaché à une fiche du personnel, parfois autonome (un compte de service, un
+ * parent). D'où la colonne « Employé lié » qui dit franchement « accès
+ * autonome » plutôt que de laisser un tiret qu'on prendrait pour un oubli.
+ *
+ * CRÉER LE COMPTE NE SUFFIT PAS. Tant qu'aucun rôle ne lui est attribué dans un
+ * établissement, l'utilisateur se connecte sur un produit vide — c'est le
+ * scénario de support numéro un. Le dialogue des accès s'ouvre donc tout seul
+ * après la création, et l'icône clé le rouvre ensuite.
+ */
+
 const columns = [
-  { key: 'email', label: 'Email' },
+  {
+    key: 'email',
+    label: 'Email',
+    render: (r) => (
+      <span className="flex min-w-0 items-center gap-2">
+        <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate font-medium">{r.email}</span>
+      </span>
+    ),
+  },
   {
     key: 'employee',
     label: 'Employé lié',
     render: (r) =>
-      r.employee ? `${r.employee.firstName} ${r.employee.lastName}` : <span className="text-muted-foreground">— (accès autonome)</span>,
+      r.employee ? (
+        `${r.employee.firstName} ${r.employee.lastName}`
+      ) : (
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <Link2Off className="h-3.5 w-3.5" /> Accès autonome
+        </span>
+      ),
   },
   {
     key: 'isActive',
     label: 'Statut',
+    // Aplat plein : un compte désactivé ne se connecte plus du tout, et cette
+    // colonne est la seule qui le dise. Une teinte pâle se lit mal en diagonale.
     render: (r) =>
-      r.isActive ? <Badge variant="success">actif</Badge> : <Badge variant="muted">inactif</Badge>,
+      r.isActive ? (
+        <span className="inline-flex rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">
+          Actif
+        </span>
+      ) : (
+        <span className="inline-flex rounded-full bg-muted-foreground px-2.5 py-0.5 text-xs font-bold text-white">
+          Inactif
+        </span>
+      ),
   },
 ];
 
@@ -31,7 +69,7 @@ export default function UsersPage() {
     <Button
       variant="ghost"
       size="icon"
-      title="Établissement access"
+      title="Rôles par établissement"
       onClick={() => setAccessFor(row)}
     >
       <KeyRound className="h-4 w-4" />
@@ -56,8 +94,8 @@ export default function UsersPage() {
   return (
     <>
     <ResourcePage
-      title="Users"
-      description="Accès au système (utilisateurs). Un utilisateur = identifiants de connexion, lié à un employé. Après création, attribuez son rôle par établissement via l'icône clé."
+      title="Utilisateurs"
+      description="Un utilisateur, ce sont des identifiants de connexion — le plus souvent liés à un employé. Créer le compte ne donne aucun accès : attribuez-lui son rôle par établissement avec l’icône clé."
       resource={usersResource}
       schema={schema}
       columns={columns}
@@ -81,11 +119,11 @@ export default function UsersPage() {
       })}
       toPayload={(v) => {
         const payload = {
-          employeeId: v.employeeId || null, // null = standalone / detach
+          employeeId: v.employeeId || null, // null = compte autonome / détacher
           email: v.email,
           isActive: Boolean(v.isActive),
         };
-        if (v.password) payload.password = v.password; // omit when blank (edit)
+        if (v.password) payload.password = v.password; // omis si vide (édition)
         return payload;
       }}
     />

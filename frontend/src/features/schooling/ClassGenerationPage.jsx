@@ -1,20 +1,31 @@
 import { useState } from 'react';
-import { Wand2, Plus, Trash2, Eye, Users } from 'lucide-react';
+import { Wand2, Plus, Trash2, Eye, Users, Check, SplitSquareHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn, selectableYears } from '@/lib/utils';
 import { levelsResource, academicYearsResource } from '@/lib/resources';
-import { selectableYears } from '@/lib/utils';
 import { useGenerationPreview, useGenerateClasses } from './schooling.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
 /**
- * Class generation = bulk affectation (module_01 §5.2).
- * Pick niveau + année → preview unassigned → define sections → distribute.
+ * La génération des classes — l'affectation en masse (module_01 §5.2).
+ *
+ * ------------------------------------------------------------------------
+ * TROIS ÉTAPES, ET ON NE SAUTE PAS L'APERÇU.
+ * ------------------------------------------------------------------------
+ *
+ * Répartir déplace des dizaines d'élèves d'un clic : l'écran montre donc
+ * d'abord COMBIEN sont concernés, et ne propose les sections qu'ensuite. Les
+ * étapes restent numérotées et visibles à vide — voir qu'il en reste deux
+ * rassure plus qu'un écran qui grandit sans prévenir.
+ *
+ * Le nombre d'élèves attendu par section est calculé à côté de chaque libellé :
+ * c'est la seule façon de voir qu'on a créé une section de trop avant de
+ * l'avoir créée.
  */
 export default function ClassGenerationPage() {
   const canWrite = useAuthStore((s) => s.can('class:write'));
@@ -76,25 +87,61 @@ export default function ClassGenerationPage() {
   };
 
   const unassigned = previewData?.unassignedCount ?? 0;
+  const assigned = previewData?.assignedCount ?? 0;
+  const inscrits = unassigned + assigned;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-sm text-muted-foreground">
-          Formez des sections pour un niveau et répartissez les élèves inscrits entre elles
-          (répartition équilibrée). Cela définit la classe de chaque élève — l'étape d'affectation.
-        </p>
-      </div>
+    <div className="space-y-5">
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+            <SplitSquareHorizontal className="h-4 w-4" /> Génération des classes
+          </p>
+          <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+            {previewData
+              ? `${previewData.level.labelFr} — ${previewData.academicYear.label}`
+              : 'Répartir les élèves en sections'}
+          </h1>
+          <p className="mt-1.5 max-w-3xl text-sm opacity-90">
+            {!previewData ? (
+              <>
+                Formez des sections pour un niveau et répartissez les élèves inscrits entre elles.
+                C'est ce qui donne sa classe à chaque élève — l'étape d'affectation.
+              </>
+            ) : unassigned > 0 ? (
+              <>
+                <strong className="text-base tabular-nums">{unassigned}</strong> élève
+                {unassigned > 1 ? 's' : ''} inscrit{unassigned > 1 ? 's' : ''} sans classe sur{' '}
+                {inscrits}
+              </>
+            ) : (
+              <>Tous les élèves inscrits de ce niveau ont déjà une classe.</>
+            )}
+          </p>
 
-      {/* Step 1 — pick niveau + année */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">1. Choisir le niveau &amp; l'année</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-4">
-          <div className="space-y-1">
-            <Label>Niveau</Label>
-            <Select className="w-56" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
+          {previewData && inscrits > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${Math.round((assigned / inscrits) * 100)}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {assigned}/{inscrits}
+              </span>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {/* ============================================ 1 — le niveau et l'année */}
+      <Etape n={1} titre="Choisir le niveau & l'année">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-64">
+            <Label className="text-xs">Niveau</Label>
+            <Select className="h-11" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
               <option value="">Sélectionner un niveau…</option>
               {(levels || []).map((l) => (
                 <option key={l.id} value={l.id}>
@@ -103,10 +150,10 @@ export default function ClassGenerationPage() {
               ))}
             </Select>
           </div>
-          <div className="space-y-1">
-            <Label>Année scolaire</Label>
+          <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-64">
+            <Label className="text-xs">Année scolaire</Label>
             <Select
-              className="w-56"
+              className="h-11"
               value={academicYearId}
               onChange={(e) => setAcademicYearId(e.target.value)}
             >
@@ -119,106 +166,154 @@ export default function ClassGenerationPage() {
               ))}
             </Select>
           </div>
-          <Button variant="outline" onClick={runPreview} disabled={preview.isPending}>
-            <Eye className="h-4 w-4" /> Aperçu
+          <Button variant="outline" className="h-11" onClick={runPreview} disabled={preview.isPending}>
+            <Eye className="h-4 w-4" /> {preview.isPending ? 'Aperçu…' : 'Aperçu'}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Step 2 — preview result */}
+        {!previewData && (
+          <p className="mt-3.5 text-sm text-muted-foreground">
+            L'aperçu ne crée rien : il compte les élèves inscrits à ce niveau qui n'ont pas encore
+            de classe. Rien n'est écrit tant que vous n'avez pas lancé la répartition.
+          </p>
+        )}
+      </Etape>
+
+      {/* ============================================ 2 — ce que dit l'aperçu */}
       {previewData && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              2. {previewData.level.labelFr} — {previewData.academicYear.label}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2 text-sm">
-              <Badge variant="secondary">
-                <Users className="mr-1 h-3 w-3" /> {previewData.unassignedCount} non affecté(s)
-              </Badge>
-              <Badge variant="muted">{previewData.assignedCount} déjà affecté(s)</Badge>
-              <Badge variant="muted">
-                {previewData.existingClasses.length} section(s) existante(s)
-              </Badge>
+        <Etape n={2} titre={`${previewData.level.labelFr} — ${previewData.academicYear.label}`}>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {/* Le chiffre qui décide de la suite est le seul en aplat plein. */}
+            <div className={cn(
+              'flex items-center gap-3 rounded-xl px-4 py-3 text-white',
+              unassigned > 0 ? 'bg-amber-500' : 'bg-green-600'
+            )}>
+              {unassigned > 0
+                ? <Users className="h-6 w-6 shrink-0" />
+                : <Check className="h-6 w-6 shrink-0" strokeWidth={3} />}
+              <span className="min-w-0">
+                <span className="block text-2xl font-bold leading-none tabular-nums">
+                  {previewData.unassignedCount}
+                </span>
+                <span className="text-xs font-semibold opacity-90">à répartir</span>
+              </span>
             </div>
-            {previewData.existingClasses.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                Existantes : {previewData.existingClasses.map((c) => c.displayName).join(', ')} — réutilisées
-                si vous gardez le même libellé de section.
-              </p>
-            )}
-            {unassigned === 0 && (
-              <p className="text-sm text-amber-600">
-                Aucun élève non affecté à répartir pour ce niveau / cette année.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            <Tuile valeur={previewData.assignedCount} libelle="déjà affectés" />
+            <Tuile valeur={previewData.existingClasses.length} libelle="sections existantes" />
+          </div>
+
+          {previewData.existingClasses.length > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Existantes : {previewData.existingClasses.map((c) => c.displayName).join(', ')} —
+              réutilisées si vous gardez le même libellé de section.
+            </p>
+          )}
+          {unassigned === 0 && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Il n'y a donc rien à répartir. Les élèves arrivés depuis peuvent l'être en rouvrant
+              cet aperçu.
+            </p>
+          )}
+        </Etape>
       )}
 
-      {/* Step 3 — define sections + generate */}
+      {/* ============================================ 3 — les sections */}
       {previewData && canWrite && unassigned > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">3. Définir les sections &amp; répartir</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-xs text-muted-foreground">
-              {unassigned} élèves seront répartis le plus équitablement possible entre ces sections.
-            </p>
-            <div className="space-y-2">
-              {sections.map((s, i) => (
-                <div key={i} className="flex items-end gap-2">
-                  <div className="space-y-1">
+        <Etape n={3} titre="Définir les sections & répartir">
+          <p className="text-sm text-muted-foreground">
+            {unassigned} élève{unassigned > 1 ? 's' : ''} ser{unassigned > 1 ? 'ont' : 'a'}{' '}
+            réparti{unassigned > 1 ? 's' : ''} le plus équitablement possible entre ces sections.
+          </p>
+
+          <div className="mt-3.5 space-y-2">
+            {sections.map((s, i) => {
+              const part =
+                Math.floor(unassigned / sections.length) + (i < unassigned % sections.length ? 1 : 0);
+              return (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card px-3.5 py-3 shadow-sm"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-44">
                     <Label className="text-xs">Libellé de section</Label>
                     <Input
-                      className="w-40"
+                      className="h-11"
                       placeholder="RED"
                       value={s.section}
                       onChange={(e) => updateSection(i, 'section', e.target.value)}
                     />
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Capacité (optionnel)</Label>
+                  <div className="w-32 space-y-1.5">
+                    <Label className="text-xs">Capacité</Label>
                     <Input
                       type="number"
-                      className="w-32"
+                      className="h-11 tabular-nums"
                       placeholder="30"
                       value={s.capacity}
                       onChange={(e) => updateSection(i, 'capacity', e.target.value)}
                     />
                   </div>
-                  <div className="text-xs text-muted-foreground pb-2">
-                    ≈ {Math.floor(unassigned / sections.length) + (i < unassigned % sections.length ? 1 : 0)}{' '}
-                    élèves
-                  </div>
+                  {/* Le nombre attendu, à côté du libellé : c'est là qu'on voit
+                      qu'une section de plus donnerait des classes de douze. */}
+                  <span className="mb-1.5 flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs font-semibold">
+                    <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="tabular-nums">≈ {part}</span> élèves
+                  </span>
                   {sections.length > 1 && (
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="mb-0.5"
+                      className="mb-1 ml-auto"
+                      title="Retirer cette section"
                       onClick={() => removeSection(i)}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   )}
                 </div>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={addSection}>
-                <Plus className="h-4 w-4" /> Ajouter une section
-              </Button>
-              <Button onClick={runGenerate} disabled={generate.isPending}>
-                <Wand2 className="h-4 w-4" />
-                {generate.isPending ? 'Génération…' : 'Générer & répartir'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+              );
+            })}
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={addSection}>
+              <Plus className="h-4 w-4" /> Ajouter une section
+            </Button>
+            <Button className="ml-auto min-w-56" size="lg" onClick={runGenerate} disabled={generate.isPending}>
+              <Wand2 className="h-4 w-4" />
+              {generate.isPending ? 'Génération…' : 'Générer & répartir'}
+            </Button>
+          </div>
+        </Etape>
       )}
+    </div>
+  );
+}
+
+/** Une étape, son numéro en pastille — la suite se lit sans être annoncée. */
+function Etape({ n, titre, children }) {
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground tabular-nums">
+            {n}
+          </span>
+          <h2 className="text-base font-bold leading-tight">{titre}</h2>
+        </div>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Tuile({ valeur, libelle }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-muted/60 px-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-2xl font-bold leading-none tabular-nums">{valeur}</span>
+        <span className="text-xs font-medium text-muted-foreground">{libelle}</span>
+      </span>
     </div>
   );
 }

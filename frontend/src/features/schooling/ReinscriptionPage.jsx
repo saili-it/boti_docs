@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, X, ArrowRight, RotateCw, LogOut } from 'lucide-react';
+import {
+  Check, X, ArrowRight, RotateCw, LogOut, Clock, CalendarCheck, Users, AlertTriangle,
+  Inbox, ListChecks, Info,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -10,6 +12,7 @@ import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { inscriptionsResource, levelsResource, academicYearsResource } from '@/lib/resources';
 import {
   useEoyBoard, useEoyDecide, useEoyStartDepart, useEoyReset,
@@ -20,10 +23,22 @@ import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 
 /**
- * Gestion de fin d'année — decision board. For each student of the closing année,
- * the admin chooses: ✅ Passe / 🔄 Redouble / 🚪 Départ / ⏳ En attente.
- * Passe & Redouble create a réinscription (validated in the queue below).
- * Départ opens an exit-documents workflow, then archives the student.
+ * Gestion de fin d'année — le tableau de décision.
+ *
+ * ------------------------------------------------------------------------
+ * C'EST UNE LISTE QUI DOIT SE VIDER, ET ON DOIT VOIR OÙ ELLE EN EST.
+ * ------------------------------------------------------------------------
+ *
+ * Pour chaque élève de l'année qui s'achève, on tranche : Passe / Redouble /
+ * Départ, ou on laisse En attente. C'est un travail de plusieurs séances sur
+ * plusieurs centaines d'élèves : d'où la barre d'avancement dans l'en-tête, qui
+ * répond à « m'en reste-t-il beaucoup ? » avant qu'on ait lu une seule ligne.
+ *
+ * DEUX ÉTAPES, DEUX SECTIONS. Le tableau décide ; la file valide. Passe et
+ * Redouble créent une réinscription qui attend ensuite dans la file du bas —
+ * les confondre ferait croire qu'un élève est réinscrit dès qu'on a cliqué.
+ *
+ * Départ ouvre un parcours de documents de sortie, puis archive l'élève.
  */
 export default function ReinscriptionPage() {
   const canWrite = useAuthStore((s) => s.can('enrollment:write'));
@@ -32,14 +47,6 @@ export default function ReinscriptionPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="text-sm text-muted-foreground">
-          Pour chaque élève de l’année qui se termine, décidez : <strong>Passe</strong> (niveau suivant),
-          <strong> Redouble</strong> (même niveau), <strong>Départ</strong> (quitte l’école) ou laissez
-          <strong> En attente</strong>. Passe/Redouble créent une réinscription validée ci-dessous.
-        </p>
-      </div>
-
       <BoardSection levels={levels} years={years} canWrite={canWrite} />
       <QueueSection canWrite={canWrite} />
     </div>
@@ -48,20 +55,29 @@ export default function ReinscriptionPage() {
 
 /* ----------------------------------------------------------------- board ---- */
 
-const DECISION_BADGE = {
-  pending: { variant: 'muted', label: '⏳ En attente' },
-  passed: { variant: 'success', label: '✅ Passe' },
-  repeat: { variant: 'warning', label: '🔄 Redouble' },
-  departed: { variant: 'secondary', label: '🚪 Départ' },
+/**
+ * Les quatre décisions, en APLAT PLEIN — décision explicite du client : un état
+ * se lit sans lire. Une icône plutôt qu'un emoji : c'est le même vocabulaire que
+ * l'appel et la grille d'évaluations.
+ */
+const DECISION = {
+  pending: { label: 'En attente', ton: 'bg-slate-500', icone: Clock },
+  passed: { label: 'Passe', ton: 'bg-emerald-600', icone: ArrowRight },
+  repeat: { label: 'Redouble', ton: 'bg-amber-500', icone: RotateCw },
+  departed: { label: 'Départ', ton: 'bg-red-600', icone: LogOut },
 };
+
+const initiales = (r) =>
+  `${(r?.lastName ?? '?')[0] ?? ''}${(r?.firstName ?? '')[0] ?? ''}`.toUpperCase();
 
 function BoardSection({ levels, years, canWrite }) {
   const [fromLevelId, setFromLevelId] = useState('');
   const [targets, setTargets] = useState({}); // per-student chosen target level
   const [departFor, setDepartFor] = useState(null); // student row for the départ dialog
 
-  // Auto-determine the closing année (current) and the target année (next by
-  // startDate, falling back to the most recent). No manual selection needed.
+  // L'année qui se termine (la courante) et l'année cible (la suivante par date
+  // de début, à défaut la plus récente) se déduisent seules : aucune sélection
+  // manuelle à faire, et donc aucune erreur d'année possible.
   const { fromYear, toYear } = useMemo(() => {
     const sorted = [...(years || [])].sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
     const current = sorted.find((y) => y.isCurrent) ?? sorted[sorted.length - 1] ?? null;
@@ -119,124 +135,240 @@ function BoardSection({ levels, years, canWrite }) {
       onError: (e) => toast.error(e.message || 'Échec'),
     });
 
-  // Years not ready, or no next année to plan into.
+  // Les années ne sont pas prêtes, ou il n'y a pas d'année suivante où projeter.
   if (!fromYear) {
-    return <p className="text-sm text-muted-foreground">Chargement des années…</p>;
+    return (
+      <section className="space-y-4">
+        <div className="h-40 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-64 animate-pulse rounded-2xl bg-muted/60" />
+      </section>
+    );
   }
   if (!toYear) {
     return (
-      <Card><CardContent className="py-6 text-center text-sm text-amber-600">
-        Aucune année cible (suivante) trouvée. Créez l’année suivante dans « Années scolaires ».
-      </CardContent></Card>
+      <Card className="border-amber-300 bg-amber-50">
+        <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+          <AlertTriangle className="h-10 w-10 text-amber-700 opacity-70" />
+          <p className="text-base font-semibold text-amber-900">Aucune année suivante où réinscrire</p>
+          <p className="max-w-lg text-sm text-amber-900/80">
+            Une décision de fin d'année projette un élève dans l'année d'APRÈS : sans elle, ni
+            « Passe » ni « Redouble » n'a de destination. Créez-la dans Paramétrage › Années
+            scolaires, puis revenez ici.
+          </p>
+        </CardContent>
+      </Card>
     );
   }
 
+  const decidees = summary ? summary.total - summary.pending : 0;
+  const pct = summary?.total ? Math.round((decidees / summary.total) * 100) : 0;
+
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Décisions de fin d’année</h2>
-          <p className="text-sm text-muted-foreground">
-            Année <strong>{fromYear.label}</strong> → <strong>{toYear.label}</strong>
-          </p>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 max-w-2xl">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <CalendarCheck className="h-4 w-4" /> Décisions de fin d'année
+              </p>
+              <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-bold leading-tight tracking-tight">
+                {fromYear.label}
+                <ArrowRight className="h-5 w-5 opacity-70" />
+                {toYear.label}
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {!summary
+                  ? 'Chaque élève de l’année qui se termine attend une décision.'
+                  : summary.pending === 0
+                    ? `Toutes les décisions sont prises — ${summary.total} élève${summary.total > 1 ? 's' : ''}.`
+                    : <><strong className="text-base tabular-nums">{summary.pending}</strong> élève
+                      {summary.pending > 1 ? 's' : ''} sans décision sur {summary.total}</>}
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <span className="block text-xs font-semibold uppercase tracking-wider opacity-80">
+                Niveau
+              </span>
+              <select
+                value={fromLevelId}
+                onChange={(e) => setFromLevelId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                <option value="">Tous les niveaux</option>
+                {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* La barre d'avancement : « m'en reste-t-il beaucoup ? », sans lire. */}
+          {summary?.total > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {decidees}/{summary.total}
+              </span>
+            </div>
+          )}
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Niveau</Label>
-          <Select className="w-44" value={fromLevelId} onChange={(e) => setFromLevelId(e.target.value)}>
-            <option value="">Tous les niveaux</option>
-            {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-          </Select>
+      </Card>
+
+      {/* La répartition des décisions déjà prises, en aplat plein. */}
+      {summary && (
+        <div className="flex flex-wrap gap-2">
+          {[
+            { k: 'pending', n: summary.pending },
+            { k: 'passed', n: summary.passed },
+            { k: 'repeat', n: summary.repeat },
+            { k: 'departed', n: summary.departed },
+          ].map(({ k, n }) => {
+            const d = DECISION[k];
+            const Icone = d.icone;
+            return (
+              <span
+                key={k}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold text-white',
+                  d.ton,
+                  n === 0 && 'opacity-40'
+                )}
+              >
+                <Icone className="h-3.5 w-3.5" />
+                <span className="tabular-nums">{n}</span> {d.label.toLowerCase()}
+              </span>
+            );
+          })}
         </div>
-      </div>
+      )}
 
       {boardQ.isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
+        <div className="space-y-2.5">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted/60" />
+          ))}
+        </div>
       ) : !rows.length ? (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Aucun élève actif dans l’année / le niveau sélectionné.</CardContent></Card>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+            <Users className="h-10 w-10 opacity-40" />
+            <p className="text-base font-semibold">Aucun élève à décider</p>
+            <p className="max-w-lg text-sm text-muted-foreground">
+              {fromLevelId
+                ? "Ce niveau n'a aucun élève actif sur l'année qui se termine — le filtre « Tous les niveaux » les montre tous."
+                : `Aucun élève n'est actif sur ${fromYear.label}. Une décision de fin d'année ne concerne que les élèves inscrits sur l'année qui s'achève.`}
+            </p>
+          </CardContent>
+        </Card>
       ) : (
-        <>
-            {summary && (
-              <div className="flex flex-wrap gap-2 text-sm">
-                <Badge variant="outline">{summary.total} élève(s)</Badge>
-                <Badge variant="muted">⏳ {summary.pending} en attente</Badge>
-                <Badge variant="success">✅ {summary.passed} passe</Badge>
-                <Badge variant="warning">🔄 {summary.repeat} redouble</Badge>
-                <Badge variant="secondary">🚪 {summary.departed} départ</Badge>
-              </div>
-            )}
-            <Card>
-              <CardContent className="pt-6">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Élève</TableHead>
-                      <TableHead>Niveau actuel</TableHead>
-                      <TableHead>Niveau cible (si passe)</TableHead>
-                      <TableHead>Décision</TableHead>
-                      {canWrite && <TableHead className="text-right">Actions</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((r) => {
-                      const decided = r.decision !== 'pending';
-                      return (
-                        <TableRow key={r.studentId}>
-                          <TableCell className="font-medium">{r.lastName} {r.firstName}</TableCell>
-                          <TableCell>{r.currentLevel?.labelFr ?? '—'}</TableCell>
-                          <TableCell>
-                            <Select
-                              className="h-8 w-44"
-                              value={targets[r.studentId] ?? ''}
-                              disabled={decided}
-                              onChange={(e) => setTargets((t) => ({ ...t, [r.studentId]: e.target.value }))}
-                            >
-                              <option value="">Sélectionner…</option>
-                              {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-                            </Select>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={DECISION_BADGE[r.decision].variant}>{DECISION_BADGE[r.decision].label}</Badge>
-                            {r.decision === 'departed' && r.motif && (
-                              <span className="ml-1 text-xs text-muted-foreground">({r.motif})</span>
-                            )}
-                          </TableCell>
-                          {canWrite && (
-                            <TableCell className="text-right">
-                              {decided ? (
-                                <div className="flex justify-end gap-1">
-                                  {r.decision === 'departed' && (
-                                    <Button size="sm" variant="outline" onClick={() => setDepartFor(r)}>
-                                      <LogOut className="h-4 w-4" /> Documents de sortie
-                                    </Button>
-                                  )}
-                                  <Button variant="ghost" size="icon" title="Annuler la décision" onClick={() => doReset(r)}>
-                                    <RotateCw className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              ) : (
-                                <div className="flex justify-end gap-1">
-                                  <Button size="sm" disabled={decide.isPending} onClick={() => doDecide(r, 'passed')} title="Passe au niveau suivant">
-                                    <ArrowRight className="h-4 w-4" /> Passe
-                                  </Button>
-                                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => doDecide(r, 'repeat')} title="Redouble">
-                                    <RotateCw className="h-4 w-4" /> Redouble
-                                  </Button>
-                                  <Button size="sm" variant="outline" onClick={() => setDepartFor(r)} title="Départ">
-                                    <LogOut className="h-4 w-4" /> Départ
-                                  </Button>
-                                </div>
-                              )}
-                            </TableCell>
+        <Card className="overflow-hidden">
+          <CardContent className="overflow-x-auto p-0">
+            <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Élève</TableHead>
+                  <TableHead>Niveau actuel</TableHead>
+                  <TableHead>Niveau cible (si passe)</TableHead>
+                  <TableHead>Décision</TableHead>
+                  {canWrite && <TableHead className="text-right">Actions</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => {
+                  const decided = r.decision !== 'pending';
+                  const d = DECISION[r.decision] ?? DECISION.pending;
+                  const Icone = d.icone;
+                  return (
+                    <TableRow key={r.studentId}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
+                            {initiales(r)}
+                          </span>
+                          <span className="truncate font-semibold">{r.lastName} {r.firstName}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-sm">
+                        {r.currentLevel?.labelFr ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Select
+                          className="h-10 w-44"
+                          value={targets[r.studentId] ?? ''}
+                          disabled={decided}
+                          onChange={(e) => setTargets((t) => ({ ...t, [r.studentId]: e.target.value }))}
+                        >
+                          <option value="">Sélectionner…</option>
+                          {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white',
+                            d.ton
                           )}
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-        </>
+                        >
+                          <Icone className="h-3 w-3" /> {d.label}
+                        </span>
+                        {r.decision === 'departed' && r.motif && (
+                          <span className="ml-1.5 text-xs text-muted-foreground">({r.motif})</span>
+                        )}
+                      </TableCell>
+                      {canWrite && (
+                        <TableCell className="text-right">
+                          {decided ? (
+                            <div className="flex justify-end gap-1">
+                              {r.decision === 'departed' && (
+                                <Button size="sm" variant="outline" onClick={() => setDepartFor(r)}>
+                                  <LogOut className="h-4 w-4" /> Documents de sortie
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="icon" title="Annuler la décision" onClick={() => doReset(r)}>
+                                <RotateCw className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" disabled={decide.isPending} onClick={() => doDecide(r, 'passed')} title="Passe au niveau suivant">
+                                <ArrowRight className="h-4 w-4" /> Passe
+                              </Button>
+                              <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => doDecide(r, 'repeat')} title="Redouble le même niveau">
+                                <RotateCw className="h-4 w-4" /> Redouble
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setDepartFor(r)} title="Quitte l'école">
+                                <LogOut className="h-4 w-4" /> Départ
+                              </Button>
+                            </div>
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
+
+      {/* Ce que chaque décision DÉCLENCHE — l'information qui manque le plus au
+          moment de cliquer, et qu'aucun libellé de bouton ne peut porter. */}
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          <strong>Passe</strong> (niveau suivant) et <strong>Redouble</strong> (même niveau) créent
+          une réinscription qui attend dans la file ci-dessous — l'élève n'est réinscrit qu'une fois
+          celle-ci validée. <strong>Départ</strong> ouvre les documents de sortie, puis archive
+          l'élève. <strong>En attente</strong> ne déclenche rien et reste toujours réversible.
+        </span>
+      </p>
 
       {departFor && (
         <DepartDialog
@@ -253,7 +385,12 @@ function BoardSection({ levels, years, canWrite }) {
 
 /* --------------------------------------------------------------- départ ----- */
 
-/** Départ workflow: mark departed, hand over exit documents, then archive. */
+/**
+ * Le départ : marquer le départ, remettre les documents de sortie, puis archiver.
+ *
+ * Les deux temps ne sont JAMAIS montrés ensemble : tant que le départ n'est pas
+ * enregistré, il n'existe pas de dossier auquel accrocher une case à cocher.
+ */
 function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) {
   const [motif, setMotif] = useState(student.motif ?? '');
   const [decisionId, setDecisionId] = useState(student.decision === 'departed' ? student.decisionId : null);
@@ -279,6 +416,7 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
   };
 
   const checklist = checklistQ.data ?? [];
+  const remis = checklist.filter((c) => c.handedOver).length;
 
   return (
     <Dialog open onClose={onClose} className="max-w-lg">
@@ -292,30 +430,58 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
           <>
             <div className="space-y-1">
               <Label>Motif du départ</Label>
-              <Input value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Déménagement, transfert…" />
+              <Input className="h-11" value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Déménagement, transfert…" autoFocus />
             </div>
-            <p className="text-xs text-muted-foreground">
-              En continuant, l’élève est marqué « départ ». Vous remettrez ensuite les documents de sortie.
+            <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                En continuant, l’élève est marqué « départ ». Il n’est pas encore archivé : vous
+                remettrez d’abord les documents de sortie.
+              </span>
             </p>
           </>
         ) : (
           <>
-            <div className="text-sm font-medium">Documents de sortie à remettre</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Documents de sortie à remettre</span>
+              {checklist.length > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white',
+                    remis === checklist.length ? 'bg-emerald-600' : 'bg-amber-500'
+                  )}
+                >
+                  {remis}/{checklist.length} remis
+                </span>
+              )}
+            </div>
             {!checklist.length ? (
-              <p className="rounded-md border p-3 text-sm text-muted-foreground">
-                Aucun document de sortie configuré. (Paramètres → Documents requis → catégorie « sortie »)
+              <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+                Aucun document de sortie n’est configuré : rien n’est donc exigé avant l’archivage.
+                La liste se définit dans Paramétrage → Documents requis, catégorie « sortie ».
               </p>
             ) : (
-              <div className="overflow-hidden rounded-md border">
+              <div className="overflow-hidden rounded-xl border">
                 {checklist.map((c) => (
-                  <label key={c.documentTypeId} className="flex items-center gap-2 border-b px-3 py-2 text-sm last:border-0">
+                  <label
+                    key={c.documentTypeId}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 border-b px-3 py-2.5 text-sm transition last:border-0',
+                      c.handedOver ? 'bg-emerald-50' : 'hover:bg-muted/50'
+                    )}
+                  >
                     <input
                       type="checkbox"
+                      className="h-4 w-4"
                       checked={c.handedOver}
                       onChange={(e) => setDoc.mutate({ documentTypeId: c.documentTypeId, handedOver: e.target.checked })}
                     />
-                    {c.name}
-                    {c.handedOver && <Check className="h-3.5 w-3.5 text-green-600" />}
+                    <span className="flex-1">{c.name}</span>
+                    {c.handedOver && (
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                    )}
                   </label>
                 ))}
               </div>
@@ -330,7 +496,7 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
           <Button disabled={startDepart.isPending} onClick={begin}><LogOut className="h-4 w-4" /> Marquer départ</Button>
         ) : (
           <Button variant="destructive" disabled={confirm.isPending} onClick={finalize}>
-            <Check className="h-4 w-4" /> Confirmer & archiver
+            <Check className="h-4 w-4" /> Confirmer &amp; archiver
           </Button>
         )}
       </DialogFooter>
@@ -346,7 +512,13 @@ const STATUS_TABS = [
   { value: 'validated', label: 'Validées' },
   { value: 'rejected', label: 'Rejetées' },
 ];
-const statusBadge = (s) => (s === 'validated' ? 'success' : s === 'rejected' ? 'muted' : 'secondary');
+
+/** Les états de la file, en aplat plein — même vocabulaire que le tableau. */
+const QUEUE_STATUS = {
+  pending_validation: { label: 'en attente', ton: 'bg-amber-500' },
+  validated: { label: 'validée', ton: 'bg-emerald-600' },
+  rejected: { label: 'rejetée', ton: 'bg-red-600' },
+};
 
 function QueueSection({ canWrite }) {
   const [status, setStatus] = useState('all');
@@ -359,26 +531,56 @@ function QueueSection({ canWrite }) {
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold">
-        2. File de validation des réinscriptions
-        {!isLoading && <span className="ml-2 text-sm font-normal text-muted-foreground">({list?.length ?? 0})</span>}
-      </h2>
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
+          <h2 className="flex items-center gap-2 text-base font-bold">
+            <ListChecks className="h-4 w-4 text-muted-foreground" />
+            File de validation des réinscriptions
+            {!isLoading && (
+              <span className="text-sm font-normal tabular-nums text-muted-foreground">
+                ({list?.length ?? 0})
+              </span>
+            )}
+          </h2>
+          <div className="flex flex-wrap gap-1">
+            {STATUS_TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                onClick={() => setStatus(t.value)}
+                className={cn(
+                  'rounded-xl px-3.5 py-1.5 text-sm font-semibold transition',
+                  status === t.value
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <div className="flex gap-2">
-        {STATUS_TABS.map((t) => (
-          <Button key={t.value} size="sm" variant={status === t.value ? 'default' : 'outline'} onClick={() => setStatus(t.value)}>{t.label}</Button>
-        ))}
-      </div>
-
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
-      ) : !list?.length ? (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">
-          {status === 'all' ? 'Aucune réinscription pour le moment.' : 'Aucune réinscription avec ce statut.'}
-        </CardContent></Card>
-      ) : (
-        <Card>
-          <CardContent className="pt-6">
+        <CardContent className="overflow-x-auto p-0">
+          {isLoading ? (
+            <div className="space-y-2 p-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-12 animate-pulse rounded-xl bg-muted/60" />
+              ))}
+            </div>
+          ) : !list?.length ? (
+            <div className="flex flex-col items-center gap-2.5 py-16 text-center">
+              <Inbox className="h-10 w-10 opacity-40" />
+              <p className="text-base font-semibold">
+                {status === 'all' ? 'Aucune réinscription' : 'Aucune réinscription dans cet état'}
+              </p>
+              <p className="max-w-lg text-sm text-muted-foreground">
+                {status === 'all'
+                  ? 'Cette file se remplit toute seule : chaque « Passe » ou « Redouble » du tableau ci-dessus y dépose une réinscription à valider.'
+                  : 'Des réinscriptions existent, mais aucune n’est à cette étape. L’onglet « Toutes » les montre toutes.'}
+              </p>
+            </div>
+          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -390,39 +592,58 @@ function QueueSection({ canWrite }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {list.map((ins) => (
-                  <TableRow key={ins.id}>
-                    <TableCell className="font-medium">{ins.lastName} {ins.firstName}</TableCell>
-                    <TableCell>{ins.level?.labelFr ?? '—'}</TableCell>
-                    <TableCell>{ins.academicYear?.label ?? '—'}</TableCell>
-                    <TableCell><Badge variant={statusBadge(ins.status)}>{ins.status === 'pending_validation' ? 'en attente' : ins.status}</Badge></TableCell>
-                    {canWrite && (
-                      <TableCell className="text-right">
-                        {ins.status === 'pending_validation' ? (
-                          <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="icon" title="Rejeter" disabled={reject.isPending}
-                              onClick={() => reject.mutate(ins.id, {
-                                onSuccess: () => toast.success('Réinscription rejetée'),
-                                onError: (e) => toast.error(e.message || 'Échec du rejet'),
-                              })}><X className="h-4 w-4 text-red-600" /></Button>
-                            <Button size="sm" disabled={validate.isPending}
-                              onClick={() => validate.mutate(ins.id, {
-                                onSuccess: () => toast.success('Validée — élève réinscrit'),
-                                onError: (e) => toast.error(e.message || 'Échec de la validation'),
-                              })}><Check className="h-4 w-4" /> Valider</Button>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )}
+                {list.map((ins) => {
+                  const st = QUEUE_STATUS[ins.status] ?? { label: ins.status, ton: 'bg-slate-500' };
+                  return (
+                    <TableRow key={ins.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
+                            {initiales(ins)}
+                          </span>
+                          <span className="truncate font-semibold">{ins.lastName} {ins.firstName}</span>
+                        </div>
                       </TableCell>
-                    )}
-                  </TableRow>
-                ))}
+                      <TableCell className="whitespace-nowrap text-sm">{ins.level?.labelFr ?? '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm tabular-nums">{ins.academicYear?.label ?? '—'}</TableCell>
+                      <TableCell>
+                        <span
+                          className={cn(
+                            'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white',
+                            st.ton
+                          )}
+                        >
+                          {st.label}
+                        </span>
+                      </TableCell>
+                      {canWrite && (
+                        <TableCell className="text-right">
+                          {ins.status === 'pending_validation' ? (
+                            <div className="flex justify-end gap-1">
+                              <Button variant="ghost" size="icon" title="Rejeter" disabled={reject.isPending}
+                                onClick={() => reject.mutate(ins.id, {
+                                  onSuccess: () => toast.success('Réinscription rejetée'),
+                                  onError: (e) => toast.error(e.message || 'Échec du rejet'),
+                                })}><X className="h-4 w-4 text-red-600" /></Button>
+                              <Button size="sm" disabled={validate.isPending}
+                                onClick={() => validate.mutate(ins.id, {
+                                  onSuccess: () => toast.success('Validée — élève réinscrit'),
+                                  onError: (e) => toast.error(e.message || 'Échec de la validation'),
+                                })}><Check className="h-4 w-4" /> Valider</Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }

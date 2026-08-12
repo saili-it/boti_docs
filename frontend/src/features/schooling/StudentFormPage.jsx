@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { UploadCloud, X, Search, UserPlus, Check } from 'lucide-react';
+import {
+  UploadCloud, X, Search, UserPlus, Check, ArrowLeft, GraduationCap, IdCard,
+  Contact, Camera, Users, AlertCircle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { api } from '@/lib/api';
 import { studentsResource, levelsResource, academicYearsResource } from '@/lib/resources';
 import { useUploadStudentPhoto } from './documents.api';
-import { selectableYears } from '@/lib/utils';
+import { selectableYears, cn } from '@/lib/utils';
 import { GENDERS } from './schooling.schemas';
 import { toast } from '@/stores/toast.store';
 
@@ -16,7 +20,28 @@ const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'
 const nowYear = new Date().getUTCFullYear();
 const DOB_YEARS = Array.from({ length: 40 }, (_, i) => nowYear - 2 - i);
 
-/** Full-page "Nouvel élève" form: student profile + enrollment + parent. */
+/**
+ * « Nouvel élève » — un formulaire long, découpé en blocs qui ont un sens.
+ *
+ * ------------------------------------------------------------------------
+ * UN FORMULAIRE LONG DOIT DIRE OÙ L'ON EN EST ET NE JAMAIS CACHER SON BOUTON.
+ * ------------------------------------------------------------------------
+ *
+ * Vingt champs empilés en une seule colonne, avec « Enregistrer » tout en bas,
+ * obligeaient à redescendre à l'aveugle pour savoir s'il manquait quelque chose.
+ * D'où deux décisions :
+ *
+ *  - SIX BLOCS NUMÉROTÉS. Chacun répond à une question (« quelle scolarité ? »,
+ *    « qui est-ce ? », « quel dossier ? »…). On sait à tout moment dans quel
+ *    tiers du formulaire on se trouve, et un champ égaré se retrouve.
+ *
+ *  - UNE BARRE COLLÉE EN BAS qui compte les champs obligatoires encore vides et
+ *    les NOMME. Les quatre obligations (promotion, niveau, nom, prénom) sont
+ *    dispersées dans deux blocs différents ; sans ce rappel permanent, on ne les
+ *    découvrait qu'au moment du refus, une fois le formulaire déjà rempli.
+ *
+ * Aucun champ n'a été ajouté ni retiré : c'est la même saisie, rangée.
+ */
 export default function StudentFormPage() {
   const navigate = useNavigate();
   const { data: levels } = levelsResource.useList();
@@ -57,6 +82,20 @@ export default function StudentFormPage() {
     if (!form.dobYear || !form.dobMonth || !form.dobDay) return null;
     return `${form.dobYear}-${String(form.dobMonth).padStart(2, '0')}-${String(form.dobDay).padStart(2, '0')}`;
   }, [form.dobYear, form.dobMonth, form.dobDay]);
+
+  /**
+   * Ce qui manque encore, NOMMÉ.
+   *
+   * Exactement les quatre contrôles que `submit` applique, dans le même ordre :
+   * les deux listes ne peuvent donc pas se contredire, et la barre du bas ne
+   * promet jamais un enregistrement que la validation refusera.
+   */
+  const manquants = [
+    !form.lastName.trim() && 'Nom',
+    !form.firstName.trim() && 'Prénom',
+    !yearId && 'Promotion',
+    !form.levelId && 'Niveau',
+  ].filter(Boolean);
 
   const submit = async () => {
     if (!form.firstName.trim() || !form.lastName.trim()) return toast.error('Nom et prénom requis');
@@ -103,170 +142,271 @@ export default function StudentFormPage() {
   const busy = create.isPending || uploadPhoto.isPending;
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="rounded-2xl border bg-card p-6 shadow-sm md:p-8">
-        <div className="mb-6 flex items-start justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-foreground">Nouvel élève :</h1>
-          </div>
-          <Button variant="secondary" className="rounded-full" onClick={() => navigate('/students')}>
-            Annuler
-          </Button>
+    <div className="mx-auto max-w-4xl space-y-5 pb-24">
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <button
+            type="button"
+            onClick={() => navigate('/students')}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Retour aux élèves
+          </button>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+            <GraduationCap className="h-4 w-4" /> Inscription directe
+          </p>
+          <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">Nouvel élève</h1>
+          <p className="mt-1.5 text-sm opacity-90">
+            Quatre champs suffisent — <strong>promotion, niveau, nom, prénom</strong> — le reste peut
+            être complété plus tard depuis la fiche.
+          </p>
         </div>
+      </Card>
 
-        <div className="space-y-5">
-          <Row label="Promotion" required>
-            <Select value={yearId} onChange={(e) => set('academicYearId', e.target.value)}>
+      {/* ============================================== 1. la scolarité */}
+      <Bloc n={1} icone={GraduationCap} titre="Scolarité" sousTitre="Où l'élève entre">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Champ label="Promotion" requis manquant={!yearId}>
+            <Select className="h-11" value={yearId} onChange={(e) => set('academicYearId', e.target.value)}>
               <option value="">— Choisir —</option>
               {writableYears.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
             </Select>
-          </Row>
-
-          <Row label="Niveau" required>
-            <Select value={form.levelId} onChange={(e) => set('levelId', e.target.value)}>
+          </Champ>
+          <Champ label="Niveau" requis manquant={!form.levelId}>
+            <Select className="h-11" value={form.levelId} onChange={(e) => set('levelId', e.target.value)}>
               <option value="">— Choisir —</option>
               {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
             </Select>
-          </Row>
+          </Champ>
+        </div>
+      </Bloc>
 
-          <Row label="Sexe" required>
-            <Select value={form.gender} onChange={(e) => set('gender', e.target.value)}>
-              {GENDERS.map((g) => <option key={g} value={g}>{g === 'M' ? 'Garçon' : 'Fille'}</option>)}
-            </Select>
-          </Row>
+      {/* ============================================== 2. l'identité */}
+      <Bloc n={2} icone={IdCard} titre="Identité" sousTitre="Qui est l'enfant">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Champ label="Nom" requis manquant={!form.lastName.trim()}>
+              <Input className="h-11" placeholder="Nom" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} />
+            </Champ>
+            <Champ label="Prénom" requis manquant={!form.firstName.trim()}>
+              <Input className="h-11" placeholder="Prénom" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} />
+            </Champ>
+          </div>
 
-          <Row label="Nom et Prénom" required>
-            <div className="grid grid-cols-2 gap-3">
-              <Input placeholder="Nom" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} />
-              <Input placeholder="Prénom" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} />
-            </div>
-          </Row>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Champ label="الاسم العائلي — Nom en arabe">
+              <Input className="h-11" dir="rtl" placeholder="الاسم العائلي" value={form.lastNameAr} onChange={(e) => set('lastNameAr', e.target.value)} />
+            </Champ>
+            <Champ label="الاسم الشخصي — Prénom en arabe">
+              <Input className="h-11" dir="rtl" placeholder="الاسم الشخصي" value={form.firstNameAr} onChange={(e) => set('firstNameAr', e.target.value)} />
+            </Champ>
+          </div>
 
-          <Row label="Nom et Prénom en Arabe">
-            <div className="grid grid-cols-2 gap-3">
-              <Input dir="rtl" placeholder="الاسم العائلي" value={form.lastNameAr} onChange={(e) => set('lastNameAr', e.target.value)} />
-              <Input dir="rtl" placeholder="الاسم الشخصي" value={form.firstNameAr} onChange={(e) => set('firstNameAr', e.target.value)} />
-            </div>
-          </Row>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Champ label="Sexe" requis>
+              <Select className="h-11" value={form.gender} onChange={(e) => set('gender', e.target.value)}>
+                {GENDERS.map((g) => <option key={g} value={g}>{g === 'M' ? 'Garçon' : 'Fille'}</option>)}
+              </Select>
+            </Champ>
+            <Champ label="Lieu de naissance">
+              <Input className="h-11" placeholder="Lieu de naissance" value={form.birthPlace} onChange={(e) => set('birthPlace', e.target.value)} />
+            </Champ>
+          </div>
 
-          <Row label="Date de naissance">
+          {/* Trois listes plutôt qu'un champ date : on saisit une date de
+              naissance depuis un acte papier, jour puis mois puis année. */}
+          <Champ label="Date de naissance">
             <div className="grid grid-cols-3 gap-3">
-              <Select value={form.dobDay} onChange={(e) => set('dobDay', e.target.value)}>
+              <Select className="h-11" value={form.dobDay} onChange={(e) => set('dobDay', e.target.value)}>
                 <option value="">Jour</option>
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
               </Select>
-              <Select value={form.dobMonth} onChange={(e) => set('dobMonth', e.target.value)}>
+              <Select className="h-11" value={form.dobMonth} onChange={(e) => set('dobMonth', e.target.value)}>
                 <option value="">Mois</option>
                 {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
               </Select>
-              <Select value={form.dobYear} onChange={(e) => set('dobYear', e.target.value)}>
+              <Select className="h-11" value={form.dobYear} onChange={(e) => set('dobYear', e.target.value)}>
                 <option value="">Année</option>
                 {DOB_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
               </Select>
             </div>
-          </Row>
+          </Champ>
+        </div>
+      </Bloc>
 
-          <Row label="Lieu de naissance">
-            <Input placeholder="Lieu de naissance" value={form.birthPlace} onChange={(e) => set('birthPlace', e.target.value)} />
-          </Row>
+      {/* ============================================== 3. le dossier */}
+      <Bloc n={3} icone={IdCard} titre="Dossier administratif" sousTitre="Dates, codes et provenance">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Champ label="Date d'inscription">
+            <Input className="h-11" type="date" value={form.inscriptionDate} onChange={(e) => set('inscriptionDate', e.target.value)} />
+          </Champ>
+          <Champ
+            label="Date d'entrée"
+            aide="C'est la date de RÉFÉRENCE des services financiers : elle décide à partir de quel mois ils sont facturés."
+            accent
+          >
+            <Input className="h-11" type="date" value={entryDefault} onChange={(e) => set('entryDate', e.target.value)} />
+          </Champ>
+          <Champ label="Code Massar">
+            <Input className="h-11" placeholder="Code massar de l'élève" value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} />
+          </Champ>
+          <Champ label="Ancien établissement">
+            <Input className="h-11" placeholder="Ancien établissement de l'élève" value={form.previousSchool} onChange={(e) => set('previousSchool', e.target.value)} />
+          </Champ>
+          <Champ label="Matricule" aide="Généré automatiquement s'il est laissé vide.">
+            <Input className="h-11" placeholder="Auto-généré si vide" value={form.matricule} onChange={(e) => set('matricule', e.target.value)} />
+          </Champ>
+          <Champ label="CIN">
+            <Input className="h-11" placeholder="CIN" value={form.cin} onChange={(e) => set('cin', e.target.value)} />
+          </Champ>
+        </div>
+      </Bloc>
 
-          <Row label="Date d'inscription">
-            <Input type="date" value={form.inscriptionDate} onChange={(e) => set('inscriptionDate', e.target.value)} />
-          </Row>
-
-          <Row label="Date d'entrée">
-            <Input type="date" value={entryDefault} onChange={(e) => set('entryDate', e.target.value)} />
-            <p className="mt-1 text-xs font-semibold text-destructive">Date référence pour appliquer les services financier</p>
-          </Row>
-
-          <Row label="Massar">
-            <Input placeholder="Code massar de l'élève" value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} />
-          </Row>
-
-          <Row label="Ancien établissement">
-            <Input placeholder="ancien établissement de l'étudiant" value={form.previousSchool} onChange={(e) => set('previousSchool', e.target.value)} />
-          </Row>
-
-          <Row label="Matricule">
-            <Input placeholder="Auto-généré si vide" value={form.matricule} onChange={(e) => set('matricule', e.target.value)} />
-          </Row>
-
-          <Row label="CIN">
-            <Input placeholder="CIN" value={form.cin} onChange={(e) => set('cin', e.target.value)} />
-          </Row>
-
-          <Row label="Email">
-            <Input type="email" placeholder="Email" value={form.email} onChange={(e) => set('email', e.target.value)} />
-          </Row>
-
-          <Row label="GSM">
-            <Input placeholder="GSM" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
-          </Row>
-
-          <Row label="Quartier">
-            <Input placeholder="Quartier" value={form.quartier} onChange={(e) => set('quartier', e.target.value)} />
-          </Row>
-
-          <Row label="Adresse">
+      {/* ============================================== 4. le contact */}
+      <Bloc n={4} icone={Contact} titre="Coordonnées" sousTitre="Où joindre la famille">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Champ label="Email">
+              <Input className="h-11" type="email" placeholder="Email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+            </Champ>
+            <Champ label="GSM">
+              <Input className="h-11" placeholder="GSM" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+            </Champ>
+            <Champ label="Quartier">
+              <Input className="h-11" placeholder="Quartier" value={form.quartier} onChange={(e) => set('quartier', e.target.value)} />
+            </Champ>
+          </div>
+          <Champ label="Adresse">
             <textarea
-              className="min-h-[80px] w-full rounded-lg border border-input bg-muted/40 px-3.5 py-2 text-sm transition-colors focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="min-h-[80px] w-full rounded-xl border border-input bg-muted/40 px-3.5 py-2 text-sm transition-colors focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               value={form.address} onChange={(e) => set('address', e.target.value)}
             />
-          </Row>
-
-          <Row label="Photo">
-            <PhotoDrop preview={photoPreview} onFile={onPhoto} onClear={() => { setPhotoFile(null); setPhotoPreview(null); }} />
-          </Row>
-
-          {/* Parent — select an existing one or create a new one */}
-          <div className="border-t pt-5">
-            <h2 className="mb-4 text-base font-semibold text-foreground">Parent / Tuteur</h2>
-            <ParentPicker
-              parent={parent}
-              onPick={(p) => { setParent(p); setNewParent(null); }}
-              onClear={() => setParent(null)}
-              onNew={(np) => { setNewParent(np); setParent(null); }}
-            />
-          </div>
+          </Champ>
         </div>
+      </Bloc>
 
-        <div className="mt-8 flex justify-center">
-          <Button className="rounded-full px-10" onClick={submit} disabled={busy}>
-            {busy ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
+      {/* ============================================== 5. photo + parent */}
+      <Bloc n={5} icone={Camera} titre="Photo" sousTitre="Facultative, ajoutable plus tard">
+        <PhotoDrop preview={photoPreview} onFile={onPhoto} onClear={() => { setPhotoFile(null); setPhotoPreview(null); }} />
+      </Bloc>
+
+      <Bloc n={6} icone={Users} titre="Parent / Tuteur" sousTitre="Rattacher un compte existant, ou en créer un">
+        <ParentPicker
+          parent={parent}
+          onPick={(p) => { setParent(p); setNewParent(null); }}
+          onClear={() => setParent(null)}
+          onNew={(np) => { setNewParent(np); setParent(null); }}
+        />
+      </Bloc>
+
+      {/* ---------------------------------------------- la barre d'action
+          Collée en bas : le formulaire fait deux écrans et demi, et le bouton
+          d'enregistrement ne doit jamais être un endroit où il faut redescendre. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2 text-sm">
+            {manquants.length ? (
+              <>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                  <AlertCircle className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 text-muted-foreground">
+                  Il manque <strong className="text-foreground">{manquants.join(', ')}</strong>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <Check className="h-4 w-4" strokeWidth={3} />
+                </span>
+                <span className="text-muted-foreground">Tout le nécessaire est renseigné</span>
+              </>
+            )}
+          </span>
+
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate('/students')} disabled={busy}>
+              Annuler
+            </Button>
+            <Button size="lg" className="min-w-52" onClick={submit} disabled={busy}>
+              {busy ? 'Enregistrement…' : "Enregistrer l'élève"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** Label (left) + field (right) row. */
-function Row({ label, required, children }) {
+/* ------------------------------------------------------------------ pièces -- */
+
+/** Un bloc numéroté : on sait toujours dans quel tiers du formulaire on est. */
+function Bloc({ n, icone: Icone, titre, sousTitre, children }) {
   return (
-    <div className="grid grid-cols-1 gap-1.5 md:grid-cols-[190px_1fr] md:items-start md:gap-4">
-      <label className="pt-2 text-sm font-medium text-muted-foreground md:text-right">
-        {label} {required && <span className="text-destructive">*</span>}
+    <Card>
+      <CardContent className="p-5">
+        <div className="mb-4 flex items-center gap-3 border-b pb-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground tabular-nums">
+            {n}
+          </span>
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-bold leading-tight">
+              <Icone className="h-4 w-4 text-muted-foreground" /> {titre}
+            </h2>
+            <p className="text-xs text-muted-foreground">{sousTitre}</p>
+          </div>
+        </div>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Un champ.
+ *
+ * `manquant` marque en ambre une obligation encore vide — le même signal que la
+ * barre du bas, pour qu'on retrouve du regard le champ qu'elle nomme.
+ */
+function Champ({ label, requis, manquant, aide, accent, children }) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <label className="flex items-center gap-1.5 text-sm font-medium">
+        {label}
+        {requis && <span className="text-destructive">*</span>}
+        {manquant && (
+          <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+            à remplir
+          </span>
+        )}
       </label>
-      <div>{children}</div>
+      {children}
+      {aide && (
+        <p className={cn('text-xs', accent ? 'font-medium text-amber-700' : 'text-muted-foreground')}>
+          {aide}
+        </p>
+      )}
     </div>
   );
 }
 
 function PhotoDrop({ preview, onFile, onClear }) {
   return (
-    <label className="relative flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-input bg-muted/20 p-6 text-center text-sm text-muted-foreground transition hover:border-primary/40">
+    <label className="relative flex min-h-[150px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-input bg-muted/20 p-6 text-center text-sm text-muted-foreground transition hover:border-primary/40 hover:bg-muted/40">
       {preview ? (
         <>
-          <img src={preview} alt="" className="h-24 w-24 rounded-lg object-cover" />
+          <img src={preview} alt="" className="h-24 w-24 rounded-2xl object-cover" />
+          <span className="text-xs">Cliquez pour remplacer</span>
           <button type="button" onClick={(e) => { e.preventDefault(); onClear(); }}
-            className="absolute right-2 top-2 rounded-full bg-background/80 p-1 hover:bg-background">
+            className="absolute right-2 top-2 rounded-full bg-background/80 p-1.5 transition hover:bg-background">
             <X className="h-4 w-4" />
           </button>
         </>
       ) : (
         <>
           <UploadCloud className="h-8 w-8 text-muted-foreground/70" />
-          <span>Glissez-déposez une image ici ou cliquez</span>
+          <span>Glissez-déposez une image ici, ou cliquez</span>
         </>
       )}
       <input type="file" accept="image/*" className="hidden"
@@ -275,7 +415,7 @@ function PhotoDrop({ preview, onFile, onClear }) {
   );
 }
 
-/** Pick an existing parent (search) or fill in a new one. */
+/** Choisir un parent existant (recherche) ou en saisir un nouveau. */
 function ParentPicker({ parent, onPick, onClear, onNew }) {
   const [q, setQ] = useState('');
   const [mode, setMode] = useState('search'); // 'search' | 'new'
@@ -294,63 +434,78 @@ function ParentPicker({ parent, onPick, onClear, onNew }) {
 
   if (parent) {
     return (
-      <div className="flex items-center justify-between rounded-lg border bg-primary/5 px-4 py-3">
-        <div className="flex items-center gap-2 text-sm">
-          <Check className="h-4 w-4 text-primary" />
-          <span className="font-medium">{parent.label}</span>
-          <span className="text-muted-foreground">(parent existant)</span>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5 text-sm">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <Check className="h-4 w-4" strokeWidth={3} />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-semibold text-emerald-900">{parent.label}</span>
+            <span className="text-xs text-emerald-800">Parent existant — sera rattaché à l'élève</span>
+          </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClear}>Changer</Button>
+        <Button variant="outline" size="sm" onClick={onClear}>Changer</Button>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <Button type="button" variant={mode === 'search' ? 'default' : 'outline'} size="sm" onClick={() => setMode('search')}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant={mode === 'search' ? 'default' : 'outline'} onClick={() => setMode('search')}>
           <Search className="h-4 w-4" /> Parent existant
         </Button>
-        <Button type="button" variant={mode === 'new' ? 'default' : 'outline'} size="sm" onClick={() => { setMode('new'); onNew(np); }}>
+        <Button type="button" variant={mode === 'new' ? 'default' : 'outline'} onClick={() => { setMode('new'); onNew(np); }}>
           <UserPlus className="h-4 w-4" /> Nouveau parent
         </Button>
       </div>
 
       {mode === 'search' ? (
-        <div className="md:grid md:grid-cols-[190px_1fr] md:gap-4">
-          <div />
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Rechercher un parent (nom, téléphone…)"
-              value={q} onChange={(e) => setQ(e.target.value)} />
-            {results?.length > 0 && (
-              <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border bg-card shadow-sm">
-                {results.map((p) => (
-                  <button key={p.id} type="button"
-                    onClick={() => onPick({ id: p.id, label: `${p.lastName ?? ''} ${p.firstName ?? ''}`.trim() || p.phone })}
-                    className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted">
-                    <span className="font-medium">{`${p.lastName ?? ''} ${p.firstName ?? ''}`.trim() || '—'}</span>
-                    <span className="text-xs text-muted-foreground">{p.phone || p.email || ''}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {q.trim().length >= 1 && results?.length === 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">Aucun parent trouvé — créez-en un nouveau.</p>
-            )}
-          </div>
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-11 pl-10"
+            placeholder="Rechercher un parent (nom, téléphone…)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {results?.length > 0 && (
+            <div className="mt-1.5 max-h-56 overflow-y-auto rounded-2xl border bg-card shadow-sm">
+              {results.map((p) => (
+                <button key={p.id} type="button"
+                  onClick={() => onPick({ id: p.id, label: `${p.lastName ?? ''} ${p.firstName ?? ''}`.trim() || p.phone })}
+                  className="flex w-full items-center justify-between gap-3 border-b px-3.5 py-2.5 text-left text-sm transition last:border-0 hover:bg-muted">
+                  <span className="truncate font-semibold">{`${p.lastName ?? ''} ${p.firstName ?? ''}`.trim() || '—'}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{p.phone || p.email || ''}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {q.trim().length >= 1 && results?.length === 0 && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Aucun parent ne porte ce nom ni ce numéro — passez à « Nouveau parent ».
+            </p>
+          )}
         </div>
       ) : (
-        <div className="space-y-3">
-          <Row label="Nom du parent">
-            <div className="grid grid-cols-2 gap-3">
-              <Input placeholder="Nom" value={np.lastName} onChange={(e) => setField('lastName', e.target.value)} />
-              <Input placeholder="Prénom" value={np.firstName} onChange={(e) => setField('firstName', e.target.value)} />
-            </div>
-          </Row>
-          <Row label="GSM"><Input placeholder="GSM" value={np.phone} onChange={(e) => setField('phone', e.target.value)} /></Row>
-          <Row label="Email"><Input type="email" placeholder="Email" value={np.email} onChange={(e) => setField('email', e.target.value)} /></Row>
-          <Row label="Adresse"><Input placeholder="Adresse" value={np.address} onChange={(e) => setField('address', e.target.value)} /></Row>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Champ label="Nom du parent">
+            <Input className="h-11" placeholder="Nom" value={np.lastName} onChange={(e) => setField('lastName', e.target.value)} />
+          </Champ>
+          <Champ label="Prénom du parent">
+            <Input className="h-11" placeholder="Prénom" value={np.firstName} onChange={(e) => setField('firstName', e.target.value)} />
+          </Champ>
+          <Champ label="GSM">
+            <Input className="h-11" placeholder="GSM" value={np.phone} onChange={(e) => setField('phone', e.target.value)} />
+          </Champ>
+          <Champ label="Email">
+            <Input className="h-11" type="email" placeholder="Email" value={np.email} onChange={(e) => setField('email', e.target.value)} />
+          </Champ>
+          <div className="sm:col-span-2">
+            <Champ label="Adresse">
+              <Input className="h-11" placeholder="Adresse" value={np.address} onChange={(e) => setField('address', e.target.value)} />
+            </Champ>
+          </div>
         </div>
       )}
     </div>

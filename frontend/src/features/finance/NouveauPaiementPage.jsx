@@ -263,21 +263,49 @@ export default function NouveauPaiementPage() {
   const progress = pctOf(p.totals.paid, p.totals.total);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Nouveau paiement</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Encaissez la facture d'inscription et les mois de scolarité en une seule opération.
-          </p>
+    // Le pied de page collant, sur mobile, se superpose au bas de la page :
+    // on lui réserve la place plutôt que de lui laisser masquer un montant.
+    <div className="space-y-5 pb-24 lg:pb-0">
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <Wallet className="h-4 w-4" /> Encaissement
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                Nouveau paiement
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm opacity-90">
+                Encaissez la facture d'inscription et les mois de scolarité en une seule opération.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="border-white/30 bg-white/15 text-primary-foreground hover:bg-white/25 hover:text-primary-foreground"
+              onClick={() => navigate('/finance/encaissements')}
+            >
+              <Receipt className="h-4 w-4" /> Voir les encaissements
+            </Button>
+          </div>
+
+          {/* Le reste à encaisser, dans le bandeau : c'est la somme que le clerc
+              annonce au parent, et elle ne doit pas se chercher plus bas.
+              `balance` et non `totals.balance` — c'est le chiffre qui inclut la
+              facture d'inscription, celui-là même que le bouton encaisse. */}
+          {(p.family ? p.familyKey : p.inscriptionId) && !p.isLoading && !p.loadingFamily && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-75">
+                Reste à encaisser
+              </p>
+              <p className="text-3xl font-bold leading-none tabular-nums">{money(p.balance)}</p>
+            </div>
+          )}
         </div>
-        <Button variant="outline" onClick={() => navigate('/finance/encaissements')}>
-          <Receipt className="h-4 w-4" /> Voir les encaissements
-        </Button>
-      </div>
+      </Card>
 
       {/* Qui paie — le TYPE d'abord, il décide de ce qu'on cherche ensuite. */}
-      <Card>
+      <Card className="rounded-2xl">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="grid grid-cols-2 gap-2 sm:w-[26rem]">
@@ -340,27 +368,28 @@ export default function NouveauPaiementPage() {
       </Card>
 
       {(p.family ? !p.familyKey : !p.inscriptionId) ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Wallet className="h-5 w-5" />
-            </span>
-            <p className="text-sm font-medium">
+        <Card className="rounded-2xl">
+          <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+            <Wallet className="h-10 w-10 opacity-40" />
+            <p className="text-base font-semibold">
               {p.family ? 'Choisissez une famille pour commencer' : 'Choisissez un élève pour commencer'}
             </p>
-            <p className="max-w-sm text-xs text-muted-foreground">
+            <p className="max-w-lg text-sm text-muted-foreground">
               Seuls les dossiers déjà facturés apparaissent : la scolarité s'encaisse une fois
               la facture d'inscription générée.
             </p>
           </CardContent>
         </Card>
       ) : p.isLoading || p.loadingFamily ? (
-        <p className="text-sm text-muted-foreground">Chargement de l'échéancier…</p>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="h-96 animate-pulse rounded-2xl bg-muted/60" />
+          <div className="h-72 animate-pulse rounded-2xl bg-muted/60" />
+        </div>
       ) : (
         <>
           {/* L'élève et où il en est. */}
           {chosen && !p.family && (
-            <Card>
+            <Card className="rounded-2xl">
               <CardContent className="flex flex-wrap items-center gap-4 p-4">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                   {`${chosen.lastName?.[0] ?? ''}${chosen.firstName?.[0] ?? ''}`.toUpperCase()}
@@ -391,13 +420,13 @@ export default function NouveauPaiementPage() {
                   <div className="flex items-baseline justify-between gap-3 text-xs">
                     <span className="text-muted-foreground">Scolarité de l'année</span>
                     <span className="tabular-nums">
-                      <span className="font-semibold text-green-700">{money(p.totals.paid)}</span>
+                      <span className="font-bold text-emerald-700">{money(p.totals.paid)}</span>
                       <span className="text-muted-foreground"> / {money(p.totals.total)}</span>
                     </span>
                   </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-green-600 transition-all"
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -411,7 +440,7 @@ export default function NouveauPaiementPage() {
 
           {/* La famille et où elle en est. */}
           {p.family && household && (
-            <Card>
+            <Card className="rounded-2xl">
               <CardContent className="flex flex-wrap items-center gap-4 p-4">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Users className="h-5 w-5" />
@@ -430,13 +459,13 @@ export default function NouveauPaiementPage() {
                   <div className="flex items-baseline justify-between gap-3 text-xs">
                     <span className="text-muted-foreground">Scolarité + frais</span>
                     <span className="tabular-nums">
-                      <span className="font-semibold text-green-700">{money(p.totals.paid)}</span>
+                      <span className="font-bold text-emerald-700">{money(p.totals.paid)}</span>
                       <span className="text-muted-foreground"> / {money(p.totals.total)}</span>
                     </span>
                   </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-green-600 transition-all"
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                       style={{ width: `${pctOf(p.totals.paid, p.totals.total)}%` }}
                     />
                   </div>
@@ -450,7 +479,7 @@ export default function NouveauPaiementPage() {
 
           {/* Quels enfants la famille règle. */}
           {p.family && (
-            <Card>
+            <Card className="rounded-2xl">
               <CardContent className="flex flex-wrap items-center gap-2 p-4">
                 <Label className="text-xs text-muted-foreground">Enfants :</Label>
                 {p.siblings.map((d, i) => {
@@ -489,20 +518,28 @@ export default function NouveauPaiementPage() {
           )}
 
           {!p.due.length ? (
-            <Card>
-              <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                {p.family
-                  ? 'Aucune échéance à régler pour ces enfants — leur scolarité est à jour.'
-                  : 'Ce dossier est entièrement réglé : ni facture ni échéance en attente.'}
+            <Card className="rounded-2xl">
+              <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <Check className="h-6 w-6" strokeWidth={3} />
+                </span>
+                <p className="text-base font-semibold">
+                  {p.family ? 'Cette famille est à jour' : 'Ce dossier est entièrement réglé'}
+                </p>
+                <p className="max-w-lg text-sm text-muted-foreground">
+                  {p.family
+                    ? "Aucune échéance n'est due pour les enfants cochés — décochez-en un, ou choisissez une autre famille."
+                    : "Ni facture ni échéance en attente : il n'y a rien à encaisser sur ce dossier."}
+                </p>
               </CardContent>
             </Card>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
               {/* ÉTAT DE PAIEMENT */}
-              <Card className="overflow-hidden">
+              <Card className="overflow-hidden rounded-2xl">
                 <CardContent className="p-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
-                    <h2 className="text-sm font-semibold">État de paiement</h2>
+                    <h2 className="text-sm font-bold uppercase tracking-wide">État de paiement</h2>
                     <div className="flex flex-wrap items-center gap-1">
                       {p.duePeriods.length > 1 && (
                         <>
@@ -619,10 +656,12 @@ export default function NouveauPaiementPage() {
 
               {/* DÉTAILS DU PAIEMENT */}
               <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
-                <Card>
+                <Card className="rounded-2xl">
                   <CardContent className="space-y-4 p-4">
                     <div>
                       <Label className="text-xs text-muted-foreground">Montant encaissé</Label>
+                      {/* Le champ le plus gros de l'écran : c'est la somme qu'on
+                          relit à voix haute devant le parent avant de valider. */}
                       <div className="relative mt-1.5">
                         <Input
                           type="number"
@@ -630,11 +669,11 @@ export default function NouveauPaiementPage() {
                           inputMode="decimal"
                           placeholder="0"
                           disabled={!canWrite}
-                          className="h-14 border-primary/25 pr-12 text-2xl font-bold tabular-nums"
+                          className="h-16 border-primary/25 pr-14 text-3xl font-bold tabular-nums"
                           value={p.amount}
                           onChange={(e) => p.setAmount(e.target.value)}
                         />
-                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">
+                        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-base font-bold text-muted-foreground">
                           DH
                         </span>
                       </div>
@@ -648,6 +687,7 @@ export default function NouveauPaiementPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Mode de paiement</Label>
                       <Select
+                        className="h-11"
                         value={p.method}
                         disabled={!canWrite}
                         onChange={(e) => p.setMethod(e.target.value)}
@@ -662,6 +702,7 @@ export default function NouveauPaiementPage() {
                       <div className="space-y-1">
                         <Label className="text-xs">Référence</Label>
                         <Input
+                          className="h-11"
                           value={p.reference}
                           disabled={!canWrite}
                           onChange={(e) => p.setReference(e.target.value)}
@@ -674,6 +715,7 @@ export default function NouveauPaiementPage() {
                       <div className="space-y-1">
                         <Label className="text-xs">Remarques</Label>
                         <Input
+                          className="h-11"
                           value={p.note}
                           disabled={!canWrite}
                           onChange={(e) => p.setNote(e.target.value)}
@@ -717,7 +759,7 @@ export default function NouveauPaiementPage() {
                         fois la banque constatée. Le dire avant le clic, pas
                         après — le clerc annonce au parent ce qui va se passer. */}
                     {deferred && (
-                      <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
                         <Clock className="mt-0.5 h-4 w-4 shrink-0" />
                         <div>
                           <p className="font-semibold">
@@ -758,6 +800,34 @@ export default function NouveauPaiementPage() {
             </div>
           )}
         </>
+      )}
+
+      {/* ------------------------------------------- la barre d'encaissement
+          Sur un écran étroit, le panneau de droite passe SOUS l'état de
+          paiement : sur une famille de quatre enfants et dix mois, le bouton se
+          retrouve à deux écrans du montant qu'on vient de taper. La barre
+          collée en bas le ramène sous le pouce. Même `p.submit`, mêmes gardes —
+          seulement un second accès au même geste, et jamais sur grand écran, où
+          le panneau reste visible tout seul. */}
+      {canWrite
+        && p.due.length > 0
+        && (p.family ? p.familyKey : p.inscriptionId)
+        && !p.isLoading
+        && !p.loadingFamily && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block text-xs text-muted-foreground">Reste à encaisser</span>
+              <span className="block text-lg font-bold tabular-nums">{money(p.balance)}</span>
+            </span>
+            <Button size="lg" className="min-w-44" onClick={p.submit} disabled={!p.canSubmit}>
+              {deferred ? <FileClock className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
+              {p.pending
+                ? 'Enregistrement…'
+                : `${deferred ? 'Enregistrer' : 'Encaisser'}${p.value > 0 ? ` ${money(p.value)}` : ''}`}
+            </Button>
+          </div>
+        </div>
       )}
 
       {/* Le reçu, ouvert dès que l'argent est enregistré. */}
@@ -801,8 +871,10 @@ function StatementRow({
           nested ? 'h-4 w-4' : 'h-[18px] w-[18px]',
           selected
             ? 'border-primary bg-primary text-primary-foreground'
+            // Soldé : aplat plein, comme partout ailleurs. En vert pâle, la
+            // ligne réglée se confondait avec une ligne simplement grisée.
             : done
-              ? 'border-green-600/40 bg-green-100 text-green-700'
+              ? 'border-emerald-600 bg-emerald-600 text-white'
               : 'border-border bg-card'
         )}
       >
@@ -824,12 +896,28 @@ function StatementRow({
           </span>
           {prepaid && <Badge variant="secondary">sur facture</Badge>}
           {/* La date limite du mois : c'est la question que le parent pose au
-              comptoir, et « septembre 2026 » n'y répond pas. */}
-          {due && <Badge variant={overdue ? 'warning' : 'muted'}>{due}</Badge>}
+              comptoir, et « septembre 2026 » n'y répond pas. En RETARD, elle
+              passe en aplat rouge — un mois dépassé n'est pas une nuance
+              d'ambre, c'est ce qu'on réclame en premier. */}
+          {due && (
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold',
+                overdue ? 'bg-red-600 text-white' : 'bg-muted text-muted-foreground'
+              )}
+            >
+              {due}
+            </span>
+          )}
           {cover && (
-            <Badge variant={cover === 'full' ? 'success' : 'warning'}>
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-bold text-white',
+                cover === 'full' ? 'bg-emerald-600' : 'bg-amber-500'
+              )}
+            >
               {cover === 'full' ? 'couvert' : 'partiel'}
-            </Badge>
+            </span>
           )}
         </span>
         {sub && (
@@ -837,18 +925,21 @@ function StatementRow({
         )}
       </span>
 
-      <span className="w-24 shrink-0 text-right">
+      {/* Le MONTANT d'abord, le pourcentage ensuite : au comptoir on annonce des
+          dirhams, pas des pourcentages — et c'est le reste dû qui se recopie sur
+          le reçu. L'ordre inverse faisait lire « 40 % » là où il fallait lire
+          « reste 1 800 DH ». */}
+      <span className="w-28 shrink-0 text-right">
         <span
           className={cn(
-            'text-sm font-semibold tabular-nums',
-            done ? 'text-green-700' : pct > 0 ? 'text-amber-600' : 'text-muted-foreground'
+            'block font-bold tabular-nums',
+            deep ? 'text-xs' : 'text-sm',
+            done ? 'text-emerald-700' : rest > 0 ? 'text-amber-700' : 'text-foreground'
           )}
         >
-          {pct} %
-        </span>
-        <span className="block text-xs text-muted-foreground tabular-nums">
           {done ? money(amount) : `reste ${money(rest)}`}
         </span>
+        <span className="block text-xs text-muted-foreground tabular-nums">{pct} % réglé</span>
       </span>
     </button>
   );

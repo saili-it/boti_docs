@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ShieldCheck, Save, Crown, Search, RotateCcw, Info } from 'lucide-react';
+import { ShieldCheck, Save, Crown, Search, SearchX, RotateCcw, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -57,11 +57,18 @@ const ECRANS_DE = ECRANS_PAR_PERMISSION.reduce((acc, e) => {
   return acc;
 }, {});
 
+/**
+ * L'échelle telle qu'on la RÈGLE, avec la couleur de l'aplat qui la marque.
+ *
+ * La couleur monte avec le pouvoir : neutre, bleu, ambre, rouge. Relire les
+ * accès d'un rôle, c'est chercher ce qui va trop loin — et une teinte qui
+ * s'assombrit le montre avant qu'on ait lu un seul libellé.
+ */
 const LEVELS = [
-  { code: 'none', label: 'Aucun', hint: "Le module n'apparaît pas." },
-  { code: 'read', label: 'Consulter', hint: 'Voir, sans rien changer.' },
-  { code: 'write', label: 'Modifier', hint: 'Créer et modifier.' },
-  { code: 'delete', label: 'Supprimer', hint: 'Modifier et supprimer.' },
+  { code: 'none', label: 'Aucun', hint: "Le module n'apparaît pas.", actif: 'bg-muted-foreground text-white' },
+  { code: 'read', label: 'Consulter', hint: 'Voir, sans rien changer.', actif: 'bg-sky-600 text-white' },
+  { code: 'write', label: 'Modifier', hint: 'Créer et modifier.', actif: 'bg-amber-500 text-white' },
+  { code: 'delete', label: 'Supprimer', hint: 'Modifier et supprimer.', actif: 'bg-red-600 text-white' },
 ];
 
 /** Le niveau atteint par un module, d'après les permissions cochées. */
@@ -146,10 +153,19 @@ export default function RolesPage() {
   );
 
   if (loadingCatalog || loadingRoles) {
+    // Le squelette reprend la forme finale — la liste à gauche, le panneau à
+    // droite : l'écran ne se réorganise pas sous les yeux à l'arrivée des données.
     return (
-      <div className="space-y-3">
-        <div className="h-7 w-48 animate-pulse rounded bg-muted" />
-        <div className="h-64 animate-pulse rounded-lg bg-muted" />
+      <div className="space-y-5">
+        <div className="h-28 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_1fr]">
+          <div className="space-y-1.5">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-14 animate-pulse rounded-2xl bg-muted/60" />
+            ))}
+          </div>
+          <div className="h-96 animate-pulse rounded-2xl bg-muted/60" />
+        </div>
       </div>
     );
   }
@@ -234,13 +250,34 @@ export default function RolesPage() {
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-muted-foreground">
-        Ces accès s'appliquent à{' '}
-        <span className="font-medium text-foreground">{activeSchool || 'l’établissement actuel'}</span>.
-        Changez d'établissement pour en régler un autre.
-      </p>
+      {/* ================================================== l'en-tête de l'écran */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <ShieldCheck className="h-4 w-4" /> Rôles &amp; accès
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                {activeSchool || 'Établissement actuel'}
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                <strong className="text-base tabular-nums">{roles.length}</strong> rôle
+                {roles.length > 1 ? 's' : ''} · <span className="tabular-nums">{catalog.length}</span> modules
+                {' · '}<span className="tabular-nums">{totalPerms}</span> droits réglables
+              </p>
+            </div>
+            {/* La portée, dans l'en-tête et pas en note : régler les accès du
+                mauvais établissement ne se voit qu'une fois enregistré. */}
+            <p className="max-w-xs rounded-2xl bg-white/15 px-4 py-2.5 text-xs leading-relaxed">
+              Ces accès ne valent que pour cet établissement. Changez d’établissement pour en
+              régler un autre.
+            </p>
+          </div>
+        </div>
+      </Card>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_1fr]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_1fr]">
         {/* Les rôles */}
         <div className="space-y-1.5">
           {roles.map((r) => {
@@ -254,25 +291,27 @@ export default function RolesPage() {
                 key={r.id}
                 onClick={() => setSelectedId(r.id)}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                  'flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition',
                   active
-                    ? 'border-brand bg-brand/5 ring-1 ring-brand/30'
-                    : 'border-transparent hover:bg-muted/50'
+                    ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/25'
+                    : 'border-transparent hover:-translate-y-0.5 hover:border-border hover:bg-card hover:shadow-sm'
                 )}
               >
                 <span
                   className={cn(
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
-                    active ? 'bg-brand text-white' : 'bg-muted text-muted-foreground'
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                    wild ? 'bg-amber-500 text-white'
+                      : active ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted text-muted-foreground'
                   )}
                 >
                   {wild ? <Crown className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{r.label}</span>
+                  <span className="block truncate text-sm font-semibold">{r.label}</span>
                   {/* Un nombre de modules se comprend ; « 47 / 109 permissions »
                       ne dit rien à personne. */}
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs text-muted-foreground tabular-nums">
                     {wild ? 'Tout le produit' : `${ouverts} module${ouverts > 1 ? 's' : ''}`}
                   </span>
                 </span>
@@ -284,36 +323,48 @@ export default function RolesPage() {
         {/* Les accès du rôle choisi */}
         {!selected ? (
           <Card>
-            <CardContent className="py-16 text-center text-sm text-muted-foreground">
-              Choisissez un rôle.
+            <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+              <ShieldCheck className="h-10 w-10 opacity-40" />
+              <p className="text-base font-semibold">Aucun rôle choisi</p>
+              <p className="max-w-lg text-sm text-muted-foreground">
+                Les accès se règlent rôle par rôle : choisissez-en un à gauche pour voir ce qu’il
+                ouvre.
+              </p>
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-              <div className="flex items-center gap-3">
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/25 px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
                 <span
                   className={cn(
-                    'flex h-9 w-9 items-center justify-center rounded-md',
-                    isWildcard ? 'bg-brand-yellow/20 text-yellow-700' : 'bg-brand/10 text-brand'
+                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white',
+                    isWildcard ? 'bg-amber-500' : 'bg-primary'
                   )}
                 >
                   {isWildcard ? <Crown className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
                 </span>
-                <div>
-                  <div className="font-semibold leading-tight">{selected.label}</div>
+                <div className="min-w-0">
+                  <div className="truncate text-lg font-bold leading-tight">{selected.label}</div>
                   <div className="text-xs text-muted-foreground">{summary()}</div>
                 </div>
               </div>
-              {selected.isSystem && <Badge variant="muted">rôle système</Badge>}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Deux avertissements qui expliquent l'absence de gestes plus
+                    bas — sans eux, on cherche pourquoi rien ne réagit. */}
+                {selected.isSystem && <Badge variant="muted">rôle système</Badge>}
+                {!canWrite && <Badge variant="muted">lecture seule</Badge>}
+              </div>
             </div>
 
             {isWildcard ? (
               <CardContent className="p-5">
-                <div className="flex items-start gap-3 rounded-xl bg-brand-yellow/10 p-4 text-sm">
-                  <Crown className="mt-0.5 h-5 w-5 shrink-0 text-yellow-600" />
+                <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                    <Crown className="h-5 w-5" />
+                  </span>
                   <div>
-                    <span className="font-medium">Accès complet.</span> Ce rôle détient tout et ne
+                    <span className="font-bold">Accès complet.</span> Ce rôle détient tout et ne
                     se restreint pas ici — c'est ce qui garantit qu'un établissement ne peut pas se
                     verrouiller lui-même dehors.
                   </div>
@@ -322,10 +373,10 @@ export default function RolesPage() {
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-                  <div className="relative w-full max-w-xs">
+                  <div className="relative w-full min-w-56 max-w-xs flex-1">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="pl-9"
+                      className="h-11 pl-9"
                       placeholder="Chercher un module ou un droit…"
                       value={q}
                       onChange={(e) => setQ(e.target.value)}
@@ -342,11 +393,11 @@ export default function RolesPage() {
                 <CardContent className="space-y-6 p-5">
                   {grouped.map((section) => (
                     <div key={section.code}>
-                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                        <div>
-                          <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
+                      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2 border-l-4 border-primary/30 pl-3">
+                        <div className="min-w-0">
+                          <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-bold uppercase tracking-wide">
                             {section.label}
-                            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                            <span className="text-xs font-normal normal-case tracking-normal text-muted-foreground tabular-nums">
                               {section.groups.length} module{section.groups.length > 1 ? 's' : ''}
                               {' · '}
                               {section.groups.reduce((n, g) => n + g.actions.length, 0)} droits
@@ -355,19 +406,19 @@ export default function RolesPage() {
                           <p className="text-xs text-muted-foreground">{section.hint}</p>
                         </div>
                         {editable && (
-                          <div className="flex gap-1.5 text-xs">
+                          <div className="flex shrink-0 gap-1.5 text-xs">
                             <button
                               type="button"
                               onClick={() => setSectionLevel(section.groups, 'none')}
-                              className="text-muted-foreground transition-colors hover:text-foreground"
+                              className="rounded-full px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                               tout fermer
                             </button>
-                            <span className="text-border">·</span>
+                            <span className="self-center text-border">·</span>
                             <button
                               type="button"
                               onClick={() => setSectionLevel(section.groups, 'read')}
-                              className="text-muted-foreground transition-colors hover:text-foreground"
+                              className="rounded-full px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                               tout en consultation
                             </button>
@@ -375,7 +426,7 @@ export default function RolesPage() {
                         )}
                       </div>
 
-                      <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+                      <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 shadow-sm">
                         {section.groups.map((group) => {
                           const level = levelOf(group, draft);
                           const extras = extrasOf(group);
@@ -383,11 +434,20 @@ export default function RolesPage() {
                             (l) => l.code === 'none' || group.actions.includes(l.code)
                           );
                           return (
-                            <div key={group.resource} className="p-3">
+                            <div
+                              key={group.resource}
+                              className={cn(
+                                'p-3.5 transition-colors',
+                                level === 'none' ? 'bg-muted/20' : 'bg-card'
+                              )}
+                            >
                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 text-sm font-medium">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                                     {group.label}
+                                    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+                                      {group.resource}
+                                    </code>
                                     {/* Le module n'existe pas encore : cocher
                                         n'ouvre aucun écran. Le dire évite
                                         d'accorder un accès qu'on croit donner. */}
@@ -415,7 +475,7 @@ export default function RolesPage() {
                                   )}
                                 </div>
 
-                                <div className="inline-flex rounded-lg border border-border/60 bg-muted/40 p-0.5">
+                                <div className="inline-flex shrink-0 gap-0.5 rounded-xl border border-border/60 bg-muted/50 p-1">
                                   {choices.map((l) => (
                                     <button
                                       key={l.code}
@@ -424,10 +484,10 @@ export default function RolesPage() {
                                       title={l.hint}
                                       onClick={() => setLevel(group, l.code)}
                                       className={cn(
-                                        'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                                        'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
                                         level === l.code
-                                          ? 'bg-card text-foreground shadow-sm'
-                                          : 'text-muted-foreground hover:text-foreground',
+                                          ? cn(l.actif, 'shadow-sm')
+                                          : 'text-muted-foreground hover:bg-background hover:text-foreground',
                                         !editable && 'cursor-not-allowed opacity-60'
                                       )}
                                     >
@@ -440,7 +500,10 @@ export default function RolesPage() {
                               {/* Les privilèges particuliers : jamais des degrés,
                                   toujours accompagnés de ce qu'ils autorisent. */}
                               {extras.length > 0 && (
-                                <div className="mt-3 space-y-2 rounded-lg bg-muted/30 p-3">
+                                <div className="mt-3 space-y-2 rounded-xl border border-border/60 bg-muted/40 p-3">
+                                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                                    Privilèges particuliers
+                                  </p>
                                   {level === 'none' && (
                                     <p className="text-[11px] text-muted-foreground">
                                       Cocher un privilège ouvrira aussi la consultation du module :
@@ -461,7 +524,9 @@ export default function RolesPage() {
                                       <label
                                         key={a}
                                         className={cn(
-                                          'flex cursor-pointer items-start gap-2.5',
+                                          'flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 transition-colors',
+                                          on && 'bg-background',
+                                          editable && 'hover:bg-background',
                                           !editable && 'cursor-not-allowed opacity-70'
                                         )}
                                       >
@@ -496,9 +561,14 @@ export default function RolesPage() {
                   ))}
 
                   {!grouped.length && (
-                    <p className="py-8 text-center text-sm text-muted-foreground">
-                      Aucun module ne correspond à « {q} ».
-                    </p>
+                    <div className="flex flex-col items-center gap-2.5 py-12 text-center">
+                      <SearchX className="h-10 w-10 opacity-40" />
+                      <p className="text-base font-semibold">Aucun module ne correspond à « {q} »</p>
+                      <p className="max-w-lg text-sm text-muted-foreground">
+                        La recherche porte sur le nom du module et sur le code du droit
+                        (« finance:validate »). Videz-la pour retrouver les {catalog.length} modules.
+                      </p>
+                    </div>
                   )}
 
                   <p className="flex items-start gap-2 text-xs text-muted-foreground">
@@ -509,17 +579,38 @@ export default function RolesPage() {
                   </p>
                 </CardContent>
 
+                {/* La barre d'enregistrement COLLE en bas : sur dix-neuf modules
+                    déroulés, le bouton serait sinon hors de l'écran au moment
+                    exact où l'on finit de régler — et une modification non
+                    enregistrée ne se voit qu'au retour, quand elle a disparu. */}
                 {canWrite && (
-                  <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
-                    {dirty && (
-                      <Button variant="ghost" size="sm" onClick={reset} disabled={save.isPending}>
-                        <RotateCcw className="h-4 w-4" /> Annuler
-                      </Button>
+                  <div
+                    className={cn(
+                      'sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 backdrop-blur transition-colors',
+                      dirty ? 'bg-amber-50/95' : 'bg-card/95'
                     )}
-                    <Button onClick={onSave} disabled={!dirty || save.isPending}>
-                      <Save className="h-4 w-4" />
-                      {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
-                    </Button>
+                  >
+                    <span className="text-xs font-medium">
+                      {dirty ? (
+                        <span className="flex items-center gap-2 text-amber-900">
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                          Modifications non enregistrées
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Accès à jour</span>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {dirty && (
+                        <Button variant="ghost" size="sm" onClick={reset} disabled={save.isPending}>
+                          <RotateCcw className="h-4 w-4" /> Annuler
+                        </Button>
+                      )}
+                      <Button onClick={onSave} disabled={!dirty || save.isPending}>
+                        <Save className="h-4 w-4" />
+                        {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+                      </Button>
+                    </div>
                   </div>
                 )}
               </>

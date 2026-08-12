@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import ResourcePage from '@/components/resource/ResourcePage';
+import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,24 +10,51 @@ import { schoolsResource, groupsResource } from '@/lib/resources';
 import { toast } from '@/stores/toast.store';
 import { schoolSchema as schema } from './structure.schemas';
 
-// Human labels for the dependent counts shown in the cascade-delete warning.
+/**
+ * Human labels for the dependent counts shown in the cascade-delete warning.
+ *
+ * Singulier ET pluriel : la liste annonçait « 1 sites », et une phrase mal
+ * accordée dans un avertissement de suppression définitive fait douter du
+ * reste du décompte — c'est le moment où l'on a le plus besoin d'y croire.
+ */
 const DEP_LABELS = {
-  sites: 'sites',
-  classes: 'classes',
-  academicYears: 'années scolaires',
-  students: 'élèves',
-  employees: 'employés',
-  users: 'utilisateurs',
-  inscriptions: 'inscriptions',
-  preinscriptions: 'préinscriptions',
-  bankAccounts: 'comptes bancaires',
+  sites: ['site', 'sites'],
+  classes: ['classe', 'classes'],
+  academicYears: ['année scolaire', 'années scolaires'],
+  students: ['élève', 'élèves'],
+  employees: ['employé', 'employés'],
+  users: ['utilisateur', 'utilisateurs'],
+  inscriptions: ['inscription', 'inscriptions'],
+  preinscriptions: ['préinscription', 'préinscriptions'],
+  bankAccounts: ['compte bancaire', 'comptes bancaires'],
 };
 
+const vide = <span className="text-muted-foreground">—</span>;
+
 const columns = [
-  { key: 'name', label: 'Titre' },
-  { key: 'nAutorisation', label: 'N° autorisation', render: (r) => r.nAutorisation || '----' },
-  { key: 'ville', label: 'Ville', render: (r) => r.ville || '—' },
-  { key: 'sites', label: 'Sites/Bâtiments', render: (r) => `${r._count?.sites ?? 0} Sites` },
+  { key: 'name', label: 'Titre', render: (r) => <span className="font-semibold">{r.name}</span> },
+  {
+    key: 'nAutorisation',
+    label: 'N° autorisation',
+    // « ---- » ressemblait à une valeur saisie. Le tiret cadratin des autres
+    // écrans dit « rien », et le dit partout de la même façon.
+    render: (r) => (r.nAutorisation
+      ? <span className="whitespace-nowrap font-mono text-xs font-semibold">{r.nAutorisation}</span>
+      : vide),
+  },
+  { key: 'ville', label: 'Ville', render: (r) => r.ville || vide },
+  {
+    key: 'sites',
+    label: 'Sites/Bâtiments',
+    render: (r) => {
+      const n = r._count?.sites ?? 0;
+      return (
+        <Badge variant={n > 0 ? 'secondary' : 'muted'} className="tabular-nums">
+          {n} site{n > 1 ? 's' : ''}
+        </Badge>
+      );
+    },
+  },
 ];
 
 export default function SchoolsPage() {
@@ -87,14 +116,17 @@ export default function SchoolsPage() {
   const blockers = warn
     ? Object.entries(warn.counts)
         .filter(([, n]) => n > 0)
-        .map(([k, n]) => `${n} ${DEP_LABELS[k] ?? k}`)
+        // Trié du plus lourd au plus léger : « 412 élèves » doit arriver avant
+        // « 2 comptes bancaires », c'est lui qui doit faire hésiter.
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => ({ key: k, n, label: (DEP_LABELS[k] ?? [k, k])[n > 1 ? 1 : 0] }))
     : [];
 
   return (
     <>
       <ResourcePage
         title="Établissements du groupe"
-        description="Établissements — chacun appartient à un groupe et peut comporter plusieurs sites."
+        description="Chaque établissement appartient à un groupe et porte ses propres années scolaires, ses classes et ses élèves. C'est lui que le sélecteur du bandeau fait basculer."
         resource={schoolsResource}
         schema={schema}
         columns={columns}
@@ -129,11 +161,22 @@ export default function SchoolsPage() {
           title={`Supprimer « ${warn?.school?.name} » et toutes ses données ?`}
           description="Cet établissement n'est pas vide. Le supprimer effacera définitivement tout ce qui est listé ci-dessous. Cette action est irréversible."
         />
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
-          <p className="mb-2 font-medium text-destructive">Les éléments suivants seront supprimés :</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+        {/* Le décompte en puces chiffrées plutôt qu'en liste à points : ce qui
+            doit arrêter la main, c'est le NOMBRE, et un nombre noyé dans une
+            phrase se survole. */}
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
+          <p className="mb-3 flex items-center gap-2 text-sm font-bold text-destructive">
+            <AlertTriangle className="h-4 w-4" /> Seront définitivement supprimés
+          </p>
+          <ul className="flex flex-wrap gap-2">
             {blockers.map((b) => (
-              <li key={b}>{b}</li>
+              <li
+                key={b.key}
+                className="flex items-baseline gap-1.5 rounded-full bg-destructive px-3 py-1 text-white"
+              >
+                <span className="text-sm font-bold tabular-nums">{b.n}</span>
+                <span className="text-xs font-medium">{b.label}</span>
+              </li>
             ))}
           </ul>
         </div>

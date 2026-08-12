@@ -188,27 +188,55 @@ export default function LevelsPage() {
 
   const count = rows.filter((r) => !r._tmp).length;
   const savedCount = rows.filter((r) => r.id).length;
+  // Le nombre de lignes en attente : sur un tableau où chaque ligne s'enregistre
+  // séparément, quitter l'écran avec une modification oubliée est l'accident le
+  // plus facile à commettre — et le seul qui perde du travail.
+  const enAttente = rows.filter((r) => isDirty(r)).length;
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-foreground">{count} niveau{count > 1 ? 'x' : ''}</p>
-            <p className="text-sm text-muted-foreground">
-              Modifiable directement, enregistrement par ligne. L'ordre s'applique immédiatement.
-            </p>
+      {/* ================================================= l'en-tête des niveaux */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <GraduationCap className="h-4 w-4" /> Structure pédagogique
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                Niveaux d'enseignement
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {isLoading ? (
+                  'La scolarité, du préscolaire au lycée.'
+                ) : (
+                  <>
+                    <strong className="text-base tabular-nums">{count}</strong> niveau
+                    {count > 1 ? 'x' : ''} — modifiables sur place, enregistrement par ligne.
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {enAttente > 0 && (
+                <span className="rounded-2xl bg-amber-500 px-3.5 py-2 text-sm font-bold text-white">
+                  {enAttente} ligne{enAttente > 1 ? 's' : ''} non enregistrée{enAttente > 1 ? 's' : ''}
+                </span>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={addRow}
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-primary shadow-sm transition hover:bg-white/90"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={3} /> Ajouter un niveau
+                </button>
+              )}
+            </div>
           </div>
         </div>
-        {canWrite && (
-          <Button onClick={addRow}>
-            <Plus className="h-4 w-4" /> Ajouter un niveau
-          </Button>
-        )}
-      </div>
+      </Card>
 
       <Card className="overflow-hidden border-border/60 shadow-sm">
         <CardContent className="overflow-x-auto p-0">
@@ -227,17 +255,28 @@ export default function LevelsPage() {
               </tr>
             </thead>
             <tbody>
-              {isLoading && (
-                <tr><td colSpan={9} className="py-12 text-center text-muted-foreground">Chargement…</td></tr>
-              )}
+              {/* Des squelettes plutôt que « Chargement… » : la ligne garde sa
+                  hauteur, et le tableau ne saute pas quand les données arrivent. */}
+              {isLoading && [0, 1, 2, 3, 4].map((i) => (
+                <tr key={`sk-${i}`} className="border-b">
+                  <td colSpan={9} className="px-3 py-3">
+                    <div className="h-9 animate-pulse rounded-lg bg-muted/60" />
+                  </td>
+                </tr>
+              ))}
               {!isLoading && rows.length === 0 && (
                 <tr>
                   <td colSpan={9}>
-                    <div className="flex flex-col items-center gap-2 py-14 text-muted-foreground">
-                      <GraduationCap className="h-8 w-8 opacity-40" />
-                      <p className="text-sm">Aucun niveau pour le moment.</p>
+                    <div className="flex flex-col items-center gap-2.5 py-16 text-center">
+                      <GraduationCap className="h-10 w-10 opacity-40" />
+                      <p className="text-base font-semibold">Aucun niveau d'enseignement</p>
+                      <p className="max-w-lg text-sm text-muted-foreground">
+                        Les niveaux portent tout le reste : une classe, une programmation et un
+                        bulletin s'y rattachent. Tant qu'il n'y en a aucun, aucune classe ne peut
+                        être créée.
+                      </p>
                       {canWrite && (
-                        <Button variant="outline" size="sm" onClick={addRow}>
+                        <Button variant="outline" size="sm" className="mt-1" onClick={addRow}>
                           <Plus className="h-4 w-4" /> Ajouter le premier niveau
                         </Button>
                       )}
@@ -256,13 +295,16 @@ export default function LevelsPage() {
                     key={key}
                     className={cn(
                       'group border-b align-top transition-colors hover:bg-muted/30',
-                      r._tmp && 'bg-primary/[0.04]'
+                      // Une ligne modifiée se voit en APLAT, de la même couleur
+                      // que le compteur du bandeau : le bouton d'enregistrement
+                      // seul, en bout de ligne de 1180px, se remarque trop tard.
+                      dirty && 'bg-amber-50 hover:bg-amber-100'
                     )}
                   >
                     <td className="py-2.5 pl-3 pr-2">
                       <div className="flex items-center gap-2">
-                        <span className={cn('h-9 w-1.5 shrink-0 rounded-full', cs.bar)} />
-                        <Select className="h-9 w-full min-w-0" value={r.cycle} disabled={disabled}
+                        <span className={cn('h-11 w-1.5 shrink-0 rounded-full', cs.bar)} />
+                        <Select className="h-11 w-full min-w-0" value={r.cycle} disabled={disabled}
                           onChange={(e) => setField(key, 'cycle', e.target.value)}>
                           <option value="">Cycle…</option>
                           {LEVEL_CYCLES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -270,15 +312,15 @@ export default function LevelsPage() {
                       </div>
                     </td>
                     <td className="px-2 py-2.5">
-                      <Input className="h-9 w-full min-w-0 font-mono" placeholder="—" value={r.code} disabled={disabled}
+                      <Input className="h-11 w-full min-w-0 font-mono" placeholder="—" value={r.code} disabled={disabled}
                         onChange={(e) => setField(key, 'code', e.target.value)} />
                     </td>
                     <td className="px-2 py-2.5">
-                      <Input className="h-9 w-full min-w-0 font-medium" placeholder="Titre" value={r.labelFr} disabled={disabled}
+                      <Input className="h-11 w-full min-w-0 font-medium" placeholder="Titre" value={r.labelFr} disabled={disabled}
                         onChange={(e) => setField(key, 'labelFr', e.target.value)} />
                     </td>
                     <td className="px-2 py-2.5">
-                      <Input className="h-9 w-full min-w-0 text-right" dir="rtl" placeholder="بالعربية" value={r.labelAr} disabled={disabled}
+                      <Input className="h-11 w-full min-w-0 text-right" dir="rtl" placeholder="بالعربية" value={r.labelAr} disabled={disabled}
                         onChange={(e) => setField(key, 'labelAr', e.target.value)} />
                     </td>
 
@@ -367,11 +409,14 @@ export default function LevelsPage() {
                           >
                             {dirty ? <Save className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                           </Button>
+                          {/* Visible, mais en retrait. Cachée jusqu'au survol,
+                              elle n'existait pas au doigt : sur tablette rien ne
+                              survole, et la suppression devenait introuvable. */}
                           <Button
                             variant="ghost"
                             size="icon"
                             title="Supprimer"
-                            className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                            className="text-muted-foreground opacity-50 transition-opacity hover:text-destructive group-hover:opacity-100"
                             onClick={() => deleteRow(r)}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -437,7 +482,7 @@ function ChipField({ chips, options, placeholder, disabled, onAdd, onRemove }) {
       ))}
       {!disabled && options.length > 0 && (
         <Select
-          className="h-8 w-full min-w-0 text-xs"
+          className="h-9 w-full min-w-0 text-xs"
           value=""
           onChange={(e) => e.target.value && onAdd(e.target.value)}
         >

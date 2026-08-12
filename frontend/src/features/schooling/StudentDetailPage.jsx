@@ -24,20 +24,43 @@ import { remiseLabel, appliesToMonthly } from '@/lib/remise';
 import { splitEcheance, groupByMonth, echeanceState } from '@/lib/echeance';
 
 const genderLabel = (g) => (g === 'M' ? 'Garçon' : g === 'F' ? 'Fille' : '—');
-/** Service.frequency — how often the service is billed (see Tarification → Services). */
+/** Service.frequency — la cadence de facturation (voir Tarification → Services). */
 const FREQUENCY_LABEL = { unique: 'Une fois', mensuel: 'Mensuel', annuel: 'Annuel' };
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 const enrollStatus = (s) =>
-  s === 'active' ? <Badge variant="success">actif</Badge> : <Badge variant="muted">{s}</Badge>;
+  s === 'active'
+    ? <span className="inline-flex rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">actif</span>
+    : <Badge variant="muted">{s}</Badge>;
 
+/** Une pastille de l'en-tête coloré : lisible sur le dégradé, sans cadre. */
+function Pill({ children, className }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold',
+        className ?? 'bg-white/20'
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
 /**
- * Student profile: who the élève is, what they owe, and their scolarité.
+ * La fiche élève : qui il est, ce qu'il doit, et sa scolarité.
  *
- * The money comes first after the identity. A fiche is opened at the desk with
- * the parent standing there, and "combien reste-t-il ?" is the question asked —
- * it used to be a single grey line at the very bottom showing the facture only,
- * with the monthly scolarité (usually the larger sum by far) absent entirely.
+ * ------------------------------------------------------------------------
+ * L'ARGENT VIENT JUSTE APRÈS L'IDENTITÉ.
+ * ------------------------------------------------------------------------
+ *
+ * Une fiche s'ouvre au comptoir, le parent debout devant, et la question posée
+ * est « combien reste-t-il ? ». C'était autrefois une ligne grise tout en bas
+ * qui ne montrait que la facture — la scolarité mensuelle, presque toujours la
+ * somme la plus grosse, n'y figurait pas du tout.
+ *
+ * L'EN-TÊTE EST COLORÉ ET PORTE TOUT CE QUI IDENTIFIE L'ENFANT : photo, nom,
+ * matricule, niveau, classe, année. C'est ce qu'on vérifie avant de parler, et
+ * on doit pouvoir le vérifier sans lire une ligne de tableau.
  */
 export default function StudentDetailPage() {
   const { id } = useParams();
@@ -54,20 +77,30 @@ export default function StudentDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-9 w-40 animate-pulse rounded-md bg-muted" />
-        <div className="h-32 animate-pulse rounded-xl bg-muted" />
-        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <div className="h-40 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="h-40 animate-pulse rounded-2xl bg-muted/60" />
+          <div className="h-40 animate-pulse rounded-2xl bg-muted/60" />
+        </div>
+        <div className="h-56 animate-pulse rounded-2xl bg-muted/60" />
       </div>
     );
   }
   if (error || !student) {
     return (
-      <div className="space-y-4">
-        <Button variant="outline" size="sm" onClick={() => navigate('/students')}>
-          <ArrowLeft className="h-4 w-4" /> Retour
-        </Button>
-        <p className="text-sm text-destructive">{error?.message || 'Élève introuvable.'}</p>
-      </div>
+      <Card className="border-amber-300 bg-amber-50">
+        <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+          <TriangleAlert className="h-10 w-10 text-amber-700 opacity-70" />
+          <p className="text-base font-semibold text-amber-900">Cette fiche ne s'ouvre pas</p>
+          <p className="max-w-lg text-sm text-amber-900/80">
+            {error?.message
+              || "L'élève n'existe plus, ou l'adresse pointe vers un identifiant qui n'a jamais existé."}
+          </p>
+          <Button variant="outline" onClick={() => navigate('/students')}>
+            <ArrowLeft className="h-4 w-4" /> Retour aux élèves
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -92,78 +125,94 @@ export default function StudentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Button variant="outline" size="sm" onClick={() => navigate('/students')}>
-        <ArrowLeft className="h-4 w-4" /> Retour aux élèves
-      </Button>
+      {/* ================================================= l'identité, en couleur
+          Tout ce qu'il faut pour être sûr que c'est le bon enfant, d'un coup
+          d'œil : photo, nom, matricule, classe/niveau/année. */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <button
+            type="button"
+            onClick={() => navigate('/students')}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Retour aux élèves
+          </button>
 
-      {/* Identity. Everything needed to be sure it is the right child, in one
-          glance: photo, name, matricule, classe/niveau/année. */}
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-5 p-6">
-          <StudentPhoto student={student} canWrite={canWrite} size={96} />
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">
-                {student.lastName} {student.firstName}
-              </h1>
-              {student.status === 'active' ? (
-                <Badge variant="success">actif</Badge>
-              ) : (
-                <Badge variant="muted">{student.status}</Badge>
-              )}
+          <div className="flex flex-wrap items-center gap-5">
+            <StudentPhoto student={student} canWrite={canWrite} size={88} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold leading-tight tracking-tight">
+                  {student.lastName} {student.firstName}
+                </h1>
+                {student.status === 'active' ? (
+                  <Pill className="bg-emerald-600 text-white">actif</Pill>
+                ) : (
+                  <Pill className="bg-slate-600 text-white">{student.status}</Pill>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {student.inscription?.matricule && (
+                  <Pill className="bg-white/20 tabular-nums">{student.inscription.matricule}</Pill>
+                )}
+                {current?.level?.labelFr && <Pill>{current.level.labelFr}</Pill>}
+                {current?.class?.displayName ? (
+                  <Pill className="bg-white text-primary">{current.class.displayName}</Pill>
+                ) : current ? (
+                  <Pill className="bg-amber-500 text-white">Sans classe</Pill>
+                ) : null}
+                {current?.academicYear?.label && (
+                  <Pill className="bg-white/10 tabular-nums">{current.academicYear.label}</Pill>
+                )}
+              </div>
+
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm opacity-90">
+                <Field icon={VenusAndMars} label="Genre" value={genderLabel(student.gender)} />
+                <Field icon={Cake} label="Naissance" value={fmt(student.dateOfBirth) || '—'} />
+                <Field icon={Hash} label="Massar" value={student.masarCode || '—'} />
+              </dl>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {student.inscription?.matricule && (
-                <Badge variant="secondary">{student.inscription.matricule}</Badge>
-              )}
-              {current?.level?.labelFr && <Badge variant="muted">{current.level.labelFr}</Badge>}
-              {current?.class?.displayName ? (
-                <Badge variant="secondary">{current.class.displayName}</Badge>
-              ) : current ? (
-                <Badge variant="warning">non affecté</Badge>
-              ) : null}
-              {current?.academicYear?.label && (
-                <Badge variant="outline">{current.academicYear.label}</Badge>
-              )}
-            </div>
-            <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-              <Field icon={VenusAndMars} label="Genre" value={genderLabel(student.gender)} />
-              <Field icon={Cake} label="Naissance" value={fmt(student.dateOfBirth) || '—'} />
-              <Field icon={Hash} label="Massar" value={student.masarCode || '—'} />
-            </dl>
+
+            {canFinance && student.inscription && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`/finance/encaissements?dossier=${student.inscription.id}`)
+                }
+                className="group flex shrink-0 items-center gap-2 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+              >
+                <Wallet className="h-4 w-4" /> Dossier financier
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </button>
+            )}
           </div>
-
-          {canFinance && student.inscription && (
-            <Button
-              variant="outline"
-              className="ml-auto"
-              onClick={() =>
-                navigate(`/finance/encaissements?dossier=${student.inscription.id}`)
-              }
-            >
-              <Wallet className="mr-1 h-4 w-4" /> Dossier financier
-              <ArrowRight className="ml-1 h-3.5 w-3.5" />
-            </Button>
-          )}
-        </CardContent>
+        </div>
       </Card>
 
-      {/* Not yet in a class — actionable, not a grey word buried in a table. */}
+      {/* Pas encore de classe — une action, pas un mot gris enterré dans un
+          tableau. */}
       {unassigned && (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <TriangleAlert className="h-4 w-4 shrink-0" />
-          <span>
-            Cet élève n'est affecté à aucune classe pour {current.academicYear?.label ?? "l'année"}.
-          </span>
-          <Link to="/affectation" className="ml-auto font-medium underline">
-            Affecter
-          </Link>
-        </div>
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-amber-900">
+            <span className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>
+                <strong>Cet élève n'est affecté à aucune classe</strong> pour{' '}
+                {current.academicYear?.label ?? "l'année"}. Il n'apparaîtra ni à l'appel, ni sur une
+                feuille de notes tant qu'il n'en a pas une.
+              </span>
+            </span>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/affectation">Affecter</Link>
+            </Button>
+          </CardContent>
+        </Card>
       )}
 
-      {/* What is owed. Two independent streams — the inscription facture and the
-          monthly scolarité — which is exactly why showing only the first was
-          misleading. */}
+      {/* Ce qui est dû. Deux flux indépendants — la facture d'inscription et la
+          scolarité mensuelle — et c'est précisément pour cela que n'afficher que
+          le premier induisait en erreur. */}
       {canFinance && (facture || echeancier) && (
         <div className="grid gap-4 sm:grid-cols-2">
           {facture && (
@@ -195,8 +244,8 @@ export default function StudentDetailPage() {
               total={Number(echeancier.total ?? 0)}
               badge={
                 echeancier.unpaidMonths > 0 ? (
-                  // Months, not échéances: a month holds up to two rows (its
-                  // scolarité and its services).
+                  // Des MOIS, pas des échéances : un mois porte jusqu'à deux
+                  // lignes (sa scolarité et ses services).
                   <Badge variant="warning">
                     {echeancier.unpaidMonths} mois {echeancier.unpaidMonths > 1 ? 'dus' : 'dû'}
                   </Badge>
@@ -209,7 +258,8 @@ export default function StudentDetailPage() {
         </div>
       )}
 
-      {/* Main column + sidebar: the wide screen stops being one long ribbon. */}
+      {/* Colonne principale + colonne latérale : sur grand écran, la page cesse
+          d'être un ruban interminable. */}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Section icon={User} title="Parents / Tuteurs">
@@ -218,7 +268,10 @@ export default function StudentDetailPage() {
 
           <Section icon={GraduationCap} title="Scolarité">
             {!student.enrollments?.length ? (
-              <Empty>Aucune inscription en niveau.</Empty>
+              <Empty>
+                Aucune inscription en niveau — cet élève existe en base mais n'a jamais été rattaché
+                à une année scolaire.
+              </Empty>
             ) : (
               <Table>
                 <TableHeader>
@@ -247,9 +300,10 @@ export default function StudentDetailPage() {
             )}
           </Section>
 
-          {/* The services the élève is signed up for. Their prices come from the
-              facture lines — what was actually billed, not what the grille says
-              today, so a tarif changed mid-year never rewrites this fiche. */}
+          {/* Les services souscrits. Leurs prix viennent des LIGNES DE FACTURE —
+              ce qui a réellement été facturé, pas ce que la grille dit
+              aujourd'hui : un tarif modifié en cours d'année ne réécrit donc
+              jamais cette fiche. */}
           {services.length > 0 && (
             <Section icon={PackageOpen} title="Services souscrits">
               <ul className="grid gap-2 sm:grid-cols-2">
@@ -257,13 +311,13 @@ export default function StudentDetailPage() {
                   const price = servicePrice.get(s.service?.id);
                   const monthly = s.service?.frequency === 'mensuel';
                   return (
-                    <li key={s.id} className="rounded-lg border p-2.5">
+                    <li key={s.id} className="rounded-xl border p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-medium">
                           {s.service?.name ?? 'Service'}
                         </span>
                         {price != null && (
-                          <span className="shrink-0 text-sm font-semibold">
+                          <span className="shrink-0 text-sm font-semibold tabular-nums">
                             {money(price)}
                             {monthly && (
                               <span className="text-xs font-normal text-muted-foreground">
@@ -293,11 +347,11 @@ export default function StudentDetailPage() {
             </Section>
           )}
 
-          {/* What the inscription facture actually billed. The totals above say
-              how much; this says what for. */}
+          {/* Ce que la facture d'inscription a réellement facturé. Les totaux
+              plus haut disent COMBIEN ; ceci dit POUR QUOI. */}
           {canFinance && facture?.lines?.length > 0 && (
             <Section icon={Receipt} title={`Facture d'inscription — ${facture.number}`}>
-              <ul className="divide-y rounded-lg border">
+              <ul className="divide-y overflow-hidden rounded-xl border">
                 {facture.lines.map((l) => {
                   const credit = Number(l.amount) < 0;
                   return (
@@ -307,7 +361,7 @@ export default function StudentDetailPage() {
                         {l.serviceId && <Badge variant="muted">service</Badge>}
                         {l.period && <Badge variant="secondary">mois réglé d'avance</Badge>}
                       </span>
-                      <span className={cn('shrink-0 font-medium', credit && 'text-green-700')}>
+                      <span className={cn('shrink-0 font-medium tabular-nums', credit && 'text-green-700')}>
                         {credit ? `− ${money(Math.abs(l.amount))}` : money(l.amount)}
                       </span>
                     </li>
@@ -315,13 +369,13 @@ export default function StudentDetailPage() {
                 })}
                 <li className="flex items-center justify-between gap-3 bg-muted/40 px-3 py-2 text-sm font-semibold">
                   <span>Total facturé</span>
-                  <span>{money(facture.totalAmount)}</span>
+                  <span className="tabular-nums">{money(facture.totalAmount)}</span>
                 </li>
               </ul>
             </Section>
           )}
 
-          {/* Month by month: what each one is made of, and whether it is settled. */}
+          {/* Mois par mois : de quoi chacun est fait, et s'il est soldé. */}
           {canFinance && echeancier?.echeances?.length > 0 && (
             <Section icon={CalendarClock} title="Scolarité mensuelle">
               <MonthCards echeancier={echeancier} student={student} />
@@ -340,19 +394,21 @@ export default function StudentDetailPage() {
             <SiblingsSection studentId={student.id} />
           </Section>
 
-          {/* Remises accordées — a property of the élève, not of one facture: a
-              fratrie or personnel remise follows the child all year. Read-only
-              here; they are granted on the dossier in Encaissements. */}
+          {/* Les remises sont une propriété de l'ÉLÈVE, pas d'une facture : une
+              remise fratrie ou personnel le suit toute l'année. En lecture seule
+              ici ; elles s'accordent sur le dossier, dans Encaissements. */}
           <Section icon={Percent} title="Remises accordées">
             {!remises.length ? (
-              <Empty>Aucune remise accordée.</Empty>
+              <Empty>
+                Aucune remise accordée — le tarif plein du niveau s'applique.
+              </Empty>
             ) : (
               <ul className="space-y-2">
                 {remises.map((r) => (
-                  <li key={r.id} className="rounded-lg border p-2.5 text-sm">
+                  <li key={r.id} className="rounded-xl border p-2.5 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{r.label}</span>
-                      <span className="font-semibold text-green-700">
+                      <span className="font-semibold tabular-nums text-green-700">
                         {remiseLabel(Number(r.value), r.type)}
                       </span>
                     </div>
@@ -394,37 +450,48 @@ export default function StudentDetailPage() {
   );
 }
 /**
- * The année, one card per month — scolarité and services legible apart.
+ * L'année, une carte par mois — scolarité et services lisibles séparément.
  *
- * Each card answers "is this month settled?" before anything is read: green when
- * clear, amber with the outstanding figure when not. The two streams sit inside
- * with their own amount and state, because a month can have its schooling paid
- * and its transport still owed. Clicking a month opens its reçu.
+ * Chaque carte répond « ce mois est-il soldé ? » avant qu'on ait lu quoi que ce
+ * soit : vert quand c'est réglé, ambre avec le reste dû sinon. Les deux flux
+ * tiennent à l'intérieur avec leur montant et leur état, parce qu'un mois peut
+ * avoir sa scolarité payée et son transport encore dû. Cliquer ouvre le reçu.
  */
 function MonthCards({ echeancier, student }) {
-  // The server keeps scolarité and services as separate échéances; the fiche
-  // reads month by month, so they are paired back up here.
+  // Le serveur garde scolarité et services comme deux échéances distinctes ; la
+  // fiche se lit mois par mois, on les réapparie donc ici.
   const months = groupByMonth(echeancier.echeances ?? []);
   const settledCount = months.filter((m) => m.rest <= 0.001).length;
   const [openMonth, setOpenMonth] = useState(null);
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-muted-foreground">
-          <span className="font-semibold text-foreground">
-            {settledCount}/{months.length}
-          </span>{' '}
-          mois réglés
-        </span>
-        <span
-          className={cn(
-            'font-semibold',
-            echeancier.balance > 0 ? 'text-amber-600' : 'text-green-700'
-          )}
-        >
-          {echeancier.balance > 0 ? `${money(echeancier.balance)} restant` : 'Année soldée'}
-        </span>
+      {/* La barre d'avancement de l'année : l'essentiel, lisible sans lire. */}
+      <div className="mb-3 space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground">
+            <span className="font-semibold tabular-nums text-foreground">
+              {settledCount}/{months.length}
+            </span>{' '}
+            mois réglés
+          </span>
+          <span
+            className={cn(
+              'font-semibold tabular-nums',
+              echeancier.balance > 0 ? 'text-amber-600' : 'text-green-700'
+            )}
+          >
+            {echeancier.balance > 0 ? `${money(echeancier.balance)} restant` : 'Année soldée'}
+          </span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+            style={{
+              width: `${months.length ? Math.round((settledCount / months.length) * 100) : 0}%`,
+            }}
+          />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -436,19 +503,22 @@ function MonthCards({ echeancier, student }) {
               type="button"
               onClick={() => setOpenMonth(m)}
               className={cn(
-                'group rounded-xl border p-3 text-left transition-all',
-                'hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary/40',
+                'group rounded-2xl border p-3 text-left shadow-sm transition',
+                'hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                 settled ? 'border-green-500/60 bg-green-50/50' : 'border-border bg-background'
               )}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold capitalize">{m.label}</span>
+                {/* Aplat plein : l'état d'un mois se lit en balayant la grille. */}
                 {settled ? (
-                  <Badge variant="success">
-                    <Check className="mr-1 h-3 w-3" /> réglé
-                  </Badge>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    <Check className="h-3 w-3" strokeWidth={3} /> réglé
+                  </span>
                 ) : (
-                  <Badge variant="warning">{money(m.rest)} dû</Badge>
+                  <span className="inline-flex rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                    {money(m.rest)} dû
+                  </span>
                 )}
               </div>
 
@@ -459,7 +529,7 @@ function MonthCards({ echeancier, student }) {
 
               <div className="mt-2 flex items-center justify-between border-t pt-2 text-xs">
                 <span className="text-muted-foreground">Total</span>
-                <span className="font-semibold">{money(m.total)}</span>
+                <span className="font-semibold tabular-nums">{money(m.total)}</span>
               </div>
 
               <span className="mt-1 flex items-center gap-1 text-[11px] text-primary opacity-0 transition-opacity group-hover:opacity-100">
@@ -486,7 +556,7 @@ function MonthCards({ echeancier, student }) {
   );
 }
 
-/** Where one stream of a month stands, in words and colour. */
+/** Où en est un flux du mois, en mots et en couleur. */
 const STREAM_STATE = {
   facture: { label: 'sur facture', tone: 'text-green-700' },
   paid: { label: 'réglé', tone: 'text-green-700' },
@@ -494,7 +564,7 @@ const STREAM_STATE = {
   due: { label: 'dû', tone: 'text-muted-foreground' },
 };
 
-/** One side of a month: what it is, what it costs, where it stands. */
+/** Un côté du mois : ce que c'est, ce que ça coûte, où ça en est. */
 function StreamRow({ label, echeance }) {
   if (!echeance) return null;
   const split = splitEcheance(echeance);
@@ -509,7 +579,7 @@ function StreamRow({ label, echeance }) {
         )}
       </span>
       <span className="flex shrink-0 items-baseline gap-2">
-        <span className="font-semibold">{money(echeance.amount)}</span>
+        <span className="font-semibold tabular-nums">{money(echeance.amount)}</span>
         <span className={cn('w-20 text-right', state.tone)}>{state.label}</span>
       </span>
     </div>
@@ -517,11 +587,11 @@ function StreamRow({ label, echeance }) {
 }
 
 /**
- * A month's reçu: what was charged, what settled it, and what is left.
+ * Le reçu d'un mois : ce qui a été facturé, ce qui l'a soldé, ce qui reste.
  *
- * The échéance carries its allocations, so this names the encaissement that paid
- * it — number, date and means — which is what makes it a receipt rather than a
- * restatement of the card.
+ * L'échéance porte ses affectations : on peut donc NOMMER l'encaissement qui l'a
+ * payée — numéro, date, moyen — et c'est ce qui en fait un reçu plutôt qu'une
+ * redite de la carte.
  */
 function MonthReceiptDialog({ month, student, onClose }) {
   const streams = [
@@ -529,8 +599,8 @@ function MonthReceiptDialog({ month, student, onClose }) {
     { key: 'services', title: 'Services', echeance: month.services },
   ].filter((s) => s.echeance);
 
-  // One encaissement can settle several months; this lists what touched THIS
-  // month, across both streams.
+  // Un encaissement peut solder plusieurs mois ; on ne liste ici que ce qui a
+  // touché CE mois-ci, sur les deux flux.
   const payments = streams.flatMap((s) =>
     (s.echeance.allocations ?? []).map((a) => ({ ...a, stream: s.title }))
   );
@@ -547,7 +617,7 @@ function MonthReceiptDialog({ month, student, onClose }) {
           const state = STREAM_STATE[echeanceState(echeance)];
           const rest = Number(echeance.amount) - Number(echeance.paidAmount);
           return (
-            <div key={key} className="rounded-lg border">
+            <div key={key} className="overflow-hidden rounded-xl border">
               <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-2">
                 <span className="text-sm font-semibold">{title}</span>
                 <span className={cn('text-xs font-medium', state.tone)}>{state.label}</span>
@@ -558,7 +628,7 @@ function MonthReceiptDialog({ month, student, onClose }) {
                   return (
                     <li key={l.id} className="flex justify-between px-3 py-1.5">
                       <span className={credit ? 'text-green-700' : ''}>{l.label}</span>
-                      <span className={cn('font-medium', credit && 'text-green-700')}>
+                      <span className={cn('font-medium tabular-nums', credit && 'text-green-700')}>
                         {credit ? `− ${money(Math.abs(l.amount))}` : money(l.amount)}
                       </span>
                     </li>
@@ -567,23 +637,23 @@ function MonthReceiptDialog({ month, student, onClose }) {
               </ul>
               <div className="flex justify-between border-t px-3 py-1.5 text-sm font-semibold">
                 <span>Total</span>
-                <span>{money(echeance.amount)}</span>
+                <span className="tabular-nums">{money(echeance.amount)}</span>
               </div>
               <div className="flex justify-between px-3 py-1.5 text-xs">
                 <span className="text-muted-foreground">Réglé</span>
-                <span className="text-green-700">{money(echeance.paidAmount)}</span>
+                <span className="tabular-nums text-green-700">{money(echeance.paidAmount)}</span>
               </div>
               {rest > 0.001 && (
                 <div className="flex justify-between px-3 pb-2 text-xs">
                   <span className="text-muted-foreground">Reste dû</span>
-                  <span className="font-medium text-amber-600">{money(rest)}</span>
+                  <span className="font-medium tabular-nums text-amber-600">{money(rest)}</span>
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* What actually paid it. */}
+        {/* Ce qui l'a réellement payé. */}
         <div>
           <div className="mb-1.5 text-xs font-medium text-muted-foreground">Règlements</div>
           {payments.length ? (
@@ -591,10 +661,10 @@ function MonthReceiptDialog({ month, student, onClose }) {
               {payments.map((a) => (
                 <li
                   key={a.id}
-                  className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                  className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm"
                 >
-                  <span>
-                    <span className="font-medium">{a.encaissement?.number}</span>
+                  <span className="min-w-0">
+                    <span className="font-medium tabular-nums">{a.encaissement?.number}</span>
                     <span className="ml-2 text-xs text-muted-foreground">
                       {fmt(a.encaissement?.paidAt)} · {a.encaissement?.method}
                       {a.encaissement?.reference ? ` · ${a.encaissement.reference}` : ''}
@@ -602,12 +672,12 @@ function MonthReceiptDialog({ month, student, onClose }) {
                       {a.stream}
                     </span>
                   </span>
-                  <span className="font-medium text-green-700">{money(a.amount)}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-green-700">{money(a.amount)}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
               {streams.some((s) => s.echeance.status === 'facture')
                 ? "Réglé d'avance sur la facture d'inscription — aucun encaissement séparé."
                 : 'Aucun règlement enregistré pour ce mois.'}
@@ -626,8 +696,9 @@ function MonthReceiptDialog({ month, student, onClose }) {
 }
 
 /**
- * One money stream: what is left to collect, above how it got there. The
- * outstanding figure is the headline because it is the one the clerk reads out.
+ * Un flux d'argent : ce qu'il reste à encaisser, au-dessus de comment on en est
+ * arrivé là. Le reste dû est le titre parce que c'est le chiffre qu'on lit à
+ * voix haute au parent.
  */
 function MoneyCard({ icon: Icon, title, subtitle, reste, paid, total, badge }) {
   const pct = total > 0 ? Math.min(100, (paid / total) * 100) : 0;
@@ -636,17 +707,18 @@ function MoneyCard({ icon: Icon, title, subtitle, reste, paid, total, badge }) {
     <Card>
       <CardContent className="p-5">
         <div className="flex items-start gap-3">
+          {/* La pastille est un ÉTAT : aplat plein, pas une teinte pâle. */}
           <span
             className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
-              settled ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white',
+              settled ? 'bg-emerald-600' : 'bg-amber-500'
             )}
           >
             <Icon className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">{title}</span>
+              <span className="text-sm font-semibold">{title}</span>
               {badge}
             </div>
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
@@ -654,7 +726,12 @@ function MoneyCard({ icon: Icon, title, subtitle, reste, paid, total, badge }) {
         </div>
 
         <div className="mt-3">
-          <div className={cn('text-2xl font-bold', settled ? 'text-green-700' : 'text-amber-600')}>
+          <div
+            className={cn(
+              'text-2xl font-bold tabular-nums',
+              settled ? 'text-green-700' : 'text-amber-600'
+            )}
+          >
             {settled ? 'Soldé' : money(reste)}
           </div>
           <div className="text-xs text-muted-foreground">
@@ -662,13 +739,13 @@ function MoneyCard({ icon: Icon, title, subtitle, reste, paid, total, badge }) {
           </div>
         </div>
 
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-green-600 transition-all"
+            className="h-full rounded-full bg-emerald-600 transition-all duration-500"
             style={{ width: `${pct}%` }}
           />
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
           {money(paid)} payés sur {money(total)}
         </p>
       </CardContent>
@@ -680,7 +757,7 @@ function Section({ icon: Icon, title, children }) {
   return (
     <Card>
       <CardContent className="p-5">
-        <div className="mb-3 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+        <div className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
           <Icon className="h-4 w-4" /> {title}
         </div>
         {children}
@@ -690,7 +767,9 @@ function Section({ icon: Icon, title, children }) {
 }
 
 function Empty({ children }) {
-  return <p className="py-4 text-center text-sm text-muted-foreground">{children}</p>;
+  return (
+    <p className="mx-auto max-w-sm py-6 text-center text-sm text-muted-foreground">{children}</p>
+  );
 }
 
 function Field({ icon: Icon, label, value }) {

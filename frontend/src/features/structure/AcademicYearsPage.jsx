@@ -19,9 +19,15 @@ const MONTHS = [
   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
 ];
 
-/** Lifecycle badge: upcoming → active → archived (with a re-opened hint). */
+/**
+ * Lifecycle badge: upcoming → active → archived (with a re-opened hint).
+ *
+ * L'année ACTIVE porte un aplat plein, les autres une teinte : sur une liste
+ * de six lignes qui se ressemblent toutes, la seule question qu'on se pose en
+ * arrivant est « laquelle tourne en ce moment ».
+ */
 function StatusBadge({ row }) {
-  if (row.status === 'active') return <Badge variant="success">Active</Badge>;
+  if (row.status === 'active') return <Badge className="bg-green-600 text-white">Active</Badge>;
   if (row.status === 'upcoming') return <Badge variant="info">À venir</Badge>;
   return row.reopenedAt ? (
     <Badge variant="warning">Archivée · ré-ouverte</Badge>
@@ -30,10 +36,28 @@ function StatusBadge({ row }) {
   );
 }
 
+/** « 2026-09-01 » → « 01/09/2026 » : l'école lit ses dates dans cet ordre. */
+const frDate = (iso) => {
+  const s = fmt(iso);
+  return s ? s.split('-').reverse().join('/') : '—';
+};
+
 const columns = [
-  { key: 'label', label: 'Année' },
-  { key: 'startDate', label: 'Début', render: (r) => fmt(r.startDate) },
-  { key: 'endDate', label: 'Fin', render: (r) => fmt(r.endDate) },
+  {
+    key: 'label',
+    label: 'Année',
+    render: (r) => <span className="font-semibold tabular-nums">{r.label}</span>,
+  },
+  {
+    key: 'startDate',
+    label: 'Début',
+    render: (r) => <span className="whitespace-nowrap tabular-nums">{frDate(r.startDate)}</span>,
+  },
+  {
+    key: 'endDate',
+    label: 'Fin',
+    render: (r) => <span className="whitespace-nowrap tabular-nums">{frDate(r.endDate)}</span>,
+  },
   { key: 'status', label: 'Statut', render: (r) => <StatusBadge row={r} /> },
 ];
 
@@ -84,9 +108,13 @@ export default function AcademicYearsPage() {
 
   return (
     <>
+      {/* Deux phrases, pas six : le cycle de vie est déjà porté par les badges
+          de la colonne « Statut » et par les info-bulles des deux boutons de
+          verrouillage. Le répéter en tête d'écran faisait un paragraphe que
+          plus personne ne lisait — celui du dialogue compris. */}
       <ResourcePage
         title="Années scolaires"
-        description="Entièrement automatique : définissez une seule fois le calendrier (dates de début et de fin) et les années se génèrent d'elles-mêmes. Une année est « active » entre ses dates, puis « archivée » (lecture seule) après sa date de fin. Ré-ouvrez-la ponctuellement pour une correction. Les périodes se définissent via « Gestion des périodes »."
+        description="Rien à créer à la main : le calendrier ci-contre suffit, les années se génèrent d'elles-mêmes. Une année est active entre ses dates, puis archivée (lecture seule) — ré-ouvrez-la ponctuellement pour une correction."
         resource={academicYearsResource}
         columns={columns}
         actions={headerActions}
@@ -132,6 +160,15 @@ function CalendarDialog({ open, onClose, canWrite }) {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: Number(v) }));
 
+  // Le motif relu en une phrase. Quatre listes déroulantes ne disent pas ce
+  // qu'elles produisent ensemble : on choisit « 1 » et « Septembre » sans voir
+  // l'année qu'on vient de dessiner, et c'est ce qui fait valider un 30 juin
+  // pour un 30 juillet.
+  const apercu = form
+    ? `Du ${form.yearStartDay} ${MONTHS[form.yearStartMonth - 1]?.toLowerCase()} `
+      + `au ${form.yearEndDay} ${MONTHS[form.yearEndMonth - 1]?.toLowerCase()}, chaque année.`
+    : null;
+
   return (
     <Dialog open={open} onClose={onClose} className="max-w-lg">
       <DialogHeader
@@ -139,13 +176,22 @@ function CalendarDialog({ open, onClose, canWrite }) {
         description="Définissez le début et la fin de l'année scolaire. Les années sont générées automatiquement à partir de ce modèle — rien à créer à la main."
       />
       {isLoading || !form ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
-      ) : (
         <div className="grid grid-cols-2 gap-4">
-          <DayMonth label="Date de début" form={form} set={set}
-            dayKey="yearStartDay" monthKey="yearStartMonth" disabled={!canWrite} />
-          <DayMonth label="Date de fin" form={form} set={set}
-            dayKey="yearEndDay" monthKey="yearEndMonth" disabled={!canWrite} />
+          <div className="h-16 animate-pulse rounded-xl bg-muted/60" />
+          <div className="h-16 animate-pulse rounded-xl bg-muted/60" />
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <DayMonth label="Date de début" form={form} set={set}
+              dayKey="yearStartDay" monthKey="yearStartMonth" disabled={!canWrite} />
+            <DayMonth label="Date de fin" form={form} set={set}
+              dayKey="yearEndDay" monthKey="yearEndMonth" disabled={!canWrite} />
+          </div>
+          <p className="flex items-start gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm font-medium">
+            <CalendarRange className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            {apercu}
+          </p>
         </div>
       )}
       <DialogFooter>
@@ -162,16 +208,18 @@ function CalendarDialog({ open, onClose, canWrite }) {
 
 function DayMonth({ label, form, set, dayKey, monthKey, disabled }) {
   return (
-    <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      <div className="flex gap-2">
-        <Select className="w-24" value={form[dayKey] ?? ''} disabled={disabled}
+    <div className="space-y-1.5">
+      <Label className="text-xs font-semibold">{label}</Label>
+      <div className="flex min-w-0 gap-2">
+        <Select className="h-11 w-20 shrink-0 tabular-nums" aria-label={`${label} — jour`}
+          value={form[dayKey] ?? ''} disabled={disabled}
           onChange={(e) => set(dayKey, e.target.value)}>
           {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
             <option key={d} value={d}>{d}</option>
           ))}
         </Select>
-        <Select className="flex-1" value={form[monthKey] ?? ''} disabled={disabled}
+        <Select className="h-11 min-w-0 flex-1" aria-label={`${label} — mois`}
+          value={form[monthKey] ?? ''} disabled={disabled}
           onChange={(e) => set(monthKey, e.target.value)}>
           {MONTHS.map((m, i) => (
             <option key={m} value={i + 1}>{m}</option>

@@ -1,26 +1,48 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import PerimetreNote from '@/components/PerimetreNote';
 import { useNavigate } from 'react-router';
 import {
-  Plus, Pencil, Archive, ArchiveRestore, Trash2, Search, ChevronDown, ChevronRight,
+  Plus, Pencil, Archive, ArchiveRestore, Trash2, Search, ChevronRight,
+  GraduationCap, Users, SearchX, FileWarning, X,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
   studentsResource, levelsResource, classesResource,
 } from '@/lib/resources';
-import { formatDate as fmt } from '@/lib/utils';
+import { formatDate as fmt, cn } from '@/lib/utils';
 import { studentSchema, GENDERS } from './schooling.schemas';
 import StudentPhoto from './StudentPhoto';
 import DocumentsSection from './DocumentsSection';
 import { useArchiveStudent, useRestoreStudent, useDeleteStudent } from './students.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
+
+/**
+ * La liste des élèves — un annuaire, pas un tableau de bord.
+ *
+ * ------------------------------------------------------------------------
+ * ON VIENT ICI POUR TROUVER QUELQU'UN, ET RIEN D'AUTRE.
+ * ------------------------------------------------------------------------
+ *
+ * La recherche est donc le champ le plus large et le plus haut de l'écran, pas
+ * une case de la même taille que « Niveau ». On tape trois lettres d'un nom au
+ * comptoir pendant que le parent attend ; les filtres, eux, servent une fois
+ * par mois.
+ *
+ * ACTIFS / ARCHIVÉS EST UN ÉTAT, PAS UNE ACTION. Ce choix vivait dans un menu
+ * « Actions » déroulant : rien à l'écran ne disait lequel des deux on regardait,
+ * et « aucun élève archivé » se confondait avec « aucun élève ». Deux onglets
+ * visibles dans l'en-tête disent l'état sans qu'on ait à ouvrir quoi que ce soit.
+ *
+ * LES SIGNAUX SONT EN APLAT PLEIN. « Sans classe », « documents manquants » sont
+ * du travail en attente : ils doivent sauter aux yeux sur une liste de trois
+ * cents lignes qu'on fait défiler, pas se fondre dans un gris pâle.
+ */
 
 const dateFr = (d) =>
   d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -61,111 +83,202 @@ export default function StudentsPage() {
 
   const total = students?.length ?? 0;
   const unaffected = (students ?? []).filter((s) => s.unassigned).length;
+  const filtreActif = Boolean(levelId || classId || search);
+  const archives = tab === 'archived';
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-end">
-        <div className="flex items-center gap-2">
-          {canWrite && (
-            <Button variant="outline" size="icon" title="Nouvel élève" onClick={() => navigate('/students/new')}>
-              <Plus className="h-4 w-4" />
-            </Button>
-          )}
-          <StudentsActionsMenu
-            tab={tab}
-            onTab={setTab}
-          />
-        </div>
-      </div>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <GraduationCap className="h-4 w-4" /> Élèves
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                {isLoading ? '…' : <span className="tabular-nums">{total}</span>}{' '}
+                élève{total > 1 ? 's' : ''} {archives ? 'archivé' : 'actif'}{total > 1 ? 's' : ''}
+              </h1>
+              {!isLoading && (
+                <p className="mt-1.5 text-sm opacity-90">
+                  {total === 0
+                    ? 'Rien à parcourir pour l’instant.'
+                    : unaffected > 0
+                      ? <><strong className="text-base tabular-nums">{unaffected}</strong> sans
+                        classe — à affecter</>
+                      : 'Tous sont affectés à une classe'}
+                </p>
+              )}
+            </div>
 
-      {/* Filter card */}
-      <Card>
-        <CardContent className="space-y-3 pt-6">
-          <p className="text-sm font-semibold">
-            {total} élève{total > 1 ? 's' : ''}{' '}
-            <span className="font-normal text-muted-foreground">({unaffected} non affecté{unaffected > 1 ? 's' : ''})</span>
-          </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Matricule ou Nom">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-8" placeholder="CIN / Nom" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Un ÉTAT, pas une action : les deux valeurs restent sous les yeux. */}
+              <div className="flex items-center gap-1 rounded-2xl bg-white/15 p-1">
+                {[
+                  { v: 'active', l: 'Actifs' },
+                  { v: 'archived', l: 'Archivés' },
+                ].map((t) => (
+                  <button
+                    key={t.v}
+                    type="button"
+                    onClick={() => setTab(t.v)}
+                    className={cn(
+                      'rounded-xl px-4 py-2 text-sm font-semibold transition',
+                      tab === t.v ? 'bg-white text-primary shadow-sm' : 'hover:bg-white/20'
+                    )}
+                  >
+                    {t.l}
+                  </button>
+                ))}
               </div>
-            </Field>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/students/new')}
+                  className="flex items-center gap-2 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  <Plus className="h-4 w-4" /> Nouvel élève
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <PerimetreNote quoi="vos élèves" />
+
+      {/* ======================================= la recherche, puis les filtres */}
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="h-12 pl-11 pr-11 text-base"
+              placeholder="Chercher un élève — nom, matricule, code Massar…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                type="button"
+                title="Effacer la recherche"
+                onClick={() => setSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
             <Field label="Niveau">
-              <Select value={levelId} onChange={(e) => { setLevelId(e.target.value); setClassId(''); }}>
+              <Select
+                className="h-11 w-48"
+                value={levelId}
+                onChange={(e) => { setLevelId(e.target.value); setClassId(''); }}
+              >
                 <option value="">Tous les niveaux</option>
                 {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
               </Select>
             </Field>
             <Field label="Classe">
-              <Select value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <Select className="h-11 w-48" value={classId} onChange={(e) => setClassId(e.target.value)}>
                 <option value="">Toutes les classes</option>
                 {(classes || [])
                   .filter((c) => !levelId || (c.level?.id ?? c.levelId) === levelId)
                   .map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
               </Select>
             </Field>
-            {(levelId || classId || search) && (
-              <div className="flex items-end">
-                <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setLevelId(''); setClassId(''); }}>
-                  Réinitialiser
-                </Button>
-              </div>
+            {filtreActif && (
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => { setSearch(''); setLevelId(''); setClassId(''); }}
+              >
+                <X className="h-4 w-4" /> Réinitialiser
+              </Button>
+            )}
+            {!isLoading && (
+              <span className="ml-auto text-sm text-muted-foreground">
+                <strong className="text-foreground tabular-nums">{filtered.length}</strong>{' '}
+                résultat{filtered.length > 1 ? 's' : ''}
+              </span>
             )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Results */}
-      <PerimetreNote quoi="vos élèves" />
+      {/* ============================================================ la liste */}
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
+        <div className="space-y-2.5">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-[92px] animate-pulse rounded-2xl bg-muted/60" />
+          ))}
+        </div>
+      ) : !filtered.length ? (
+        <EtatVide
+          icone={filtreActif ? SearchX : Users}
+          titre={
+            filtreActif
+              ? 'Aucun élève ne correspond'
+              : archives
+                ? 'Aucun élève archivé'
+                : 'Aucun élève actif'
+          }
+          texte={
+            filtreActif
+              ? 'Les filtres et la recherche se cumulent : il suffit qu’un seul soit trop étroit pour tout masquer. Élargissez-les, ou réinitialisez.'
+              : archives
+                ? 'On archive un élève qui quitte l’école ; il reste consultable et restaurable. Personne n’a encore été archivé.'
+                : 'Un élève apparaît ici une fois son inscription validée et encaissée — ou dès qu’il est créé à la main.'
+          }
+          action={
+            filtreActif ? (
+              <Button
+                variant="outline"
+                onClick={() => { setSearch(''); setLevelId(''); setClassId(''); }}
+              >
+                Réinitialiser les filtres
+              </Button>
+            ) : canWrite && !archives ? (
+              <Button onClick={() => navigate('/students/new')}>
+                <Plus className="h-4 w-4" /> Nouvel élève
+              </Button>
+            ) : null
+          }
+        />
       ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <p className="mb-4 text-sm">
-              <span className="font-bold text-primary">{filtered.length}</span> élève{filtered.length > 1 ? 's' : ''} trouvé{filtered.length > 1 ? 's' : ''}.
-            </p>
+        <div className="space-y-2.5">
+          {/* L'en-tête de colonnes : sur grand écran seulement, sinon la ligne
+              se replie et les titres n'ont plus rien à titrer. */}
+          <div className="hidden grid-cols-12 gap-3 px-4 text-[11px] font-bold uppercase tracking-wider text-muted-foreground lg:grid">
+            <div className="col-span-5">Élève</div>
+            <div className="col-span-2">Classe</div>
+            <div className="col-span-1 text-center">Tuteurs</div>
+            <div className="col-span-2">Inscrit le</div>
+            <div className="col-span-2 text-right">Actions</div>
+          </div>
 
-            {!filtered.length ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">
-                {tab === 'archived' ? 'Aucun élève archivé.' : 'Aucun élève pour ces filtres.'}
-              </p>
-            ) : (
-              <div className="divide-y">
-                {/* Column header */}
-                <div className="hidden grid-cols-12 gap-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
-                  <div className="col-span-4">Élève</div>
-                  <div className="col-span-2 text-center">Nb tuteur</div>
-                  <div className="col-span-2 text-center">Groupe</div>
-                  <div className="col-span-2 text-center">Date d’inscription</div>
-                  <div className="col-span-2 text-right">Actions</div>
-                </div>
-
-                {filtered.map((s) => (
-                  <StudentRow
-                    key={s.id}
-                    s={s}
-                    tab={tab}
-                    canWrite={canWrite}
-                    canDelete={canDelete}
-                    onOpen={() => navigate(`/students/${s.id}`)}
-                    onEdit={() => setEditing(s)}
-                    onArchive={() => setArchiving(s)}
-                    onRestore={() => restore.mutate(s.id, {
-                      onSuccess: () => toast.success('Élève restauré'),
-                      onError: (e) => toast.error(e.message || 'Échec'),
-                    })}
-                    onDelete={() => setDeleting(s)}
-                    onDocs={() => setDocsFor(s)}
-                  />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          {filtered.map((s) => (
+            <StudentRow
+              key={s.id}
+              s={s}
+              tab={tab}
+              canWrite={canWrite}
+              canDelete={canDelete}
+              onOpen={() => navigate(`/students/${s.id}`)}
+              onEdit={() => setEditing(s)}
+              onArchive={() => setArchiving(s)}
+              onRestore={() => restore.mutate(s.id, {
+                onSuccess: () => toast.success('Élève restauré'),
+                onError: (e) => toast.error(e.message || 'Échec'),
+              })}
+              onDelete={() => setDeleting(s)}
+              onDocs={() => setDocsFor(s)}
+            />
+          ))}
+        </div>
       )}
 
       {editing && <StudentDialog student={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
@@ -186,65 +299,113 @@ function Field({ label, children }) {
   );
 }
 
-/** One élève row, matching the mockup (avatar + identity + tuteurs + groupe + date + actions). */
+/** Un vide qui dit POURQUOI il est vide, et quel geste le remplit. */
+function EtatVide({ icone: Icone, titre, texte, action }) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+        <Icone className="h-10 w-10 opacity-40" />
+        <p className="text-base font-semibold">{titre}</p>
+        <p className="max-w-lg text-sm text-muted-foreground">{texte}</p>
+        {action && <div className="mt-2">{action}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Une ligne d'élève.
+ *
+ * Toute la ligne ouvre la fiche — c'est le geste qu'on fait dans 95 % des cas,
+ * et viser un bouton de 80 pixels au bout d'une ligne large est une taxe
+ * inutile. Les boutons d'action arrêtent la propagation : ils font autre chose.
+ */
 function StudentRow({ s, tab, canWrite, canDelete, onOpen, onEdit, onArchive, onRestore, onDelete, onDocs }) {
   const tuteurs = s.guardianCount ?? (s.parent ? 1 : 0);
+  const manquants = s.documents?.missing ?? 0;
+
   return (
-    <div className="grid grid-cols-1 items-center gap-3 py-3 md:grid-cols-12">
-      {/* Élève */}
-      <div className="md:col-span-4">
-        <div className="flex items-start gap-3">
-          <div onClick={(e) => e.stopPropagation()}>
-            <StudentPhoto student={s} canWrite={canWrite} size={44} />
+    <div
+      onClick={onOpen}
+      className="group grid cursor-pointer grid-cols-1 items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-sm transition hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md lg:grid-cols-12"
+    >
+      {/* --------------------------------------------------------- l'identité */}
+      <div className="flex min-w-0 items-center gap-3 lg:col-span-5">
+        <div onClick={(e) => e.stopPropagation()}>
+          <StudentPhoto student={s} canWrite={canWrite} size={44} />
+        </div>
+        <div className="min-w-0">
+          {/* Le nom est un vrai bouton : la ligne se clique à la souris, mais on
+              doit aussi pouvoir l'atteindre au clavier. */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onOpen(); }}
+            className="block max-w-full truncate text-left text-[15px] font-bold leading-tight hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {s.lastName} {s.firstName}
+          </button>
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">
+            {s.current?.levelLabel ?? 'Niveau inconnu'}
+            {s.current?.academicYear ? ` · ${s.current.academicYear}` : ''}
           </div>
-          <div className="min-w-0">
-            <div className="font-semibold leading-tight">{s.lastName} {s.firstName}</div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              {s.needsReinscription && <Badge variant="warning">Réinscription</Badge>}
-              {s.unassigned && <Badge variant="muted">non affecté</Badge>}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {s.current?.levelLabel ?? '—'}{s.current?.academicYear ? ` / ${s.current.academicYear}` : ''}
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              {s.masarCode || '—'}{s.inscription?.matricule ? ` / ${s.inscription.matricule}` : ''}
-            </div>
-            {s.documents?.missing > 0 && (
-              <button
-                type="button"
-                className="mt-1"
-                onClick={(e) => { e.stopPropagation(); onDocs(); }}
-                title={`Documents manquants : ${s.documents.missingNames.join(', ')}`}
-              >
-                <Badge variant="warning">{s.documents.missing} doc(s) manquant(s)</Badge>
-              </button>
-            )}
+          <div className="truncate text-[11px] tabular-nums text-muted-foreground/80">
+            {s.masarCode || '—'}{s.inscription?.matricule ? ` · ${s.inscription.matricule}` : ''}
           </div>
+
+          {/* Les signaux, en aplat plein : ils doivent se voir en défilant. */}
+          {(s.needsReinscription || s.unassigned || manquants > 0) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {s.needsReinscription && <Pastille ton="sky">Réinscription</Pastille>}
+              {s.unassigned && <Pastille ton="amber">Sans classe</Pastille>}
+              {manquants > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onDocs(); }}
+                  title={`Documents manquants : ${s.documents.missingNames.join(', ')}`}
+                >
+                  <Pastille ton="red">
+                    <FileWarning className="h-3 w-3" />
+                    {manquants} doc{manquants > 1 ? 's' : ''} manquant{manquants > 1 ? 's' : ''}
+                  </Pastille>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Nb tuteur */}
-      <div className="md:col-span-2 md:text-center">
-        <Badge variant="secondary">{tuteurs} tuteur{tuteurs > 1 ? 's' : ''}</Badge>
+      {/* ------------------------------------------------------------ la classe */}
+      <div className="lg:col-span-2">
+        {s.current?.className ? (
+          <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs font-bold">
+            {s.current.className}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
       </div>
 
-      {/* Groupe (classe) */}
-      <div className="md:col-span-2 md:text-center">
-        {s.current?.className
-          ? <Badge variant="outline">{s.current.className}</Badge>
-          : <span className="text-xs text-muted-foreground">—</span>}
+      {/* ----------------------------------------------------------- les tuteurs */}
+      <div className="flex items-center gap-1.5 text-sm lg:col-span-1 lg:justify-center">
+        <Users className="h-3.5 w-3.5 text-muted-foreground lg:hidden" />
+        <span className={cn('font-semibold tabular-nums', !tuteurs && 'text-amber-600')}>
+          {tuteurs}
+        </span>
+        <span className="text-xs text-muted-foreground lg:hidden">
+          tuteur{tuteurs > 1 ? 's' : ''}
+        </span>
       </div>
 
-      {/* Date d'inscription */}
-      <div className="text-sm text-muted-foreground md:col-span-2 md:text-center">
+      {/* ------------------------------------------------------------- la date */}
+      <div className="text-sm tabular-nums text-muted-foreground lg:col-span-2">
         {dateFr(s.inscription?.date)}
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1 md:col-span-2 md:justify-end" onClick={(e) => e.stopPropagation()}>
-        <Button size="sm" onClick={onOpen}>
-          Fiche élève <ChevronRight className="h-4 w-4" />
-        </Button>
+      {/* ---------------------------------------------------------- les actions */}
+      <div
+        className="flex flex-wrap items-center gap-1 lg:col-span-2 lg:justify-end"
+        onClick={(e) => e.stopPropagation()}
+      >
         {tab === 'active' ? (
           <>
             {canWrite && <Button variant="ghost" size="icon" title="Modifier" onClick={onEdit}><Pencil className="h-4 w-4" /></Button>}
@@ -254,35 +415,31 @@ function StudentRow({ s, tab, canWrite, canDelete, onOpen, onEdit, onArchive, on
           canWrite && <Button variant="ghost" size="icon" title="Restaurer" onClick={onRestore}><ArchiveRestore className="h-4 w-4" /></Button>
         )}
         {canDelete && <Button variant="ghost" size="icon" title="Supprimer définitivement" onClick={onDelete}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+        <Button variant="ghost" size="icon" title="Ouvrir la fiche élève" onClick={onOpen}>
+          <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+        </Button>
       </div>
     </div>
   );
 }
 
-/** The "Actions" dropdown (Actifs / Archivés toggle for now). */
-function StudentsActionsMenu({ tab, onTab }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  const pick = (fn) => { setOpen(false); fn(); };
+/** Un état, en couleur pleine — décision du client : jamais de teinte pâle. */
+const TONS = {
+  amber: 'bg-amber-500 text-white',
+  red: 'bg-red-600 text-white',
+  sky: 'bg-sky-600 text-white',
+};
+
+function Pastille({ ton = 'amber', children }) {
   return (
-    <div className="relative" ref={ref}>
-      <Button onClick={() => setOpen((o) => !o)}>
-        Actions <ChevronDown className="h-4 w-4" />
-      </Button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-md border bg-background shadow-lg">
-            <button className="block w-full px-4 py-2.5 text-left text-sm hover:bg-muted" onClick={() => pick(() => onTab('active'))}>
-              Élèves actifs {tab === 'active' && '✓'}
-            </button>
-            <button className="block w-full px-4 py-2.5 text-left text-sm hover:bg-muted" onClick={() => pick(() => onTab('archived'))}>
-              Élèves archivés {tab === 'archived' && '✓'}
-            </button>
-          </div>
-        </>
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+        TONS[ton]
       )}
-    </div>
+    >
+      {children}
+    </span>
   );
 }
 
@@ -343,21 +500,21 @@ function StudentDialog({ student, onClose }) {
     <Dialog open onClose={onClose}>
       <DialogHeader title={isEdit ? 'Modifier l’élève' : 'Nouvel élève'} />
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1"><Label>Nom</Label><Input value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></div>
-          <div className="space-y-1"><Label>Prénom</Label><Input value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>Nom</Label><Input className="h-11" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></div>
+          <div className="space-y-1"><Label>Prénom</Label><Input className="h-11" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1"><Label>Date de naissance</Label><Input type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} /></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>Date de naissance</Label><Input className="h-11" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} /></div>
           <div className="space-y-1">
             <Label>Genre</Label>
-            <Select value={form.gender} onChange={(e) => set('gender', e.target.value)}>
+            <Select className="h-11" value={form.gender} onChange={(e) => set('gender', e.target.value)}>
               <option value="">—</option>
               {GENDERS.map((g) => <option key={g} value={g}>{g === 'M' ? 'Garçon' : 'Fille'}</option>)}
             </Select>
           </div>
         </div>
-        <div className="space-y-1"><Label>Code Massar</Label><Input value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} /></div>
+        <div className="space-y-1"><Label>Code Massar</Label><Input className="h-11" value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} /></div>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={busy}>Annuler</Button>
@@ -392,7 +549,7 @@ function ArchiveDialog({ student, onClose }) {
       />
       <div className="space-y-1">
         <Label>Motif d’archivage *</Label>
-        <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Départ, exclusion, transfert…" autoFocus />
+        <Input className="h-11" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Départ, exclusion, transfert…" autoFocus />
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={archive.isPending}>Annuler</Button>
@@ -428,11 +585,11 @@ function DeleteDialog({ student, onClose }) {
       <div className="space-y-3">
         <div className="space-y-1">
           <Label>Motif (audit)</Label>
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Raison de la suppression…" />
+          <Input className="h-11" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Raison de la suppression…" />
         </div>
         <div className="space-y-1">
           <Label>Tapez SUPPRIMER pour confirmer</Label>
-          <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="SUPPRIMER" />
+          <Input className="h-11" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="SUPPRIMER" />
         </div>
       </div>
       <DialogFooter>

@@ -6,9 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
@@ -27,33 +25,43 @@ const STATUS_TABS = [
   { value: 'rejected', label: 'Rejetées' },
 ];
 
-const STATUS_LABEL = {
-  pending_validation: 'en attente',
-  validated: 'à encaisser',
-  completed: 'complétée',
-  rejected: 'rejetée',
+/**
+ * Les quatre états d'un dossier, en APLAT PLEIN.
+ *
+ * Décision explicite du client : un état se lit sans lire. Sur une table de
+ * cinquante lignes, une teinte pâle oblige à déchiffrer le mot ; une couleur
+ * pleine se compte du regard, et « à encaisser » saute aux yeux sans être cherché.
+ */
+const STATUS_META = {
+  pending_validation: { label: 'en attente', ton: 'bg-slate-500' },
+  validated: { label: 'à encaisser', ton: 'bg-amber-500' },
+  completed: { label: 'complétée', ton: 'bg-emerald-600' },
+  rejected: { label: 'rejetée', ton: 'bg-red-600' },
 };
-const statusVariant = (s) =>
-  s === 'completed' ? 'success' : s === 'validated' ? 'warning' : s === 'rejected' ? 'muted' : 'secondary';
 
-/** The admission path, in the order a dossier walks it. Rejected is not a step. */
+/** Le chemin d'admission, dans l'ordre où un dossier le parcourt. « Rejetée » n'en est pas une étape. */
 const FUNNEL = [
   { status: 'pending_validation', label: 'En attente de validation', tone: 'bg-slate-400' },
-  { status: 'validated', label: 'Facturées, à encaisser', tone: 'bg-amber-400' },
-  { status: 'completed', label: 'Complétées — élève créé', tone: 'bg-green-600' },
+  { status: 'validated', label: 'Facturées, à encaisser', tone: 'bg-amber-500' },
+  { status: 'completed', label: 'Complétées — élève créé', tone: 'bg-emerald-600' },
 ];
 
+/** Les initiales d'un candidat — de quoi reconnaître une ligne sans la lire. */
+const initiales = (i) =>
+  `${(i?.lastName ?? '?')[0] ?? ''}${(i?.firstName ?? '')[0] ?? ''}`.toUpperCase();
+
 /**
- * Suivi des inscriptions — the admission dossiers of NEW students, with the
- * figures that describe them.
+ * Suivi des inscriptions — les dossiers d'admission des NOUVEAUX élèves, et les
+ * chiffres qui les décrivent.
  *
- * Answers, in this order: how many dossiers are there and where are they stuck
- * (the funnel), what has that brought in (the money), which niveaux are filling
- * up (the distribution), and then the dossiers themselves.
+ * Répond, dans cet ordre : combien de dossiers et où sont-ils bloqués (l'entonnoir),
+ * ce que ça a rapporté (l'argent), quels niveaux se remplissent (la répartition),
+ * puis les dossiers eux-mêmes.
  *
- * Everything is computed from the ONE list the API already returns — it carries
- * the facture, the niveau and the test with each dossier — so the figures can
- * never disagree with the table under them, and the page costs a single request.
+ * Tout se calcule depuis LA SEULE liste que l'API renvoie déjà — elle porte la
+ * facture, le niveau et le test de chaque dossier — de sorte que les chiffres ne
+ * peuvent jamais contredire la table qui est dessous, et que la page coûte une
+ * seule requête.
  */
 export default function InscriptionsPage() {
   const navigate = useNavigate();
@@ -63,8 +71,9 @@ export default function InscriptionsPage() {
   const [yearId, setYearId] = useState('');
 
   const { data: years } = academicYearsResource.useList();
-  // The whole année is fetched once; the status tabs filter in place, so
-  // switching tab never re-queries and the figures stay on the same population.
+  // Toute l'année est chargée une fois ; les onglets d'état filtrent sur place,
+  // si bien que changer d'onglet ne relance aucune requête et que les chiffres
+  // restent calculés sur la même population.
   const { data: inscriptions, isLoading } = inscriptionsResource.useList({
     type: 'new',
     ...(yearId ? { academicYearId: yearId } : {}),
@@ -72,7 +81,7 @@ export default function InscriptionsPage() {
 
   const all = useMemo(() => inscriptions ?? [], [inscriptions]);
 
-  /** Every figure on the page, from the single list above. */
+  /** Tous les chiffres de la page, depuis la seule liste ci-dessus. */
   const stats = useMemo(() => {
     const byStatus = {};
     const byLevel = new Map();
@@ -105,7 +114,7 @@ export default function InscriptionsPage() {
     return {
       total: all.length,
       byStatus,
-      // Biggest niveau first — the useful reading is "where are they going".
+      // Le plus gros niveau en premier — la lecture utile est « où vont-ils ».
       byLevel: [...byLevel.entries()].sort((a, b) => b[1] - a[1]),
       billed,
       paid,
@@ -116,7 +125,7 @@ export default function InscriptionsPage() {
     };
   }, [all]);
 
-  // The table's own population: the tab, then the search box.
+  // La population propre à la table : l'onglet, puis la recherche.
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return all
@@ -129,7 +138,7 @@ export default function InscriptionsPage() {
       );
   }, [all, status, search]);
 
-  /** Where a dossier opens: its famille if it has one, its encaissement if not. */
+  /** Où s'ouvre un dossier : sa famille s'il en a une, son encaissement sinon. */
   const openDossier = (ins) =>
     ins.prospect?.id
       ? navigate(`/prospects/${ins.prospect.id}`)
@@ -140,35 +149,86 @@ export default function InscriptionsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl">
-          <h1 className="text-xl font-bold tracking-tight">Inscriptions</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Les dossiers d'admission des nouveaux élèves : validés puis facturés, encaissés,
-            signés — le reçu est émis et l'élève créé.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            className="h-9 w-auto min-w-40"
-            value={yearId}
-            onChange={(e) => setYearId(e.target.value)}
-          >
-            <option value="">Toutes les années</option>
-            {(years || []).map((y) => (
-              <option key={y.id} value={y.id}>{y.label}</option>
-            ))}
-          </Select>
-          {canWrite && (
-            <Button onClick={() => navigate('/prospects/new')}>
-              <UserPlus className="h-4 w-4" /> Nouveau prospect
-            </Button>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 max-w-2xl">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <FileText className="h-4 w-4" /> Suivi des inscriptions
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                {isLoading ? '…' : <span className="tabular-nums">{stats.total}</span>}{' '}
+                dossier{stats.total > 1 ? 's' : ''} d'admission
+              </h1>
+              {!isLoading && (
+                <p className="mt-1.5 text-sm opacity-90">
+                  {stats.total === 0
+                    ? "Aucun dossier de nouvel élève sur cette période."
+                    : (stats.byStatus.pending_validation ?? 0) + (stats.byStatus.validated ?? 0) === 0
+                      ? 'Aucun dossier en attente — tout est traité.'
+                      : <><strong className="text-base tabular-nums">
+                        {(stats.byStatus.pending_validation ?? 0) + (stats.byStatus.validated ?? 0)}
+                      </strong> à traiter · {money(stats.rest)} restant à encaisser</>}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={yearId}
+                onChange={(e) => setYearId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                <option value="">Toutes les années</option>
+                {(years || []).map((y) => (
+                  <option key={y.id} value={y.id}>{y.label}</option>
+                ))}
+              </select>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/prospects/new')}
+                  className="flex items-center gap-2 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  <UserPlus className="h-4 w-4" /> Nouveau prospect
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* L'avancement : la part des dossiers arrivés au bout. */}
+          {!isLoading && stats.total > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{
+                    width: `${Math.round(((stats.byStatus.completed ?? 0) / stats.total) * 100)}%`,
+                  }}
+                />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {stats.byStatus.completed ?? 0}/{stats.total}
+              </span>
+            </div>
           )}
         </div>
-      </div>
+      </Card>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-[86px] animate-pulse rounded-2xl bg-muted/60" />
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="h-52 animate-pulse rounded-2xl bg-muted/60" />
+            <div className="h-52 animate-pulse rounded-2xl bg-muted/60" />
+          </div>
+          <div className="h-72 animate-pulse rounded-2xl bg-muted/60" />
+        </div>
       ) : (
         <>
           {/* Les chiffres. */}
@@ -306,11 +366,13 @@ export default function InscriptionsPage() {
                 );
               })}
             </div>
-            <div className="relative min-w-52 flex-1 sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            {/* La recherche : le geste le plus fréquent de l'écran, donc le
+                champ le plus haut et le plus large de la barre. */}
+            <div className="relative min-w-56 flex-1 sm:max-w-sm">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                className="h-9 pl-8"
-                placeholder="Rechercher un candidat, un parent…"
+                className="h-11 pl-10"
+                placeholder="Chercher un candidat, un parent…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -319,17 +381,32 @@ export default function InscriptionsPage() {
 
           {!rows.length ? (
             <Card>
-              <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                {search
-                  ? 'Aucun dossier ne correspond à cette recherche.'
-                  : status === 'all'
-                    ? 'Aucune inscription.'
-                    : 'Aucune inscription avec ce statut.'}
+              <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+                <FileText className="h-10 w-10 opacity-40" />
+                <p className="text-base font-semibold">
+                  {search
+                    ? 'Aucun dossier ne correspond'
+                    : status === 'all'
+                      ? 'Aucun dossier d’admission'
+                      : 'Aucun dossier dans cet état'}
+                </p>
+                <p className="max-w-lg text-sm text-muted-foreground">
+                  {search
+                    ? 'La recherche porte sur le nom du candidat, celui du parent et le niveau — et elle se cumule avec l’onglet sélectionné.'
+                    : status === 'all'
+                      ? 'Un dossier naît d’un prospect validé : c’est là que la famille et ses élèves sont saisis, puis envoyés à la finance.'
+                      : 'Les dossiers existent, mais aucun n’est à cette étape du parcours. L’onglet « Tous » les montre tous.'}
+                </p>
+                {!search && status === 'all' && canWrite && (
+                  <Button className="mt-2" onClick={() => navigate('/prospects/new')}>
+                    <UserPlus className="h-4 w-4" /> Nouveau prospect
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
             <Card className="overflow-hidden">
-              <CardContent className="p-0">
+              <CardContent className="overflow-x-auto p-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -355,10 +432,23 @@ export default function InscriptionsPage() {
                           onClick={() => openDossier(ins)}
                         >
                           <TableCell>
-                            <div className="font-semibold">{ins.lastName} {ins.firstName}</div>
-                            {ins.contactName && (
-                              <div className="text-xs text-muted-foreground">{ins.contactName}</div>
-                            )}
+                            {/* Les initiales : reconnaître une ligne au balayage,
+                                avant même d'avoir lu le nom. */}
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
+                                {initiales(ins)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold">
+                                  {ins.lastName} {ins.firstName}
+                                </div>
+                                {ins.contactName && (
+                                  <div className="truncate text-xs text-muted-foreground">
+                                    {ins.contactName}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           </TableCell>
                           <TableCell className="text-sm">
                             {ins.level?.labelFr ?? '—'}
@@ -390,9 +480,14 @@ export default function InscriptionsPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={statusVariant(ins.status)}>
-                              {STATUS_LABEL[ins.status] ?? ins.status}
-                            </Badge>
+                            <span
+                              className={cn(
+                                'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white',
+                                STATUS_META[ins.status]?.ton ?? 'bg-slate-500'
+                              )}
+                            >
+                              {STATUS_META[ins.status]?.label ?? ins.status}
+                            </span>
                           </TableCell>
                           <TableCell className="text-right text-muted-foreground">
                             <ChevronRight className="ml-auto h-4 w-4" />
@@ -411,20 +506,21 @@ export default function InscriptionsPage() {
   );
 }
 
+/** Les tons d'un KPI, en aplat plein comme le reste des états de l'écran. */
 const KPI_TONE = {
-  good: 'bg-green-100 text-green-700',
-  warn: 'bg-amber-100 text-amber-700',
-  neutral: 'bg-primary/10 text-primary',
+  good: 'bg-emerald-600 text-white',
+  warn: 'bg-amber-500 text-white',
+  neutral: 'bg-primary text-primary-foreground',
 };
 
-/** One headline figure: what it is, how big, and the detail behind it. */
+/** Un chiffre-titre : ce que c'est, combien, et le détail derrière. */
 function Kpi({ icon: Icon, label, value, hint, tone = 'neutral', compact = false }) {
   return (
     <Card>
       <CardContent className="flex items-start gap-3 p-4">
         <span
           className={cn(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
             KPI_TONE[tone]
           )}
         >
@@ -447,14 +543,14 @@ function Kpi({ icon: Icon, label, value, hint, tone = 'neutral', compact = false
   );
 }
 
-/** Test status for an inscription: copy the public link (pending) or show score. */
+/** L'état du test : copier le lien public (en attente) ou montrer le score. */
 function TestCell({ inscription }) {
   const attempt = inscription.testAttempts?.[0];
   if (!attempt) return <span className="text-muted-foreground">—</span>;
 
   const link = `${window.location.origin}/test/${attempt.token}`;
   const copy = async (e) => {
-    e.stopPropagation(); // don't trigger the row's navigate to the fiche
+    e.stopPropagation(); // ne pas déclencher la navigation de la ligne
     if (await copyText(link)) return toast.success('Lien du test copié');
     toast.error('Copie automatique impossible — copiez le lien affiché');
     window.prompt('Lien du test (Ctrl+C pour copier) :', link);
@@ -463,10 +559,16 @@ function TestCell({ inscription }) {
   if (attempt.status === 'submitted') {
     const pct = attempt.scorePercent ?? 0;
     return (
-      <Badge variant={pct >= 50 ? 'success' : 'warning'} title={`${attempt.score}/${attempt.maxScore}`}>
-        <ClipboardCheck className="mr-1 h-3 w-3" />
+      <span
+        title={`${attempt.score}/${attempt.maxScore}`}
+        className={cn(
+          'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-white',
+          pct >= 50 ? 'bg-emerald-600' : 'bg-amber-500'
+        )}
+      >
+        <ClipboardCheck className="h-3 w-3" />
         {attempt.score}/{attempt.maxScore} ({pct}%)
-      </Badge>
+      </span>
     );
   }
   return (

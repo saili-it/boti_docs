@@ -30,7 +30,9 @@ import {
  * UN SEUL bouton d'enregistrement, contrairement aux autres écrans du
  * référentiel : une maquette est UNE décision — « voilà la répartition de
  * l'année » — et une grille à moitié enregistrée se lit comme une grille
- * voulue.
+ * voulue. Ce bouton est COLLÉ EN BAS : la grille fait vingt lignes, et un
+ * bouton resté en haut serait hors de l'écran au moment précis où l'on finit
+ * de saisir. Tant qu'il reste des modifications, il le dit.
  *
  * Les SÉANCES découpent ces heures en blocs placeables. « Arabe : 8 h » ne
  * suffit pas à un générateur d'emploi du temps — il ne sait pas s'il doit poser
@@ -153,42 +155,83 @@ export default function MaquetteHorairePage() {
       ])
     );
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Clock className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Maquette horaire</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Les heures dues chaque semaine par un niveau, unité par unité.
-            </p>
-          </div>
-        </div>
+  const vides = (apercu?.levels ?? []).filter((l) => l.vide).length;
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-xs">Année scolaire</Label>
-            <Select className="w-auto min-w-32" value={yearId}
-              onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
+  return (
+    <div className={cn('space-y-5', canWrite && !!lignes.length && 'pb-24')}>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <Clock className="h-4 w-4" /> Maquette horaire
+              </p>
+              <h1 className="mt-1 truncate text-2xl font-bold leading-tight tracking-tight">
+                {level?.labelFr ?? 'Aucun niveau'}
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {!lignes.length ? (
+                  'Les heures dues chaque semaine, unité par unité'
+                ) : enseignees === 0 ? (
+                  'Aucune heure saisie — ce niveau n\'a pas encore de grille'
+                ) : incoherentes > 0 ? (
+                  <>
+                    <strong className="text-base tabular-nums">{incoherentes}</strong> ligne
+                    {incoherentes > 1 ? 's' : ''} dont les séances ne couvrent pas les heures ·{' '}
+                    <span className="tabular-nums">{total} h</span> par semaine
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-base tabular-nums">{total} h</strong> par semaine sur{' '}
+                    <span className="tabular-nums">{enseignees}</span> unité
+                    {enseignees > 1 ? 's' : ''}
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Année scolaire"
+                value={yearId}
+                onChange={(e) => setAcademicYearId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </select>
+              <select
+                aria-label="Niveau"
+                value={level?.id ?? ''}
+                onChange={(e) => setLevelId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {niveaux.map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+              </select>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Niveau</Label>
-            <Select className="w-auto min-w-32" value={level?.id ?? ''}
-              onChange={(e) => setLevelId(e.target.value)}>
-              {niveaux.map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-            </Select>
-          </div>
+
+          {/* Les heures découpées en séances : c'est ce qui rend la grille
+              exploitable par l'emploi du temps, donc c'est l'avancement. */}
+          {enseignees > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${Math.round(((enseignees - incoherentes) / enseignees) * 100)}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {enseignees - incoherentes}/{enseignees}
+              </span>
+            </div>
+          )}
         </div>
-      </div>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         {/* ---------------------------------------------------- la grille */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {canWrite && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setCopying(true)} disabled={niveaux.length < 2}>
@@ -197,111 +240,132 @@ export default function MaquetteHorairePage() {
               <Button variant="outline" onClick={exporter} disabled={!lignes.length}>
                 <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
               </Button>
-              <Button onClick={submit} disabled={!dirty || save.isPending}>
-                <Save className="h-4 w-4" />
-                {save.isPending ? 'Enregistrement…' : 'Enregistrer la maquette'}
-              </Button>
             </div>
           )}
 
           <Card className="overflow-hidden">
             <CardContent className="p-0">
               {isLoading ? (
-                <p className="p-6 text-sm text-muted-foreground">Chargement…</p>
+                <div className="space-y-2 p-4">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-14 animate-pulse rounded-xl bg-muted/60" />
+                  ))}
+                </div>
               ) : !lignes.length ? (
-                <div className="space-y-2 p-10 text-center text-sm text-muted-foreground">
-                  <p>Aucune unité d'enseignement au référentiel.</p>
-                  <a href="/settings/unites" className="inline-block text-primary underline">
+                <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
+                  <Clock className="h-10 w-10 opacity-40" />
+                  <p className="text-base font-semibold">Aucune unité d'enseignement</p>
+                  <p className="max-w-lg text-sm text-muted-foreground">
+                    Cette grille liste les unités du référentiel pour leur donner un volume
+                    horaire. Tant qu'aucune n'existe, il n'y a rien à répartir.
+                  </p>
+                  <a
+                    href="/settings/unites"
+                    className="mt-1 inline-block rounded-2xl border border-border bg-card px-4 py-2.5 text-sm font-semibold transition hover:bg-muted"
+                  >
                     Créer les unités
                   </a>
                 </div>
               ) : (
-                <table className="w-full border-separate border-spacing-0 text-sm">
-                  <thead>
-                    <tr className="[&>th]:border-b [&>th]:bg-muted/50 [&>th]:px-3 [&>th]:py-3 [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
-                      <th className="text-left">Unité d'enseignement</th>
-                      <th className="w-[130px] text-center">Heures / sem.</th>
-                      <th className="text-left">Séances de la semaine</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lignes.map((l) => {
-                      const d = draft[l.unite.id] ?? { heures: '0', seances: [] };
-                      const actif = Number(d.heures) > 0;
-                      const ecart = ecartDe(l.unite.id);
-                      return (
-                        <tr key={l.unite.id} className="border-b align-top last:border-0 hover:bg-muted/20">
-                          <td className="px-3 py-2.5">
-                            <span className="flex items-center gap-2">
-                              <span
-                                className="h-3 w-3 shrink-0 rounded-sm"
-                                style={{ background: l.unite.colorBg || 'var(--muted)' }}
-                              />
-                              <span className={cn('font-medium', !actif && 'text-muted-foreground')}>
-                                {l.unite.labelFr}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] border-separate border-spacing-0 text-sm">
+                    <thead>
+                      <tr className="[&>th]:border-b [&>th]:bg-muted/50 [&>th]:px-3 [&>th]:py-3 [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
+                        <th className="text-left">Unité d'enseignement</th>
+                        <th className="w-[130px] text-center">Heures / sem.</th>
+                        <th className="text-left">Séances de la semaine</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lignes.map((l) => {
+                        const d = draft[l.unite.id] ?? { heures: '0', seances: [] };
+                        const actif = Number(d.heures) > 0;
+                        const ecart = ecartDe(l.unite.id);
+                        return (
+                          <tr
+                            key={l.unite.id}
+                            className={cn(
+                              'border-b align-top transition-colors last:border-0',
+                              actif ? 'hover:bg-muted/20' : 'bg-muted/20'
+                            )}
+                          >
+                            <td className="px-3 py-3">
+                              {/* La couleur de l'unité, comme partout ailleurs :
+                                  on la reconnaît sans lire son nom. */}
+                              <span className="flex items-center gap-2.5">
+                                <span
+                                  className={cn('h-7 w-1.5 shrink-0 rounded-full', !actif && 'opacity-40')}
+                                  style={{ background: l.unite.colorBg || 'var(--muted)' }}
+                                />
+                                <span className={cn(
+                                  'font-semibold leading-tight',
+                                  !actif && 'font-normal text-muted-foreground'
+                                )}>
+                                  {l.unite.labelFr}
+                                </span>
                               </span>
+                            </td>
+
+                            <td className="px-3 py-2.5">
+                              {/* Le pas de 0,5 : une heure et demie de sport est
+                                  banale, et c'est pour ça que les heures ne sont
+                                  pas un entier. */}
+                              <Input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                max="40"
+                                className={cn(
+                                  'h-11 text-center text-base font-semibold tabular-nums',
+                                  !actif && 'bg-muted/40 font-normal text-muted-foreground'
+                                )}
+                                value={d.heures}
+                                disabled={!canWrite}
+                                onChange={(e) => setHeures(l.unite.id, e.target.value)}
+                              />
+                            </td>
+
+                            <td className="px-3 py-2.5">
+                              <SeancesCell
+                                seances={d.seances ?? []}
+                                heures={Number(d.heures) || 0}
+                                ecart={ecart}
+                                actif={actif}
+                                canWrite={canWrite}
+                                onChange={(next) => setSeances(l.unite.id, next)}
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="[&>td]:border-t-2 [&>td]:bg-muted/40 [&>td]:px-3 [&>td]:py-3 [&>td]:font-semibold">
+                        <td>
+                          Total hebdomadaire
+                          <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            {enseignees} unité{enseignees > 1 ? 's' : ''} enseignée
+                            {enseignees > 1 ? 's' : ''}
+                          </span>
+                        </td>
+                        <td className="text-center text-base tabular-nums">{total} h</td>
+                        <td className="text-sm font-normal">
+                          {incoherentes > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              {incoherentes} ligne{incoherentes > 1 ? 's' : ''} à découper
                             </span>
-                          </td>
-
-                          <td className="px-3 py-2.5">
-                            {/* Le pas de 0,5 : une heure et demie de sport est
-                                banale, et c'est pour ça que les heures ne sont
-                                pas un entier. */}
-                            <Input
-                              type="number"
-                              step="0.5"
-                              min="0"
-                              max="40"
-                              className={cn(
-                                'h-9 text-center tabular-nums',
-                                !actif && 'bg-muted/40 text-muted-foreground'
-                              )}
-                              value={d.heures}
-                              disabled={!canWrite}
-                              onChange={(e) => setHeures(l.unite.id, e.target.value)}
-                            />
-                          </td>
-
-                          <td className="px-3 py-2.5">
-                            <SeancesCell
-                              seances={d.seances ?? []}
-                              heures={Number(d.heures) || 0}
-                              ecart={ecart}
-                              actif={actif}
-                              canWrite={canWrite}
-                              onChange={(next) => setSeances(l.unite.id, next)}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="[&>td]:border-t-2 [&>td]:bg-muted/40 [&>td]:px-3 [&>td]:py-3 [&>td]:font-semibold">
-                      <td>
-                        Total hebdomadaire
-                        <span className="ml-2 text-xs font-normal text-muted-foreground">
-                          {enseignees} unité{enseignees > 1 ? 's' : ''} enseignée
-                          {enseignees > 1 ? 's' : ''}
-                        </span>
-                      </td>
-                      <td className="text-center tabular-nums">{total} h</td>
-                      <td className="text-sm font-normal">
-                        {incoherentes > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 text-amber-800">
-                            <AlertTriangle className="h-4 w-4" />
-                            {incoherentes} ligne{incoherentes > 1 ? 's' : ''} dont les séances ne
-                            couvrent pas les heures
-                          </span>
-                        ) : enseignees > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                            <Check className="h-4 w-4" /> Toutes les heures sont découpées
-                          </span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
+                          ) : enseignees > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1 text-xs font-bold text-white">
+                              <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                              Toutes les heures sont découpées
+                            </span>
+                          ) : null}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -333,19 +397,27 @@ export default function MaquetteHorairePage() {
                   type="button"
                   onClick={() => setLevelId(l.id)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors',
-                    l.id === level?.id ? 'bg-muted' : 'hover:bg-muted/50'
+                    'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors',
+                    l.id === level?.id
+                      ? 'bg-muted font-semibold'
+                      : l.vide ? 'hover:bg-amber-50' : 'hover:bg-muted/50'
                   )}
                 >
-                  <span className="flex items-center gap-2 truncate">
-                    {l.vide
-                      ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                      : <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
+                  <span className="flex min-w-0 items-center gap-2">
+                    {l.vide ? (
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                        <AlertTriangle className="h-3 w-3" />
+                      </span>
+                    ) : (
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-600 text-white">
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                    )}
                     <span className="truncate">{l.labelFr}</span>
                   </span>
                   <span className={cn(
                     'shrink-0 tabular-nums',
-                    l.vide ? 'text-amber-700' : 'text-muted-foreground'
+                    l.vide ? 'font-semibold text-amber-700' : 'text-muted-foreground'
                   )}>
                     {l.vide ? '—' : `${l.total} h`}
                   </span>
@@ -356,15 +428,43 @@ export default function MaquetteHorairePage() {
               )}
             </div>
 
-            {(apercu?.levels ?? []).some((l) => l.vide) && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                {(apercu.levels).filter((l) => l.vide).length} niveau(x) sans maquette. L'emploi du
-                temps ne saura pas quoi y placer, ni quand il est complet.
+            {vides > 0 && (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <strong className="tabular-nums">{vides}</strong> niveau{vides > 1 ? 'x' : ''} sans
+                maquette. L'emploi du temps ne saura pas quoi y placer, ni quand il est complet.
               </p>
             )}
           </CardContent>
         </Card>
       </div>
+
+      {/* ------------------------------------------ la barre d'enregistrement
+          Collée en bas : la grille fait vingt lignes, et le bouton serait
+          autrement hors de l'écran au moment où l'on finit de la remplir. */}
+      {canWrite && !!lignes.length && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+            <span className="flex flex-wrap items-center gap-2 text-sm">
+              {dirty ? (
+                <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+                  Modifications non enregistrées
+                </span>
+              ) : (
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  Grille à jour
+                </span>
+              )}
+              <span className="tabular-nums text-muted-foreground">
+                {total} h · {enseignees} unité{enseignees > 1 ? 's' : ''}
+              </span>
+            </span>
+            <Button size="lg" className="min-w-56" onClick={submit} disabled={!dirty || save.isPending}>
+              <Save className="h-4 w-4" />
+              {save.isPending ? 'Enregistrement…' : 'Enregistrer la maquette'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {copying && (
         <CopieDialog
@@ -413,14 +513,14 @@ function SeancesCell({ seances, heures, ecart, actif, canWrite, onChange }) {
         {seances.map((x, i) => (
           <span
             key={i}
-            className="inline-flex items-center rounded-md border border-border/60 bg-card pl-1"
+            className="inline-flex items-center rounded-lg border border-border/60 bg-card pl-1"
           >
             <Input
               type="number"
               step="5"
               min="5"
               max="480"
-              className="h-7 w-14 border-0 px-1 text-center tabular-nums shadow-none focus-visible:ring-0"
+              className="h-8 w-14 border-0 px-1 text-center font-semibold tabular-nums shadow-none focus-visible:ring-0"
               value={x.minutes}
               disabled={!canWrite}
               onChange={(e) => set(i, Number(e.target.value) || 0)}
@@ -431,7 +531,7 @@ function SeancesCell({ seances, heures, ecart, actif, canWrite, onChange }) {
                 type="button"
                 title="Retirer cette séance"
                 onClick={() => drop(i)}
-                className="px-1 text-muted-foreground hover:text-destructive"
+                className="px-1 text-muted-foreground transition-colors hover:text-destructive"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -441,11 +541,11 @@ function SeancesCell({ seances, heures, ecart, actif, canWrite, onChange }) {
 
         {canWrite && (
           <>
-            <Button variant="outline" size="sm" className="h-7" onClick={add}>
+            <Button variant="outline" size="sm" className="h-8" onClick={add}>
               <Plus className="h-3 w-3" /> Séance
             </Button>
             {ecart > 0 && (
-              <Button variant="ghost" size="sm" className="h-7 text-primary" onClick={completer}>
+              <Button variant="ghost" size="sm" className="h-8 text-primary" onClick={completer}>
                 <Wand2 className="h-3 w-3" /> Compléter
               </Button>
             )}
@@ -453,23 +553,24 @@ function SeancesCell({ seances, heures, ecart, actif, canWrite, onChange }) {
         )}
       </div>
 
-      <p className="text-xs">
-        {!seances.length ? (
-          <span className="text-amber-700">
-            Aucune séance — l'emploi du temps ne saura pas quoi poser.
-          </span>
-        ) : ecart === 0 ? (
-          <span className="text-muted-foreground">
-            {seances.length} séance{seances.length > 1 ? 's' : ''} ·{' '}
-            {seances.map((x) => hm(x.minutes)).join(' + ')}
-          </span>
-        ) : (
-          <span className="text-amber-700">
-            {hm(heures * 60 - ecart)} posées sur {hm(heures * 60)} —{' '}
-            {ecart > 0 ? `il manque ${hm(ecart)}` : `${hm(-ecart)} de trop`}
-          </span>
-        )}
-      </p>
+      {/* Le découpage manquant est un TROU, pas une nuance : aplat plein. */}
+      {!seances.length ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <AlertTriangle className="h-3 w-3" />
+          Aucune séance — l'emploi du temps ne saura pas quoi poser
+        </span>
+      ) : ecart === 0 ? (
+        <span className="block text-xs text-muted-foreground">
+          {seances.length} séance{seances.length > 1 ? 's' : ''} ·{' '}
+          {seances.map((x) => hm(x.minutes)).join(' + ')}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
+          <AlertTriangle className="h-3 w-3" />
+          {hm(heures * 60 - ecart)} posées sur {hm(heures * 60)} —{' '}
+          {ecart > 0 ? `il manque ${hm(ecart)}` : `${hm(-ecart)} de trop`}
+        </span>
+      )}
     </div>
   );
 }
@@ -495,7 +596,7 @@ function CopieDialog({ niveaux, academicYearId, toLevelId, toLabel, onClose }) {
       />
       <div className="space-y-1">
         <Label className="text-xs">Copier depuis</Label>
-        <Select value={fromLevelId} onChange={(e) => setFrom(e.target.value)}>
+        <Select className="h-11" value={fromLevelId} onChange={(e) => setFrom(e.target.value)}>
           {niveaux.map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
         </Select>
         <p className="pt-2 text-xs text-muted-foreground">

@@ -1,42 +1,92 @@
 import { useState } from 'react';
-import { Users, Archive, ArchiveRestore, Trash2, FileText } from 'lucide-react';
+import { Users, Archive, ArchiveRestore, Trash2, FileText, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import ResourcePage from '@/components/resource/ResourcePage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArchiveDialog, DeleteDialog } from '@/components/resource/ArchiveDeleteDialogs';
 import { employeesResource } from '@/lib/resources';
-import { formatDate as fmt } from '@/lib/utils';
+import { cn, formatDate as fmt } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth.store';
 import { employeeSchema as schema } from './hr.schemas';
 import { usePostes } from './rh.api';
 import { useArchiveEmployee, useRestoreEmployee, useDeleteEmployee } from './hr.api';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
 
+/**
+ * Le personnel de l'établissement.
+ *
+ * LES ARCHIVÉS SONT UN ONGLET, PAS UN AUTRE ÉCRAN. Un employé parti garde ses
+ * contrats, ses classes passées et ses bulletins : le supprimer effacerait
+ * l'histoire de l'école. On l'archive avec un motif, et il quitte la liste
+ * courante sans quitter la base — d'où deux vues d'une même chose.
+ *
+ * CE QUE CHAQUE LIGNE DOIT DIRE SANS QU'ON OUVRE LA FICHE : a-t-il un contrat,
+ * et a-t-il un compte. Ce sont les deux manques qui produisent les appels de
+ * septembre — « il n'apparaît pas dans l'emploi du temps », « il ne peut pas se
+ * connecter » — et ils se lisent ici en aplat plein.
+ */
+
+/** Les initiales, faute de photo : deux lettres suffisent à suivre une ligne. */
+const initiales = (r) =>
+  `${(r.lastName ?? '?')[0] ?? ''}${(r.firstName ?? '')[0] ?? ''}`.toUpperCase();
+
 const baseColumns = [
-  { key: 'name', label: 'Nom', render: (r) => `${r.lastName} ${r.firstName}` },
-  { key: 'poste', label: 'Poste', render: (r) => r.posteLabel || r.jobTitle || '—' },
+  {
+    key: 'name',
+    label: 'Nom',
+    // La pastille d'initiales donne à chaque ligne un point d'accroche : sur
+    // quarante employés, l'œil retrouve la ligne qu'il suivait sans relire.
+    render: (r) => (
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
+          {initiales(r)}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate font-semibold leading-tight">
+            {r.lastName} {r.firstName}
+          </span>
+          {r.email && (
+            <span className="block truncate text-xs text-muted-foreground">{r.email}</span>
+          )}
+        </span>
+      </span>
+    ),
+  },
+  { key: 'poste', label: 'Poste', render: (r) => r.posteLabel || r.jobTitle || <span className="text-muted-foreground">—</span> },
   {
     key: 'contrat',
     label: 'Contrat',
     render: (r) => {
       const c = r.currentContract;
-      if (!c) return <span className="text-amber-700">Aucun</span>;
+      // Sans contrat, ni paie ni emploi du temps : c'est un manque, pas un vide.
+      if (!c) {
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+            <AlertTriangle className="h-3 w-3" /> Aucun
+          </span>
+        );
+      }
       // Un vacataire sans disponibilités sera refusé par l'emploi du temps. Le
       // dire ICI évite de le découvrir en cherchant pourquoi il ne se place pas.
       const manque = c.kind === 'vacataire' && (r._count?.availability ?? 0) === 0;
       return (
-        <span className="flex items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           <Badge variant={c.kind === 'vacataire' ? 'secondary' : 'muted'}>
             {c.kind === 'vacataire' ? 'Vacataire' : c.kind.toUpperCase()}
           </Badge>
-          {c.weeklyHours ? <span className="text-xs tabular-nums">{c.weeklyHours} h</span> : null}
-          {manque && <span className="text-xs text-amber-700">dispos manquantes</span>}
+          {c.weeklyHours ? (
+            <span className="text-xs font-medium tabular-nums">{c.weeklyHours} h</span>
+          ) : null}
+          {manque && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white">
+              <AlertTriangle className="h-3 w-3" /> dispos manquantes
+            </span>
+          )}
         </span>
       );
     },
   },
-  { key: 'email', label: 'Email', render: (r) => r.email || '—' },
 ];
 
 const fields = [
@@ -77,9 +127,18 @@ export default function EmployeesPage() {
       ? {
           key: 'accounts',
           label: 'Comptes',
+          // Aplat plein pour « il en a un », rien pour « il n'en a pas » : sans
+          // compte, l'employé n'ouvre jamais le produit, et c'est ce qui explique
+          // la moitié des « il ne reçoit pas ses classes ».
           render: (r) => {
             const n = r._count?.users ?? r.users?.length ?? 0;
-            return n > 0 ? <Badge variant="success">{n}</Badge> : <span className="text-muted-foreground">—</span>;
+            return n > 0 ? (
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-600 px-2 text-xs font-bold text-white tabular-nums">
+                {n}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            );
           },
         }
       : {
@@ -121,17 +180,32 @@ export default function EmployeesPage() {
 
   return (
     <>
-      <div className="mb-4 flex gap-2">
+      {/* Actifs / Archivés : deux vues d'une même liste, pas deux écrans. Un
+          sélecteur segmenté le dit ; deux boutons côte à côte laissaient croire
+          à deux actions. */}
+      <div className="mb-4 inline-flex gap-1 rounded-2xl border border-border/60 bg-muted/40 p-1">
         {TABS.map((t) => (
-          <Button key={t.value} variant={tab === t.value ? 'default' : 'outline'} size="sm" onClick={() => setTab(t.value)}>
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => setTab(t.value)}
+            className={cn(
+              'rounded-xl px-4 py-2 text-sm font-semibold transition',
+              tab === t.value
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
             {t.label}
-          </Button>
+          </button>
         ))}
       </div>
 
       <ResourcePage
         title="Employés"
-        description="Personnel de l’établissement. L’archivage est réversible (avec motif) ; la suppression est définitive."
+        description={tab === 'active'
+          ? 'Le personnel de l’établissement. Le poste décide de ce que chacun peut faire : seule une nature « Enseignant » reçoit des classes.'
+          : 'Les employés archivés avec le motif de leur départ. L’archivage est réversible ; la suppression, elle, est définitive.'}
         resource={employeesResource}
         schema={schema}
         columns={columns}

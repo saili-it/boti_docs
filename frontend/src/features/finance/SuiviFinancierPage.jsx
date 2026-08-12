@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ReceiptText, PhoneCall, BarChart3, FileMinus, Landmark } from 'lucide-react';
+import { ReceiptText, PhoneCall, BarChart3, FileMinus, Landmark, LineChart } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import ReceiptsTab from './ReceiptsTab';
 import RecouvrementTab from './RecouvrementTab';
@@ -51,38 +52,66 @@ export default function SuiviFinancierPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">
-          {TABS.length > 1 ? 'Suivi financier' : current.label}
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">{SUBTITLE[current.key]}</p>
-      </div>
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <LineChart className="h-4 w-4" /> Suivi financier
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                {current.label}
+              </h1>
+              <p className="mt-1 max-w-3xl text-sm opacity-90">{SUBTITLE[current.key]}</p>
+            </div>
 
-      {TABS.length > 1 && (
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
-          {TABS.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setActive(key)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
-                active === key
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-              {key === 'validation' && pending > 0 && (
-                <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-700">
-                  {pending}
+            {/* Un règlement qui attend la banque n'est encore rien : il doit se
+                voir depuis N'IMPORTE QUEL onglet, pas seulement depuis le sien —
+                sinon il n'est vu que par qui le cherchait déjà. */}
+            {pending > 0 && active !== 'validation' && (
+              <button
+                type="button"
+                onClick={() => setActive('validation')}
+                className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-amber-500 px-4 py-2.5 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-amber-600 hover:shadow-md"
+              >
+                <Landmark className="h-5 w-5 shrink-0" />
+                <span>
+                  <span className="block text-lg font-bold leading-none tabular-nums">{pending}</span>
+                  <span className="block text-xs font-semibold opacity-90">
+                    règlement{pending > 1 ? 's' : ''} à constater
+                  </span>
                 </span>
-              )}
-            </button>
-          ))}
+              </button>
+            )}
+          </div>
         </div>
-      )}
+
+        {TABS.length > 1 && (
+          <div className="flex flex-wrap gap-1 border-b bg-muted/30 px-3 py-2">
+            {TABS.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActive(key)}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition',
+                  active === key
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {label}
+                {key === 'validation' && pending > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white tabular-nums">
+                    {pending}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <ActivePage />
     </div>

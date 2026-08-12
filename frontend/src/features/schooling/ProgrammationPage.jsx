@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown, ChevronRight, ChevronUp, Plus, Save, Info, Copy, FileSpreadsheet, X,
+  ClipboardList, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -31,9 +32,19 @@ import {
  * niveau — et non de deux boutons « 1er / 2ème semestre ». Un cycle à
  * trimestres coexiste avec un cycle à semestres dans la même école, et deux
  * boutons figés auraient rendu le premier improgrammable.
+ *
+ * ------------------------------------------------------------------------
+ * UNE UNITÉ À ZÉRO ÉPREUVE EST UN TROU, PAS UN RÉGLAGE.
+ * ------------------------------------------------------------------------
+ *
+ * Une unité rattachée mais dont aucun type ne compte d'épreuve ne produira
+ * AUCUNE colonne dans la grille des évaluations : rien ne sera programmable, et
+ * la moyenne se calculera sans elle. Ce cas est donc marqué sur la ligne et
+ * compté en tête — c'est l'oubli le plus fréquent de la rentrée, et le plus
+ * silencieux.
  */
 
-const NUM = 'h-9 w-full min-w-0 text-center tabular-nums';
+const NUM = 'h-11 w-full min-w-0 text-center tabular-nums';
 
 export default function ProgrammationPage() {
   const canWrite = useAuthStore((s) => s.can('teaching:write'));
@@ -69,6 +80,20 @@ export default function ProgrammationPage() {
   const activePeriod = data?.periodId ?? '';
   const kinds = data?.evaluationKinds ?? [];
 
+  // Ce que la programmation produira vraiment : le nombre d'épreuves prévues,
+  // et le nombre d'unités qui n'en prévoient aucune.
+  const bilan = useMemo(() => {
+    const rows = data?.unites ?? [];
+    let epreuves = 0;
+    let muettes = 0;
+    for (const u of rows) {
+      const n = u.evaluations.reduce((s, e) => s + (Number(e.nombre) || 0), 0);
+      epreuves += n;
+      if (!n) muettes += 1;
+    }
+    return { unites: rows.length, epreuves, muettes };
+  }, [data]);
+
   const exporter = () =>
     downloadCsv(
       `programmation-${level?.labelFr ?? ''}.csv`,
@@ -82,72 +107,110 @@ export default function ProgrammationPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Programmation pédagogique</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Programmation des évaluations
-            {level && <> : <span className="font-semibold text-primary">{level.labelFr}</span></>}
-          </p>
-        </div>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <ClipboardList className="h-4 w-4" /> Programmation pédagogique
+              </p>
+              <h1 className="mt-1 truncate text-2xl font-bold leading-tight tracking-tight">
+                {level?.labelFr ?? 'Aucun niveau'}
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                {!bilan.unites ? (
+                  'Comment ce niveau est noté, période par période'
+                ) : bilan.muettes > 0 ? (
+                  <>
+                    <strong className="text-base tabular-nums">{bilan.muettes}</strong> unité
+                    {bilan.muettes > 1 ? 's' : ''} sans aucune épreuve prévue sur {bilan.unites}
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-base tabular-nums">{bilan.epreuves}</strong> épreuve
+                    {bilan.epreuves > 1 ? 's' : ''} prévue{bilan.epreuves > 1 ? 's' : ''} sur{' '}
+                    <span className="tabular-nums">{bilan.unites}</span> unité
+                    {bilan.unites > 1 ? 's' : ''}
+                  </>
+                )}
+              </p>
+            </div>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-xs">Année scolaire</Label>
-            <Select className="w-auto min-w-32" value={yearId}
-              onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Année scolaire"
+                value={yearId}
+                onChange={(e) => setAcademicYearId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </select>
+              <select
+                aria-label="Niveau"
+                value={level?.id ?? ''}
+                onChange={(e) => setLevelId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {niveaux.map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+              </select>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Niveau</Label>
-            <Select className="w-auto min-w-32" value={level?.id ?? ''}
-              onChange={(e) => setLevelId(e.target.value)}>
-              {niveaux.map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-            </Select>
-          </div>
-        </div>
-      </div>
 
-      {/* Le sélecteur de période, en pilule — comme l'écran de référence, mais
-          nourri par les VRAIES périodes du cycle. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-full border border-primary/30 p-1">
-          {periods.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPeriodId(p.id)}
-              className={cn(
-                'rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
-                p.id === activePeriod ? 'bg-[#1e2a5a] text-white' : 'text-primary hover:bg-muted'
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-          {!periods.length && !isLoading && (
-            <span className="px-3 py-1.5 text-sm text-muted-foreground">Aucune période</span>
+          {bilan.unites > 0 && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${Math.round(((bilan.unites - bilan.muettes) / bilan.unites) * 100)}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-sm font-bold tabular-nums">
+                {bilan.unites - bilan.muettes}/{bilan.unites}
+              </span>
+            </div>
           )}
         </div>
 
-        {canWrite && (
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => setAdding(true)}
-              disabled={!activePeriod || !(data?.available ?? []).length}
-            >
-              <Plus className="h-4 w-4" /> Nouvelle affectation
-            </Button>
-            <Button variant="outline" onClick={() => setCopying(true)} disabled={periods.length < 2}>
-              <Copy className="h-4 w-4" /> Copier une période
-            </Button>
-            <Button variant="outline" onClick={exporter} disabled={!(data?.unites ?? []).length}>
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
-            </Button>
+        {/* Les PÉRIODES en onglets : deux ou trois valeurs, jamais plus — une
+            liste déroulante cacherait un choix qui se prend d'un coup d'œil. */}
+        {periods.length > 0 && (
+          <div className="flex flex-wrap gap-1 border-b bg-muted/30 px-3 py-2">
+            {periods.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriodId(p.id)}
+                className={cn(
+                  'rounded-xl px-4 py-2 text-sm font-semibold transition',
+                  p.id === activePeriod
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
         )}
-      </div>
+      </Card>
+
+      {canWrite && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            onClick={() => setAdding(true)}
+            disabled={!activePeriod || !(data?.available ?? []).length}
+          >
+            <Plus className="h-4 w-4" /> Nouvelle affectation
+          </Button>
+          <Button variant="outline" onClick={() => setCopying(true)} disabled={periods.length < 2}>
+            <Copy className="h-4 w-4" /> Copier une période
+          </Button>
+          <Button variant="outline" onClick={exporter} disabled={!(data?.unites ?? []).length}>
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
+          </Button>
+        </div>
+      )}
 
       {/* Les deux cas où le tableau serait vide sans que ce soit une erreur.
           Les nommer évite de chercher pourquoi « ça ne marche pas ». */}
@@ -166,12 +229,17 @@ export default function ProgrammationPage() {
       )}
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
+        <div className="space-y-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted/60" />
+          ))}
+        </div>
       ) : !data?.unites?.length ? (
         !data?.reason && (
           <Etat titre="Aucune unité programmée">
-            Utilisez « Nouvelle affectation » pour rattacher une unité d'enseignement à ce niveau
-            et à cette période.
+            Une unité rattachée ici devient une ligne du bulletin : tant qu'aucune ne l'est, ce
+            niveau n'a rien à noter sur cette période. Utilisez « Nouvelle affectation » pour en
+            rattacher une.
           </Etat>
         )
       ) : (
@@ -182,7 +250,15 @@ export default function ProgrammationPage() {
                 {/* Deux rangs d'en-tête, comme la capture : le groupe au-dessus,
                     ses deux colonnes en dessous. */}
                 <tr className="[&>th]:border-b [&>th]:bg-muted/40 [&>th]:px-2 [&>th]:pt-3 [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
-                  <th rowSpan={2} className="w-[220px] border-b px-3 text-left align-bottom pb-3">Unité</th>
+                  {/* La colonne des unités reste visible quand on fait défiler
+                      les types d'évaluation vers la droite — sans elle, on ne
+                      sait plus quelle ligne on remplit. Fond OPAQUE : une
+                      teinte translucide laisserait passer les colonnes qui
+                      glissent dessous. */}
+                  <th rowSpan={2}
+                    className="sticky left-0 z-20 w-[240px] border-b border-r !bg-muted px-3 pb-3 text-left align-bottom">
+                    Unité
+                  </th>
                   <th rowSpan={2} className="w-[110px] border-b pb-3 align-bottom">Base</th>
                   <th colSpan={2} className="border-l text-center">Coefficient</th>
                   {kinds.map((k) => (
@@ -265,8 +341,9 @@ function Fragmented() {
 function Etat({ titre, children }) {
   return (
     <Card>
-      <CardContent className="space-y-1 py-10 text-center">
-        <p className="text-sm font-medium">{titre}</p>
+      <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+        <ClipboardList className="h-10 w-10 opacity-40" />
+        <p className="text-base font-semibold">{titre}</p>
         <p className="mx-auto max-w-xl text-sm text-muted-foreground">{children}</p>
       </CardContent>
     </Card>
@@ -314,6 +391,9 @@ function UniteRows({ row, kinds, canWrite }) {
       return !f || Number(f.nombre) !== e.nombre || Number(f.coef) !== e.coef;
     });
 
+  // Aucune épreuve sur aucun type : l'unité ne produira rien à noter.
+  const muette = kinds.every((k) => !(Number(form.evaluations[k]?.nombre) > 0));
+
   const submit = () =>
     save.mutate(
       {
@@ -343,21 +423,38 @@ function UniteRows({ row, kinds, canWrite }) {
     });
   };
 
+  // Une ligne modifiée mais pas encore enregistrée doit se distinguer d'une
+  // ligne à jour : le tableau en compte vingt, et chacune s'enregistre seule.
+  const fond = dirty ? 'bg-amber-50' : 'bg-card group-hover/row:bg-muted/20';
+
   return (
     <>
-      <tr className="border-b hover:bg-muted/20">
-        <td className="px-3 py-2.5">
+      <tr className={cn('group/row border-b transition-colors', dirty ? 'bg-amber-50' : 'hover:bg-muted/20')}>
+        <td className={cn('sticky left-0 z-10 border-r px-3 py-2.5 transition-colors', fond)}>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="flex items-center gap-1.5 text-left font-medium"
+            className="flex w-full items-center gap-2 text-left"
           >
             {open ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-            <span dir={row.unite.isRtl ? 'rtl' : 'ltr'}>{row.unite.labelFr}</span>
+            <span
+              className="h-6 w-1.5 shrink-0 rounded-full"
+              style={{ background: row.unite.colorBg || 'var(--muted)' }}
+            />
+            <span className="min-w-0">
+              <span className="block truncate font-semibold leading-tight" dir={row.unite.isRtl ? 'rtl' : 'ltr'}>
+                {row.unite.labelFr}
+              </span>
+              {muette && (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  <AlertTriangle className="h-2.5 w-2.5" /> Aucune épreuve
+                </span>
+              )}
+            </span>
           </button>
         </td>
         <td className="px-2 py-2.5">
-          <Select className="h-9 w-full min-w-0" value={form.base} disabled={!canWrite}
+          <Select className="h-11 w-full min-w-0 text-center" value={form.base} disabled={!canWrite}
             onChange={(e) => set('base', e.target.value)}>
             {[10, 20, 100].map((b) => <option key={b} value={b}>{b}</option>)}
           </Select>
@@ -370,21 +467,29 @@ function UniteRows({ row, kinds, canWrite }) {
           <Input className={NUM} type="number" step="0.5" min="0" value={form.coefMassar}
             disabled={!canWrite} onChange={(e) => set('coefMassar', e.target.value)} />
         </td>
-        {kinds.map((k) => (
-          <Fragment key={k}>
-            <td className="border-l px-2 py-2.5">
-              <Input className={NUM} type="number" min="0" value={form.evaluations[k]?.nombre ?? 0}
-                disabled={!canWrite} onChange={(e) => setEval(k, 'nombre', e.target.value)} />
-            </td>
-            <td className="px-2 py-2.5">
-              <Input className={NUM} type="number" step="0.5" min="0" value={form.evaluations[k]?.coef ?? 1}
-                disabled={!canWrite} onChange={(e) => setEval(k, 'coef', e.target.value)} />
-            </td>
-          </Fragment>
-        ))}
+        {kinds.map((k) => {
+          // Zéro épreuve : le coefficient qui l'accompagne ne pèsera sur rien,
+          // et l'estomper évite de le lire comme un réglage actif.
+          const sansEpreuve = !(Number(form.evaluations[k]?.nombre) > 0);
+          return (
+            <Fragment key={k}>
+              <td className="border-l px-2 py-2.5">
+                <Input className={cn(NUM, sansEpreuve && 'text-muted-foreground')} type="number" min="0"
+                  value={form.evaluations[k]?.nombre ?? 0}
+                  disabled={!canWrite} onChange={(e) => setEval(k, 'nombre', e.target.value)} />
+              </td>
+              <td className="px-2 py-2.5">
+                <Input className={cn(NUM, sansEpreuve && 'bg-muted/50 text-muted-foreground')} type="number" step="0.5" min="0"
+                  value={form.evaluations[k]?.coef ?? 1}
+                  disabled={!canWrite} onChange={(e) => setEval(k, 'coef', e.target.value)} />
+              </td>
+            </Fragment>
+          );
+        })}
         <td className="border-l px-2 py-2.5 text-center">
           {canWrite && (
-            <Button size="icon" variant={dirty ? 'default' : 'outline'} title="Enregistrer"
+            <Button size="icon" variant={dirty ? 'default' : 'outline'}
+              title={dirty ? 'Enregistrer les modifications' : 'Rien à enregistrer'}
               disabled={!dirty || save.isPending} onClick={submit}>
               <Save className="h-4 w-4" />
             </Button>
@@ -424,7 +529,11 @@ function MatieresPanel({ row, canWrite, onDelete }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm">
+        <p className="flex items-center gap-2 text-sm">
+          <span
+            className="h-4 w-1.5 shrink-0 rounded-full"
+            style={{ background: row.unite.colorBg || 'var(--muted)' }}
+          />
           Matières de l'unité : <span className="font-semibold text-primary">{row.unite.labelFr}</span>
         </p>
         {canWrite && (
@@ -435,38 +544,40 @@ function MatieresPanel({ row, canWrite, onDelete }) {
       </div>
 
       {!row.matieres.length ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
+        <p className="mx-auto max-w-xl py-4 text-center text-sm text-muted-foreground">
           Cette unité n'a aucune matière au référentiel. Créez-les depuis le menu Matières :
           elles apparaîtront ici à la prochaine affectation.
         </p>
       ) : (
         <>
-          <table className="w-full border-separate border-spacing-0 text-sm">
-            <thead>
-              <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
-                <th className="text-left">Matière</th>
-                <th className="w-[240px]">Coefficient interne à l'école</th>
-                <th className="w-[240px]">Coefficient Massar</th>
-                <th className="w-[100px]" />
-              </tr>
-            </thead>
-            <tbody>
-              {ordre.map((id, i) => (
-                <MatiereRow
-                  key={id}
-                  matiere={byId[id]}
-                  canWrite={canWrite}
-                  onUp={() => move(i, -1)}
-                  onDown={() => move(i, 1)}
-                  first={i === 0}
-                  last={i === ordre.length - 1}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-separate border-spacing-0 text-sm">
+              <thead>
+                <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-2 [&>th]:text-[11px] [&>th]:font-bold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-muted-foreground">
+                  <th className="text-left">Matière</th>
+                  <th className="w-[240px]">Coefficient interne à l'école</th>
+                  <th className="w-[240px]">Coefficient Massar</th>
+                  <th className="w-[100px]" />
+                </tr>
+              </thead>
+              <tbody>
+                {ordre.map((id, i) => (
+                  <MatiereRow
+                    key={id}
+                    matiere={byId[id]}
+                    canWrite={canWrite}
+                    onUp={() => move(i, -1)}
+                    onDown={() => move(i, 1)}
+                    first={i === 0}
+                    last={i === ordre.length - 1}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           {canWrite && (
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               {/* L'ordre s'enregistre à part : il n'appartient pas à une ligne
                   mais à la suite — monter une matière en descend une autre. */}
               <button
@@ -479,7 +590,12 @@ function MatieresPanel({ row, canWrite, onDelete }) {
                     onError: (e) => toast.error(e.message || 'Échec'),
                   }
                 )}
-                className="text-sm text-primary underline disabled:opacity-40 disabled:no-underline"
+                className={cn(
+                  'rounded-full px-3 py-1.5 text-sm font-semibold transition',
+                  ordreChange
+                    ? 'bg-amber-500 text-white hover:bg-amber-600'
+                    : 'text-muted-foreground'
+                )}
               >
                 Enregistrer l'ordre
               </button>
@@ -525,7 +641,7 @@ function MatiereRow({ matiere, canWrite, onUp, onDown, first, last }) {
     : matiere.subject?.labelFr;
 
   return (
-    <tr className="border-b last:border-0">
+    <tr className={cn('border-b transition-colors last:border-0', dirty && 'bg-amber-50')}>
       <td className="px-2 py-2 font-medium">{label ?? '—'}</td>
       <td className="px-2 py-2">
         <CoefCell
@@ -597,7 +713,7 @@ function CoefCell({ active, value, disabled, onToggle, onValue }) {
         )} />
       </button>
       <Input
-        className={cn('h-9 w-24 text-center tabular-nums', !active && 'bg-muted/60 text-muted-foreground')}
+        className={cn('h-11 w-24 text-center tabular-nums', !active && 'bg-muted/60 text-muted-foreground')}
         type="number"
         step="0.5"
         min="0"
@@ -621,7 +737,7 @@ function AffectationDialog({ available, onClose, onPick }) {
       />
       <div className="space-y-1">
         <Label className="text-xs">Unité</Label>
-        <Select autoFocus value={uniteId} onChange={(e) => setUniteId(e.target.value)}>
+        <Select className="h-11" autoFocus value={uniteId} onChange={(e) => setUniteId(e.target.value)}>
           <option value="">Choisir…</option>
           {available.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
         </Select>
@@ -662,7 +778,7 @@ function CopieDialog({ periods, current, levelId, academicYearId, onClose }) {
       />
       <div className="space-y-1">
         <Label className="text-xs">Copier depuis</Label>
-        <Select value={fromPeriodId} onChange={(e) => setFrom(e.target.value)}>
+        <Select className="h-11" value={fromPeriodId} onChange={(e) => setFrom(e.target.value)}>
           {autres.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </Select>
         <p className="pt-2 text-xs text-muted-foreground">

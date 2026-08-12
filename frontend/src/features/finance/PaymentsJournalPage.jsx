@@ -5,7 +5,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
@@ -33,6 +32,20 @@ const STATUS = [
   { code: 'pending', label: 'En attente' },
   { code: 'cancelled', label: 'Annulés' },
 ];
+
+/**
+ * Les trois états, en APLAT PLEIN.
+ *
+ * Sur un journal comptable, « réglé », « en attente » et « annulé » ne sont pas
+ * des nuances : ce sont trois natures d'argent différentes, dont une n'est pas
+ * de l'argent du tout. Une teinte pâle les rapprochait alors que tout le travail
+ * consiste à ne pas les confondre.
+ */
+const ETAT = {
+  validated: { label: 'Réglé', pastille: 'bg-emerald-600', rail: 'border-l-transparent' },
+  pending: { label: 'En attente', pastille: 'bg-amber-500', rail: 'border-l-amber-500' },
+  cancelled: { label: 'Annulé', pastille: 'bg-red-600', rail: 'border-l-red-600' },
+};
 
 const PAGE = 25;
 
@@ -138,17 +151,69 @@ export default function PaymentsJournalPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Suivi des encaissements</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Tout ce qui a été saisi — encaissé, en attente de banque, ou annulé.
-          </p>
+      {/* ================================================= l'en-tête du journal
+          Le total acquis, ce qui attend la banque et ce qui a été annulé, dans
+          l'ordre où le comptable les cite. Un total unique se lit vite et se
+          lit faux : il ne dit pas ce qu'il contient. */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <Receipt className="h-4 w-4" /> Journal des paiements
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                Suivi des encaissements
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm opacity-90">
+                Tout ce qui a été saisi — encaissé, en attente de banque, ou annulé.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="border-white/30 bg-white/15 text-primary-foreground hover:bg-white/25 hover:text-primary-foreground"
+              onClick={exportCsv}
+              disabled={!rows.length}
+            >
+              <Download className="h-4 w-4" /> Exporter
+            </Button>
+          </div>
+
+          {!isLoading && rows.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-wide opacity-75">
+                  Acquis à l'école
+                </p>
+                <p className="text-3xl font-bold leading-none tabular-nums">
+                  {money(totals.total)} <span className="text-base font-semibold opacity-80">DH</span>
+                </p>
+              </div>
+              {totals.attente > 0 && (
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide opacity-75">
+                    <Clock className="h-3.5 w-3.5" /> En attente de banque
+                  </p>
+                  <p className="text-xl font-bold leading-tight tabular-nums">
+                    {money(totals.attente)} <span className="text-sm font-semibold opacity-80">DH</span>
+                  </p>
+                </div>
+              )}
+              {totals.annule > 0 && (
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wide opacity-75">Annulé</p>
+                  <p className="text-xl font-bold leading-tight tabular-nums">
+                    −{money(totals.annule)} <span className="text-sm font-semibold opacity-80">DH</span>
+                  </p>
+                </div>
+              )}
+              <p className="ml-auto text-sm opacity-85 tabular-nums">
+                {data?.count ?? rows.length} règlement{(data?.count ?? rows.length) > 1 ? 's' : ''}
+              </p>
+            </div>
+          )}
         </div>
-        <Button variant="outline" onClick={exportCsv} disabled={!rows.length}>
-          <Download className="h-4 w-4" /> Exporter
-        </Button>
-      </div>
+      </Card>
 
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 p-4">
@@ -157,7 +222,7 @@ export default function PaymentsJournalPage() {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                className="pl-9"
+                className="h-11 pl-9"
                 placeholder="Nom, matricule, téléphone…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -166,75 +231,73 @@ export default function PaymentsJournalPage() {
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Année scolaire</Label>
-            <Select className="w-auto min-w-36" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
+            <Select className="h-11 w-auto min-w-36" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
               <option value="">Toutes</option>
               {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Classe / niveau</Label>
-            <Select className="w-auto min-w-36" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
+            <Select className="h-11 w-auto min-w-36" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
               <option value="">Tous</option>
               {(levels ?? []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Mode de paiement</Label>
-            <Select className="w-auto min-w-32" value={method} onChange={(e) => setMethod(e.target.value)}>
+            <Select className="h-11 w-auto min-w-32" value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="">Tous</option>
               {METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">État</Label>
-            <Select className="w-auto min-w-32" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <Select className="h-11 w-auto min-w-32" value={status} onChange={(e) => setStatus(e.target.value)}>
               {STATUS.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Du</Label>
-            <Input type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" className="h-11 w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Au</Label>
-            <Input type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input type="date" className="h-11 w-40" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
-          {active && <Button variant="outline" size="sm" onClick={reset}>Réinitialiser</Button>}
+          {active && <Button variant="outline" onClick={reset}>Réinitialiser</Button>}
         </CardContent>
       </Card>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Chargement…</p>
+        <div className="space-y-2.5">
+          <div className="h-16 animate-pulse rounded-2xl bg-muted/60" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-14 animate-pulse rounded-2xl bg-muted/60" />
+          ))}
+        </div>
       ) : !rows.length ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
-            <Receipt className="h-8 w-8" />
-            <p>Aucun règlement {active ? 'pour ces critères' : 'enregistré'}.</p>
+        <Card className="rounded-2xl">
+          <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+            <Receipt className="h-10 w-10 opacity-40" />
+            <p className="text-base font-semibold">
+              Aucun règlement {active ? 'pour ces critères' : 'enregistré'}
+            </p>
+            <p className="max-w-lg text-sm text-muted-foreground">
+              {active
+                ? "Le journal ne retient que ce qui a été saisi : élargissez la période ou retirez un filtre — l'état « Annulés », en particulier, exclut tout le reste."
+                : "Une ligne apparaît ici dès qu'un paiement est encaissé au comptoir. Rien n'a encore été enregistré."}
+            </p>
+            {active && (
+              <Button variant="outline" className="mt-2" onClick={reset}>
+                Réinitialiser les filtres
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
         <>
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden rounded-2xl">
             <CardContent className="p-0">
-              <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b border-border/60 px-5 py-4">
-                <span className="text-sm text-muted-foreground">
-                  Nombre d'encaissements :{' '}
-                  <span className="font-semibold text-foreground tabular-nums">{data.count}</span>
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  Total d'encaissements :{' '}
-                  <span className="text-lg font-bold text-primary tabular-nums">
-                    {money(totals.total)} DH
-                  </span>
-                </span>
-                {totals.attente > 0 && (
-                  <Badge variant="warning">
-                    <Clock className="mr-1 h-3 w-3" />
-                    {money(totals.attente)} DH en attente de banque
-                  </Badge>
-                )}
-              </div>
-
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
@@ -242,8 +305,8 @@ export default function PaymentsJournalPage() {
                       <TableHead>Matricule</TableHead>
                       <TableHead>Élève</TableHead>
                       <TableHead>N° de reçu</TableHead>
-                      <TableHead>Mode de paiement</TableHead>
-                      <TableHead className="text-right">Montant</TableHead>
+                      <TableHead>Mode / état</TableHead>
+                      <TableHead className="text-right">Montant (DH)</TableHead>
                       <TableHead>Promotion</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Détails</TableHead>
@@ -256,18 +319,18 @@ export default function PaymentsJournalPage() {
                     {page.map((r) => {
                       const cancelled = r.status === 'cancelled';
                       const pending = r.status === 'pending';
+                      const etat = ETAT[r.status] ?? ETAT.validated;
                       return (
-                        <TableRow key={`${r.kind}-${r.id}`} className={cancelled ? 'bg-destructive/[0.03]' : ''}>
-                          <TableCell className="whitespace-nowrap text-xs">
+                        <TableRow
+                          key={`${r.kind}-${r.id}`}
+                          className={cancelled ? 'bg-destructive/[0.03]' : ''}
+                        >
+                          {/* Le liseré ne s'allume que sur l'exception : un rail
+                              sur chaque ligne ne distinguerait plus rien. */}
+                          <TableCell
+                            className={cn('whitespace-nowrap border-l-4 text-xs', etat.rail)}
+                          >
                             {r.matricule ?? '—'}
-                            {/* L'annulation se lit d'abord ici, comme une
-                                étiquette collée sur la ligne. */}
-                            {cancelled && (
-                              <div className="mt-1 inline-flex items-center rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold uppercase text-destructive-foreground">
-                                Paiement annulé
-                                {r.cancelledAt && <span className="ml-1 font-normal">{fmt(r.cancelledAt)}</span>}
-                              </div>
-                            )}
                           </TableCell>
                           <TableCell className="text-sm">
                             <div className="font-medium">{r.student ?? '—'}</div>
@@ -288,22 +351,30 @@ export default function PaymentsJournalPage() {
                               <div className="text-muted-foreground">N° {r.reference}</div>
                             )}
                           </TableCell>
-                          <TableCell className="text-xs">
-                            {METHOD_LABEL[r.method] ?? r.method}
-                            {pending && (
-                              <Badge variant="warning" className="ml-1">à valider</Badge>
-                            )}
+                          <TableCell className="whitespace-nowrap text-xs">
+                            <div>{METHOD_LABEL[r.method] ?? r.method}</div>
+                            {/* L'état en aplat plein, sous le mode : les deux se
+                                lisent ensemble — « chèque, en attente » est une
+                                seule information au comptoir. */}
+                            <span
+                              className={cn(
+                                'mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold text-white',
+                                etat.pastille
+                              )}
+                            >
+                              {etat.label}
+                            </span>
                           </TableCell>
                           {/* Le montant d'une annulation est NÉGATIF : c'est ce
                               qu'il faut soustraire pour retomber sur la caisse. */}
                           <TableCell
                             className={cn(
-                              'whitespace-nowrap text-right font-semibold tabular-nums',
+                              'whitespace-nowrap text-right text-[15px] font-bold tabular-nums',
                               cancelled && 'text-destructive',
                               pending && 'text-amber-600'
                             )}
                           >
-                            {cancelled ? `-${money(r.amount)}` : money(r.amount)}
+                            {cancelled ? `−${money(r.amount)}` : money(r.amount)}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs">{r.promotion ?? '—'}</TableCell>
                           <TableCell className="whitespace-nowrap text-xs">{fmt(r.paidAt)}</TableCell>
@@ -317,8 +388,19 @@ export default function PaymentsJournalPage() {
                             )}
                           </TableCell>
                           <TableCell className="max-w-48 text-xs">
-                            {r.cancelReason ? (
-                              <span className="uppercase text-destructive">{r.cancelReason}</span>
+                            {r.cancelReason || cancelled ? (
+                              <>
+                                <div className="font-semibold uppercase text-destructive">
+                                  {r.cancelReason || 'Motif non renseigné'}
+                                </div>
+                                {/* La date d'annulation suit son motif : « quand,
+                                    et pourquoi » est une seule question. */}
+                                {r.cancelledAt && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {fmt(r.cancelledAt)}
+                                  </div>
+                                )}
+                              </>
                             ) : (
                               '—'
                             )}
@@ -408,47 +490,53 @@ function SummaryByMethod({ byMethod, totals }) {
   if (!rows.length) return null;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden rounded-2xl">
       <CardContent className="p-0">
-        <div className="border-b border-border/60 px-5 py-3 text-sm font-semibold">
-          Récapitulatif par mode de règlement
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 px-5 py-3">
+          <span className="text-sm font-semibold">Récapitulatif par mode de règlement</span>
+          <span className="text-xs text-muted-foreground">Montants en DH</span>
         </div>
+        {/* `Table` porte déjà son propre conteneur de défilement horizontal. */}
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Mode de règlement</TableHead>
-              <TableHead className="text-right">Réglé</TableHead>
-              <TableHead className="text-right">En attente</TableHead>
-              <TableHead className="text-right">Annulé</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.method}>
-                <TableCell className="font-medium">{METHOD_LABEL[r.method] ?? r.method}</TableCell>
-                <TableCell className="text-right tabular-nums">{money(r.regle)}</TableCell>
-                <TableCell className="text-right tabular-nums text-amber-600">
-                  {r.attente ? money(r.attente) : '—'}
-                </TableCell>
-                <TableCell className="text-right tabular-nums text-destructive">
-                  {r.annule ? money(r.annule) : '—'}
-                </TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{money(r.total)}</TableCell>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Mode de règlement</TableHead>
+                <TableHead className="text-right">Réglé</TableHead>
+                <TableHead className="text-right">En attente</TableHead>
+                <TableHead className="text-right">Annulé</TableHead>
+                <TableHead className="text-right">Total</TableHead>
               </TableRow>
-            ))}
-            <TableRow className="bg-muted/40">
-              <TableCell className="font-semibold">Total des recettes</TableCell>
-              <TableCell className="text-right font-semibold tabular-nums">{money(totals.regle)}</TableCell>
-              <TableCell className="text-right font-semibold tabular-nums text-amber-600">
-                {totals.attente ? money(totals.attente) : '—'}
-              </TableCell>
-              <TableCell className="text-right font-semibold tabular-nums text-destructive">
-                {totals.annule ? money(totals.annule) : '—'}
-              </TableCell>
-              <TableCell className="text-right font-bold tabular-nums">{money(totals.total)}</TableCell>
-            </TableRow>
-          </TableBody>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.method}>
+                  <TableCell className="whitespace-nowrap font-medium">
+                    {METHOD_LABEL[r.method] ?? r.method}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{money(r.regle)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-amber-600">
+                    {r.attente ? money(r.attente) : '—'}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-destructive">
+                    {r.annule ? `−${money(r.annule)}` : '—'}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{money(r.total)}</TableCell>
+                </TableRow>
+              ))}
+              <TableRow className="bg-muted/60">
+                <TableCell className="whitespace-nowrap font-bold">Total des recettes</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">{money(totals.regle)}</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums text-amber-600">
+                  {totals.attente ? money(totals.attente) : '—'}
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums text-destructive">
+                  {totals.annule ? `−${money(totals.annule)}` : '—'}
+                </TableCell>
+                <TableCell className="text-right text-base font-bold tabular-nums">
+                  {money(totals.total)}
+                </TableCell>
+              </TableRow>
+            </TableBody>
         </Table>
         <p className="border-t border-border/60 px-5 py-3 text-xs text-muted-foreground">
           Le total est ce qui est acquis à l'école : les annulations en sont déduites, et les
@@ -483,11 +571,23 @@ function CancelDialog({ row, actorLabel, onClose }) {
     <Dialog open onClose={onClose} className="max-w-md">
       <DialogHeader
         title="Annuler ce règlement"
-        description={`${row.label ?? ''} — ${row.student ?? ''} — ${money(row.amount)} DH`}
+        description={`${row.label ?? ''} — ${row.student ?? ''}`}
       />
 
       <div className="space-y-3">
-        <div className="rounded-xl border border-border/60 bg-muted/25 p-3 text-sm">
+        {/* La somme en grand, avant tout le reste : c'est elle qu'on vérifie
+            deux fois avant d'annuler, et elle se perdait dans la phrase de
+            l'en-tête. */}
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/[0.04] px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Montant annulé
+          </p>
+          <p className="text-2xl font-bold tabular-nums text-destructive">
+            −{money(row.amount)} <span className="text-base font-semibold">DH</span>
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-border/60 bg-muted/25 p-3 text-sm">
           <p>
             La ligne ne sera pas supprimée : elle restera au journal, éteinte, avec ce motif.
           </p>
@@ -502,10 +602,14 @@ function CancelDialog({ row, actorLabel, onClose }) {
           <Label className="text-xs">Motif d'annulation</Label>
           <Input
             autoFocus
+            className="h-11"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Chèque sans provision, erreur de date de paiement…"
           />
+          <p className="text-xs text-muted-foreground">
+            Trois caractères au minimum — le motif est ce qu'on relira dans six mois.
+          </p>
         </div>
       </div>
 

@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  GraduationCap, Search, Eye, FileSpreadsheet, AlertTriangle, WifiOff, Users,
+  GraduationCap, Search, ChevronRight, FileSpreadsheet, AlertTriangle, WifiOff, Users, SearchX,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/csv';
 import { academicYearsResource } from '@/lib/resources';
@@ -29,8 +27,6 @@ import { useEnseignants } from './rh.api';
  * la règle de classes de l'école, et celui dont le compte n'a jamais servi. Le
  * second explique la moitié des « votre outil ne marche pas » de novembre.
  */
-
-const NAVY = '#0f1b3d';
 
 /** Les initiales, faute de photo. Deux lettres suffisent à distinguer une liste. */
 const initiales = (e) =>
@@ -93,44 +89,54 @@ export default function EnseignantsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-white"
-            style={{ background: NAVY }}
-          >
-            <GraduationCap className="h-5 w-5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-bold leading-tight tracking-tight">Base d'enseignants</h1>
-            <p className="text-xs text-muted-foreground">
-              {tous.length} enseignant{tous.length > 1 ? 's' : ''}
-              {rows.length !== tous.length ? ` · ${rows.length} affiché${rows.length > 1 ? 's' : ''}` : ''}
-            </p>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                <GraduationCap className="h-4 w-4" /> Ressources humaines
+              </p>
+              <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
+                Base d'enseignants
+              </h1>
+              <p className="mt-1.5 text-sm opacity-90">
+                <strong className="text-base tabular-nums">{tous.length}</strong> enseignant
+                {tous.length > 1 ? 's' : ''}
+                {rows.length !== tous.length && (
+                  <> · <span className="tabular-nums">{rows.length}</span> affiché
+                    {rows.length > 1 ? 's' : ''} par le filtre</>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* L'année dans l'en-tête : elle commande les classes et les heures
+                  de toute la liste, ce n'est pas un réglage secondaire. */}
+              <select
+                value={yearId}
+                onChange={(e) => setAcademicYearId(e.target.value)}
+                className="rounded-2xl bg-white/15 px-3 py-2.5 text-sm font-semibold outline-none transition hover:bg-white/25 [&>option]:text-foreground"
+              >
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={exporter}
+                disabled={!rows.length}
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" /> Excel
+              </button>
+            </div>
           </div>
         </div>
+      </Card>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-[11px]">Année</Label>
-            <Select className="h-9 w-auto min-w-28" value={yearId}
-              onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
-          </div>
-          <button
-            type="button"
-            onClick={exporter}
-            disabled={!rows.length}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-medium transition-colors hover:bg-muted/60 disabled:opacity-50"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
-          </button>
-        </div>
-      </div>
-
-      {/* Les trois questions qu'on vient poser à cette liste, en un clic. */}
-      <div className="flex flex-wrap gap-2">
+      {/* Les trois questions qu'on vient poser à cette liste, en un clic. Les
+          filtres d'alerte ne s'affichent que s'ils ont matière à exister :
+          proposer « sans classe (0) » ferait chercher un problème inexistant. */}
+      <div className="flex flex-wrap items-center gap-2">
         <Filtre actif={filtre === 'tous'} onClick={() => setFiltre('tous')} icone={Users}>
           Tous ({tous.length})
         </Filtre>
@@ -150,10 +156,10 @@ export default function EnseignantsPage() {
           </Filtre>
         )}
 
-        <div className="relative ml-auto">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative ml-auto min-w-56">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="h-9 w-56 pl-8"
+            className="h-11 pl-9"
             placeholder="Nom, classe, matière…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -164,13 +170,35 @@ export default function EnseignantsPage() {
       <Card className="overflow-hidden">
         <CardContent className="overflow-x-auto p-0">
           {isLoading ? (
-            <p className="p-6 text-sm text-muted-foreground">Chargement…</p>
+            <div className="space-y-2 p-3">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-14 animate-pulse rounded-2xl bg-muted/60" />
+              ))}
+            </div>
           ) : !rows.length ? (
-            <p className="p-10 text-center text-sm text-muted-foreground">
-              {tous.length
-                ? 'Aucun enseignant ne correspond.'
-                : 'Aucun employé de nature « Enseignant ». Créez-en un depuis Employés.'}
-            </p>
+            <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center">
+              {tous.length ? (
+                <>
+                  <SearchX className="h-10 w-10 opacity-40" />
+                  <p className="text-base font-semibold">Aucun enseignant ne correspond</p>
+                  <p className="max-w-lg text-sm text-muted-foreground">
+                    La recherche porte sur le nom, la classe et la matière ; le filtre actif
+                    restreint encore la liste. Repassez sur « Tous » pour retrouver les{' '}
+                    {tous.length} enseignants.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <GraduationCap className="h-10 w-10 opacity-40" />
+                  <p className="text-base font-semibold">Aucun enseignant dans l'établissement</p>
+                  <p className="max-w-lg text-sm text-muted-foreground">
+                    Cette liste ne montre que les employés dont le poste est de nature
+                    « Enseignant » — c'est cette nature, et elle seule, qui rend affectable à une
+                    classe. Créez-les depuis Employés.
+                  </p>
+                </>
+              )}
+            </div>
           ) : (
             <table className="w-full min-w-[860px] border-separate border-spacing-0 text-sm">
               <thead>
@@ -188,15 +216,12 @@ export default function EnseignantsPage() {
                   <tr
                     key={e.id}
                     onClick={() => navigate(`/rh/enseignants/${e.id}`)}
-                    className="cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/30"
+                    className="group cursor-pointer border-b transition-colors last:border-0 hover:bg-primary/5"
                   >
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2.5">
                         <span className="relative shrink-0">
-                          <span
-                            className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
-                            style={{ background: NAVY }}
-                          >
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                             {initiales(e)}
                           </span>
                           {/* La pastille dit si le COMPTE sert, pas si la
@@ -205,9 +230,9 @@ export default function EnseignantsPage() {
                               aucun compte. */}
                           <span
                             className={cn(
-                              'absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-card',
+                              'absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-card',
                               !e.comptes ? 'bg-muted-foreground/40'
-                                : e.jamaisConnecte ? 'bg-amber-500' : 'bg-emerald-500'
+                                : e.jamaisConnecte ? 'bg-amber-500' : 'bg-emerald-600'
                             )}
                             title={!e.comptes
                               ? 'Aucun compte de connexion'
@@ -217,10 +242,10 @@ export default function EnseignantsPage() {
                           />
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate font-semibold">
+                          <p className="truncate font-semibold leading-tight">
                             {e.lastName} {e.firstName}
                           </p>
-                          <p className="truncate text-xs text-muted-foreground">
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
                             {e.email || e.posteLabel || '—'}
                           </p>
                         </div>
@@ -247,7 +272,7 @@ export default function EnseignantsPage() {
                     </td>
 
                     <td className="px-3 py-2.5 text-right">
-                      <span className="tabular-nums">{e.heuresAffectees} h</span>
+                      <span className="font-semibold tabular-nums">{e.heuresAffectees} h</span>
                       {e.contractWeeklyHours != null && (
                         <span className="block text-[11px] text-muted-foreground tabular-nums">
                           / {e.contractWeeklyHours} h
@@ -256,8 +281,8 @@ export default function EnseignantsPage() {
                     </td>
 
                     <td className="px-3 py-2.5 text-right">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted">
-                        <Eye className="h-4 w-4" />
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                        <ChevronRight className="h-4 w-4" />
                       </span>
                     </td>
                   </tr>
@@ -311,20 +336,29 @@ function Puces({ items, vide, alerte }) {
   );
 }
 
+/**
+ * Un filtre.
+ *
+ * Actif, il prend un APLAT PLEIN — celui de sa propre couleur d'alerte quand il
+ * en a une. Une bordure épaissie ne suffit pas : on doit voir en diagonale que
+ * la liste affichée n'est pas la liste entière.
+ */
 function Filtre({ actif, onClick, ton, icone: Icone, children }) {
+  const amber = ton === 'amber';
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors',
+        'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-semibold transition',
         actif
-          ? 'border-transparent text-white'
-          : ton === 'amber'
+          ? amber
+            ? 'border-transparent bg-amber-500 text-white shadow-sm'
+            : 'border-transparent bg-primary text-primary-foreground shadow-sm'
+          : amber
             ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
             : 'border-border bg-card hover:bg-muted/60'
       )}
-      style={actif ? { background: NAVY } : undefined}
     >
       {Icone && <Icone className="h-3.5 w-3.5" />}
       {children}

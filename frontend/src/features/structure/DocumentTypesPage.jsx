@@ -18,7 +18,7 @@ const schema = z.object({
 });
 
 const columns = [
-  { key: 'name', label: 'Document' },
+  { key: 'name', label: 'Document', render: (r) => <span className="font-semibold">{r.name}</span> },
   {
     key: 'category',
     label: 'Catégorie',
@@ -27,13 +27,24 @@ const columns = [
   {
     key: 'required',
     label: 'Obligatoire',
-    render: (r) => (r.required ? <Badge variant="secondary">Obligatoire</Badge> : <Badge variant="muted">Optionnel</Badge>),
+    // « Obligatoire » en aplat plein, « Optionnel » en gris : c'est la colonne
+    // qui décide si un dossier peut être validé sans la pièce, et les deux
+    // puces de même intensité obligeaient à lire chaque ligne.
+    render: (r) => (r.required
+      ? <Badge className="bg-slate-800 text-white">Obligatoire</Badge>
+      : <Badge variant="muted">Optionnel</Badge>),
   },
-  { key: 'order', label: 'Ordre', render: (r) => r.order ?? 0 },
+  {
+    key: 'order',
+    label: 'Ordre',
+    render: (r) => <span className="tabular-nums text-muted-foreground">{r.order ?? 0}</span>,
+  },
   {
     key: 'isActive',
     label: 'Actif',
-    render: (r) => (r.isActive === false ? <Badge variant="muted">inactif</Badge> : <Badge variant="success">actif</Badge>),
+    render: (r) => (r.isActive === false
+      ? <Badge variant="muted">Inactif</Badge>
+      : <Badge className="bg-green-600 text-white">Actif</Badge>),
   },
 ];
 
@@ -50,7 +61,7 @@ export default function DocumentTypesPage() {
   return (
     <ResourcePage
       title="Documents requis"
-      description="Pièces d’inscription (acte de naissance, photo…) et documents de sortie remis à l’élève au départ. Configurés par établissement."
+      description="Les pièces réclamées à l’inscription et les documents remis au départ. L’ordre fixe celui de la liste à cocher ; « obligatoire » empêche de valider un dossier sans la pièce."
       resource={documentTypesResource}
       schema={schema}
       columns={columns}

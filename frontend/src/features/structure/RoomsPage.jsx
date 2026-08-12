@@ -21,16 +21,50 @@ const schema = z.object({
   isActive: z.boolean().optional(),
 });
 
+const vide = <span className="text-muted-foreground">—</span>;
+
+/**
+ * Chaque type de salle porte sa couleur : une grille de quarante lignes se lit
+ * alors par blocs — les labos, les gymnases — au lieu de se lire mot à mot.
+ */
+const TYPE_TONE = {
+  classroom: 'bg-sky-100 text-sky-900',
+  lab: 'bg-violet-100 text-violet-900',
+  gym: 'bg-amber-100 text-amber-900',
+  other: 'bg-muted text-muted-foreground',
+};
+
 const columns = [
-  { key: 'name', label: 'Salle' },
-  { key: 'code', label: 'Code', render: (r) => r.code || '—' },
-  { key: 'type', label: 'Type', render: (r) => <Badge variant="secondary">{typeLabel(r.type)}</Badge> },
-  { key: 'capacity', label: 'Capacité', render: (r) => r.capacity ?? '—' },
-  { key: 'site', label: 'Site', render: (r) => r.site?.name || '—' },
+  { key: 'name', label: 'Salle', render: (r) => <span className="font-semibold">{r.name}</span> },
+  {
+    key: 'code',
+    label: 'Code',
+    render: (r) => (r.code ? <span className="font-mono text-xs font-semibold">{r.code}</span> : vide),
+  },
+  {
+    key: 'type',
+    label: 'Type',
+    render: (r) => (
+      <Badge className={TYPE_TONE[r.type] ?? TYPE_TONE.other}>{typeLabel(r.type)}</Badge>
+    ),
+  },
+  {
+    key: 'capacity',
+    label: 'Capacité',
+    // Une capacité de 0 n'est pas une capacité inconnue : la salle est déclarée
+    // sans place, et l'emploi du temps la refusera. Les deux se disent donc
+    // différemment.
+    render: (r) => (r.capacity == null
+      ? vide
+      : <span className="tabular-nums">{r.capacity} place{r.capacity > 1 ? 's' : ''}</span>),
+  },
+  { key: 'site', label: 'Site', render: (r) => r.site?.name || vide },
   {
     key: 'isActive',
     label: 'Active',
-    render: (r) => (r.isActive === false ? <Badge variant="muted">inactive</Badge> : <Badge variant="success">active</Badge>),
+    render: (r) => (r.isActive === false
+      ? <Badge variant="muted">Inactive</Badge>
+      : <Badge className="bg-green-600 text-white">Active</Badge>),
   },
 ];
 
@@ -55,7 +89,7 @@ export default function RoomsPage() {
   return (
     <ResourcePage
       title="Salles"
-      description="Les salles de l’établissement (gestion des salles). Utilisées par la planification et l’emploi du temps."
+      description="Les salles de l’établissement. L’emploi du temps s’en sert pour placer un cours et refuser deux classes au même endroit à la même heure."
       resource={roomsResource}
       schema={schema}
       columns={columns}

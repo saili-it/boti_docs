@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import {
-  ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users,
+  ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users, Info,
   Save, AlertTriangle, CircleDot, BookOpen, X, CalendarRange, Wifi, WifiOff, Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
@@ -41,6 +40,10 @@ import EmployeeAccountsDialog from './EmployeeAccountsDialog';
  * endroits pour la même écriture, c'est deux écrans à corriger le jour où la
  * règle change ; ici on montre le résultat et on renvoie là-bas.
  */
+
+/** Les initiales, faute de photo : deux lettres identifient une fiche. */
+const initiales = (e) =>
+  `${(e?.lastName ?? '?')[0] ?? ''}${(e?.firstName ?? '')[0] ?? ''}`.toUpperCase();
 
 /**
  * Les onglets d'une fiche dépendent de QUI elle décrit.
@@ -87,8 +90,34 @@ export default function EmployeeDetailPage() {
 
   const { data: employee, isLoading } = useEmployee(id);
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Chargement…</p>;
-  if (!employee) return <p className="text-sm text-muted-foreground">Employé introuvable.</p>;
+  // Un squelette qui a la forme de la fiche : en-tête, onglets, contenu. Un
+  // « Chargement… » sur une ligne fait sauter toute la page à l'arrivée.
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <div className="h-32 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-11 w-80 animate-pulse rounded-2xl bg-muted/60" />
+        <div className="h-64 animate-pulse rounded-2xl bg-muted/60" />
+      </div>
+    );
+  }
+  if (!employee) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2.5 py-16 text-center">
+          <IdCard className="h-10 w-10 opacity-40" />
+          <p className="text-base font-semibold">Employé introuvable</p>
+          <p className="max-w-lg text-sm text-muted-foreground">
+            Cette fiche n'existe pas, ou elle appartient à un autre établissement que celui où vous
+            travaillez — les dossiers ne traversent pas les établissements.
+          </p>
+          <Button variant="outline" className="mt-2" onClick={() => navigate('/employees')}>
+            <ArrowLeft className="h-4 w-4" /> Revenir à la liste
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const current = employee.currentContract;
   const onglets = ongletsDe(employee);
@@ -99,58 +128,91 @@ export default function EmployeeDetailPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <Button variant="ghost" size="icon" title="Retour" onClick={() => navigate('/employees')}>
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              {employee.lastName} {employee.firstName}
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span>{employee.posteLabel || employee.jobTitle || 'Poste non renseigné'}</span>
-              {(employee.unites ?? []).map((u) => (
-                <Badge key={u.id} variant="muted">{u.labelFr}</Badge>
-              ))}
-              {current ? (
-                <Badge variant={current.kind === 'vacataire' ? 'secondary' : 'muted'}>
-                  {current.kind === 'vacataire' ? 'Vacataire' : current.kind.toUpperCase()}
-                  {current.weeklyHours ? ` · ${current.weeklyHours} h/sem` : ''}
-                </Badge>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-amber-700">
-                  <AlertTriangle className="h-3.5 w-3.5" /> Aucun contrat en cours
-                </span>
+      {/* ==================================================== l'en-tête */}
+      <Card className="overflow-hidden border-0 shadow-md">
+        <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
+          <button
+            type="button"
+            onClick={() => navigate('/employees')}
+            className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Tous les employés
+          </button>
+
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold ring-1 ring-inset ring-white/20">
+                {initiales(employee)}
+              </span>
+              <div className="min-w-0">
+                <h1 className="truncate text-2xl font-bold leading-tight tracking-tight">
+                  {employee.lastName} {employee.firstName}
+                </h1>
+                <p className="mt-1 text-sm opacity-90">
+                  {employee.posteLabel || employee.jobTitle || 'Poste non renseigné'}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {/* Le contrat en aplat plein : sans lui, ni paie ni emploi du
+                      temps, et c'est le manque qu'on vient vérifier ici. */}
+                  {current ? (
+                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">
+                      {current.kind === 'vacataire' ? 'Vacataire' : current.kind.toUpperCase()}
+                      {current.weeklyHours ? ` · ${current.weeklyHours} h/sem` : ''}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <AlertTriangle className="h-3 w-3" /> Aucun contrat en cours
+                    </span>
+                  )}
+                  {(employee.unites ?? []).map((u) => (
+                    <span key={u.id} className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium">
+                      {u.labelFr}
+                    </span>
+                  ))}
+                  {employee.status === 'archived' && (
+                    <span className="rounded-full bg-muted-foreground px-2.5 py-0.5 text-xs font-bold text-white">
+                      Archivé
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {employee.type === 'teacher' && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/rh/enseignants/${employee.id}`)}
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  <GraduationCap className="h-4 w-4" /> Fiche enseignant
+                </button>
               )}
-              {employee.status === 'archived' && <Badge variant="muted">Archivé</Badge>}
+              {canLinkUsers && (
+                <button
+                  type="button"
+                  onClick={() => setAccounts(true)}
+                  className="inline-flex items-center gap-1.5 rounded-2xl bg-white/15 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/25"
+                >
+                  <Users className="h-4 w-4" /> Comptes
+                  <span className="tabular-nums">({employee._count?.users ?? 0})</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {employee.type === 'teacher' && (
-            <Button variant="outline" onClick={() => navigate(`/rh/enseignants/${employee.id}`)}>
-              <GraduationCap className="h-4 w-4" /> Fiche enseignant
-            </Button>
-          )}
-          {canLinkUsers && (
-            <Button variant="outline" onClick={() => setAccounts(true)}>
-              <Users className="h-4 w-4" /> Comptes ({employee._count?.users ?? 0})
-            </Button>
-          )}
-        </div>
-      </div>
+      </Card>
 
       {employee.type === 'teacher' && <SyntheseEnseignant employee={employee} />}
 
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/40 p-1">
+      <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-border/60 bg-muted/40 p-1">
         {onglets.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             type="button"
             onClick={() => setActive(key)}
             className={cn(
-              'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+              'flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition',
               actif === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             )}
           >
@@ -214,17 +276,21 @@ function InfosTab({ employee, canWrite }) {
     );
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
+    <Card className="overflow-hidden">
+      <div className="flex items-center gap-2 border-b bg-muted/25 px-5 py-3.5">
+        <IdCard className="h-4 w-4" />
+        <h2 className="text-base font-semibold">État civil et rattachement</h2>
+      </div>
+      <CardContent className="space-y-4 p-5">
         <div className="grid gap-3 md:grid-cols-2">
           <Champ label="Prénom">
-            <Input value={form.firstName ?? ''} onChange={set('firstName')} disabled={!canWrite} />
+            <Input className="h-11" value={form.firstName ?? ''} onChange={set('firstName')} disabled={!canWrite} />
           </Champ>
           <Champ label="Nom">
-            <Input value={form.lastName ?? ''} onChange={set('lastName')} disabled={!canWrite} />
+            <Input className="h-11" value={form.lastName ?? ''} onChange={set('lastName')} disabled={!canWrite} />
           </Champ>
           <Champ label="Poste">
-            <Select value={form.posteId ?? ''} onChange={set('posteId')} disabled={!canWrite}>
+            <Select className="h-11" value={form.posteId ?? ''} onChange={set('posteId')} disabled={!canWrite}>
               <option value="">— Aucun —</option>
               {postes.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </Select>
@@ -233,22 +299,23 @@ function InfosTab({ employee, canWrite }) {
             {/* Dérivée, jamais saisie : faire choisir les deux, c'est accepter
                 qu'ils se contredisent — et un professeur rangé en administratif
                 ne reçoit jamais de classe. */}
-            <div className="flex h-10 items-center gap-2 rounded-md border border-dashed border-border/60 px-3 text-sm text-muted-foreground">
-              <CircleDot className="h-3.5 w-3.5" />
+            <div className="flex h-11 items-center gap-2 rounded-lg border border-dashed border-border/60 px-3.5 text-sm text-muted-foreground">
+              <CircleDot className="h-3.5 w-3.5 shrink-0" />
               {posteChoisi
                 ? { teacher: 'Enseignant', admin: 'Administratif', support: 'Personnel de service', staff: 'Autre' }[posteChoisi.family]
                 : 'Déduite du poste choisi'}
             </div>
           </Champ>
           <Champ label="Email">
-            <Input value={form.email ?? ''} onChange={set('email')} disabled={!canWrite} />
+            <Input className="h-11" value={form.email ?? ''} onChange={set('email')} disabled={!canWrite} />
           </Champ>
           <Champ label="Téléphone">
-            <Input value={form.phone ?? ''} onChange={set('phone')} disabled={!canWrite} />
+            <Input className="h-11 tabular-nums" value={form.phone ?? ''} onChange={set('phone')} disabled={!canWrite} />
           </Champ>
           <Champ label="Date d'embauche">
             <Input
               type="date"
+              className="h-11 tabular-nums"
               value={form.hireDate ? String(form.hireDate).slice(0, 10) : ''}
               onChange={set('hireDate')}
               disabled={!canWrite}
@@ -257,7 +324,15 @@ function InfosTab({ employee, canWrite }) {
         </div>
 
         {canWrite && (
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+            {/* Dire qu'il reste quelque chose à enregistrer : un bouton éteint
+                ne se distingue pas d'un bouton qu'on a déjà cliqué. */}
+            {dirty && (
+              <span className="mr-auto flex items-center gap-2 text-xs font-medium text-amber-900">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                Modifications non enregistrées
+              </span>
+            )}
             <Button onClick={save} disabled={!dirty || update.isPending}>
               <Save className="h-4 w-4" /> {update.isPending ? 'Enregistrement…' : 'Enregistrer'}
             </Button>
@@ -325,9 +400,17 @@ function MatieresTab({ employee }) {
   if (!toutes.length) {
     return (
       <Card>
-        <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
-          <p>Aucune unité d'enseignement au référentiel.</p>
-          <a href="/settings/unites" className="inline-block text-primary underline">
+        <CardContent className="flex flex-col items-center gap-2.5 py-14 text-center">
+          <BookOpen className="h-10 w-10 opacity-40" />
+          <p className="text-base font-semibold">Aucune unité d'enseignement au référentiel</p>
+          <p className="max-w-lg text-sm text-muted-foreground">
+            Les matières d'un professeur se choisissent parmi les unités de l'école : tant que le
+            référentiel est vide, il n'y a rien à lui attribuer.
+          </p>
+          <a
+            href="/settings/unites"
+            className="mt-2 inline-flex h-10 items-center gap-2 rounded-xl border-2 border-input px-5 text-sm font-semibold transition-colors hover:border-primary/40 hover:bg-accent"
+          >
             Créer les unités
           </a>
         </CardContent>
@@ -336,8 +419,17 @@ function MatieresTab({ employee }) {
   }
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
+    <Card className="overflow-hidden">
+      <div className="flex items-center gap-2 border-b bg-muted/25 px-5 py-3.5">
+        <BookOpen className="h-4 w-4" />
+        <h2 className="text-base font-semibold">Matières enseignées</h2>
+        {valeur.length > 0 && (
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            {valeur.length} sur {toutes.length}
+          </span>
+        )}
+      </div>
+      <CardContent className="space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <p className="max-w-xl text-sm text-muted-foreground">
             Ce que cette personne enseigne. L'écran d'affectation ne la proposera que pour ces
@@ -361,7 +453,7 @@ function MatieresTab({ employee }) {
             {valeur.map((id) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#1e2a5a] px-2.5 py-1 text-xs font-medium text-white"
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
               >
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-sm"
@@ -386,7 +478,7 @@ function MatieresTab({ employee }) {
           </div>
 
           {canWrite && !!restantes.length && (
-            <Select className="max-w-xs" value="" onChange={(e) => ajouter(e.target.value)}>
+            <Select className="h-11 max-w-xs" value="" onChange={(e) => ajouter(e.target.value)}>
               <option value="">Ajouter une matière…</option>
               {restantes.map((u) => <option key={u.id} value={u.id}>{u.labelFr}</option>)}
             </Select>
@@ -394,9 +486,12 @@ function MatieresTab({ employee }) {
         </div>
 
         {!valeur.length && (
-          <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            Sans matière déclarée, cette personne sera proposée pour <strong>toutes</strong> les
-            unités. Ne rien savoir de ses matières ne doit pas la rendre inaffectable.
+          <p className="flex items-start gap-2 rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              Sans matière déclarée, cette personne sera proposée pour <strong>toutes</strong> les
+              unités. Ne rien savoir de ses matières ne doit pas la rendre inaffectable.
+            </span>
           </p>
         )}
       </CardContent>
@@ -433,12 +528,14 @@ function EnseignementTab({ employee }) {
   if (!rows.length) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-          <p>
-            Aucune classe affectée. Les affectations se saisissent classe par classe, à partir de
-            ce que la maquette de son niveau exige.
+        <CardContent className="flex flex-col items-center gap-2.5 py-14 text-center">
+          <GraduationCap className="h-10 w-10 opacity-40" />
+          <p className="text-base font-semibold">Aucune classe affectée</p>
+          <p className="max-w-lg text-sm text-muted-foreground">
+            Les affectations se saisissent classe par classe, à partir de ce que la maquette de son
+            niveau exige — c'est elle qui dit combien d'heures chaque matière pèse.
           </p>
-          <Button variant="outline" size="sm" onClick={() => navigate('/settings/affectation-prof')}>
+          <Button variant="outline" className="mt-2" onClick={() => navigate('/settings/affectation-prof')}>
             Ouvrir l'affectation des professeurs
           </Button>
         </CardContent>
@@ -449,7 +546,7 @@ function EnseignementTab({ employee }) {
   return (
     <div className="space-y-3">
       <Card className="overflow-hidden">
-        <CardContent className="p-0">
+        <CardContent className="overflow-x-auto p-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -479,21 +576,25 @@ function EnseignementTab({ employee }) {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className={cn(data.depassement && 'border-amber-300 bg-amber-50')}>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
           <span className="text-muted-foreground">
             <strong className="text-foreground tabular-nums">{data.total} h</strong> sur{' '}
-            {data.classes} classe{data.classes > 1 ? 's' : ''}
+            <span className="tabular-nums">{data.classes}</span> classe{data.classes > 1 ? 's' : ''}
             {data.employee?.contractWeeklyHours != null
               && ` — ${data.employee.contractWeeklyHours} h dues au contrat`}
           </span>
+          {/* Le dépassement en aplat plein : c'est une heure de plus payée ou un
+              professeur en surcharge, jamais un détail. */}
           {data.depassement ? (
-            <span className="inline-flex items-center gap-1.5 text-amber-800">
-              <AlertTriangle className="h-4 w-4" />
-              Service dépassé de {Math.round((data.total - data.employee.contractWeeklyHours) * 100) / 100} h.
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Service dépassé de {Math.round((data.total - data.employee.contractWeeklyHours) * 100) / 100} h
             </span>
           ) : data.restant != null && data.restant > 0 ? (
-            <span className="text-muted-foreground">{data.restant} h encore disponibles.</span>
+            <span className="text-muted-foreground tabular-nums">
+              {data.restant} h encore disponibles.
+            </span>
           ) : null}
         </CardContent>
       </Card>
@@ -529,27 +630,31 @@ function SyntheseEnseignant({ employee }) {
   const comptes = data?.employee?.comptes ?? 0;
 
   return (
-    <div className="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:grid-cols-3">
-      <div className="space-y-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Classes affectées
+    <div className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:grid-cols-3 sm:divide-x">
+      <div className="min-w-0 space-y-1.5">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <Users className="h-3.5 w-3.5" /> Classes affectées
         </p>
         {classes.length ? (
           <div className="flex flex-wrap gap-1">
             {classes.map((c) => (
-              <span key={c.id} className="rounded-full border px-2 py-0.5 text-[11px] font-medium">
+              <span key={c.id} className="rounded-full border px-2.5 py-0.5 text-[11px] font-medium">
                 {c.displayName}
               </span>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-amber-700">Aucune</p>
+          // Un enseignant sans classe ne verra ni appel ni notes : l'aplat
+          // ambre le dit, un texte gris se lirait comme « pas encore rempli ».
+          <span className="inline-flex rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
+            Aucune
+          </span>
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Unités enseignées
+      <div className="min-w-0 space-y-1.5 sm:pl-4">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <BookOpen className="h-3.5 w-3.5" /> Unités enseignées
         </p>
         {(employee.unites ?? []).length ? (
           <div className="flex flex-wrap gap-1">
@@ -568,12 +673,12 @@ function SyntheseEnseignant({ employee }) {
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Charge et accès
+      <div className="min-w-0 space-y-1.5 sm:pl-4">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <Clock className="h-3.5 w-3.5" /> Charge et accès
         </p>
         <p className="text-sm">
-          <span className="font-semibold tabular-nums">{data?.total ?? 0} h</span>
+          <span className="text-lg font-bold tabular-nums">{data?.total ?? 0} h</span>
           {data?.employee?.contractWeeklyHours != null && (
             <span className="text-muted-foreground tabular-nums">
               {' '}/ {data.employee.contractWeeklyHours} h
@@ -627,9 +732,14 @@ function EdtTab({ employee }) {
   if (!cours.length) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground">
-          <p>Aucun cours posé pour cet enseignant.</p>
-          <Button variant="outline" size="sm" onClick={() => navigate('/emploi-du-temps')}>
+        <CardContent className="flex flex-col items-center gap-2.5 py-14 text-center">
+          <CalendarRange className="h-10 w-10 opacity-40" />
+          <p className="text-base font-semibold">Aucun cours posé</p>
+          <p className="max-w-lg text-sm text-muted-foreground">
+            Cette semaine se déduit des cours placés sur l'emploi du temps des classes : tant
+            qu'aucun ne lui est attribué, il n'y a rien à afficher ici.
+          </p>
+          <Button variant="outline" className="mt-2" onClick={() => navigate('/emploi-du-temps')}>
             Ouvrir l'emploi du temps
           </Button>
         </CardContent>
@@ -658,7 +768,7 @@ function EdtTab({ employee }) {
           <strong className="text-foreground tabular-nums">
             {Math.round((total / 60) * 100) / 100} h
           </strong>
-          posées sur {new Set(cours.map((c) => c.classId)).size} classe(s)
+          posées sur <span className="tabular-nums">{new Set(cours.map((c) => c.classId)).size}</span> classe(s)
         </span>
         <Button variant="outline" size="sm" onClick={() => navigate('/emploi-du-temps')}>
           Modifier dans l'emploi du temps
