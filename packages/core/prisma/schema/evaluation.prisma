@@ -1,0 +1,96 @@
+// Le planning des évaluations : QUAND aura lieu ce que la programmation a
+// seulement compté.
+//
+// ---------------------------------------------------------------------------
+// LA PROGRAMMATION DIT COMBIEN, CE MODULE DIT QUAND.
+// ---------------------------------------------------------------------------
+//
+// `ProgrammationEvaluation` déclare déjà « CE1, trimestre 1, Arabe : 4 contrôles
+// continus et 1 activité intégrée ». Ici on pose les DATES, classe par classe,
+// et c'est le professeur qui les pose puisque c'est lui qui fait passer
+// l'épreuve. Le quota n'est pas recopié : il se relit à la programmation, sinon
+// modifier celle-ci laisserait des plannings qui comptent faux.
+//
+// ---------------------------------------------------------------------------
+// UN CIRCUIT DE VALIDATION, ET C'EST LE SEUL DU MODULE PÉDAGOGIQUE.
+// ---------------------------------------------------------------------------
+//
+// L'appel n'en a pas — l'école a tranché que la saisie fait foi. Ici elle en
+// veut un, et pour une raison précise : le danger n'est pas qu'un professeur
+// invente un contrôle, c'est que la classe en subisse TROIS le même mardi.
+// Aucun des trois professeurs ne peut le voir depuis sa propre matière ; seul
+// quelqu'un qui regarde la semaine de la classe le peut.
+
+/// Une évaluation posée au calendrier d'une classe.
+model Evaluation {
+  id             String @id @default(cuid())
+  schoolId       String
+  academicYearId String
+
+  /// La classe qui la subit. `SetNull` avec le libellé recopié : supprimer une
+  /// classe ne doit pas effacer l'historique de ses évaluations.
+  classId    String?
+  classLabel String
+
+  /// L'unité évaluée, et son libellé au moment de la déclaration.
+  uniteId      String?
+  uniteLabel   String
+  uniteColorBg String?
+
+  /// La période à laquelle elle appartient — c'est elle qui borne la date et
+  /// qui désigne la ligne de programmation où lire le quota.
+  periodId String?
+
+  /// `controle_continu` · `activite_integree` · `examen_local` ·
+  /// `examen_regional` · `examen_national`. Vocabulaire en code, partagé avec
+  /// la programmation.
+  kind String
+
+  /// Le jour, épinglé à minuit UTC. Une DATE, jamais un instant.
+  date DateTime
+
+  /// L'heure, facultative : beaucoup d'écoles annoncent le jour sans l'heure,
+  /// et exiger « HH:MM » ferait inventer une valeur.
+  startTime String?
+  duration  Int? // minutes
+
+  title       String
+  description String?
+
+  /// `proposed` · `validated` · `refused` — en code, jamais en enum Prisma.
+  ///
+  /// CHANGER LA DATE D'UNE ÉVALUATION VALIDÉE LA RAMÈNE À `proposed` : ce qui
+  /// avait été approuvé, c'était une date, pas une intention. Et une date
+  /// déplacée peut créer ailleurs le conflit que la validation cherche à éviter.
+  state String @default("proposed")
+
+  /// Qui l'a déclarée. Le libellé est recopié : l'employé peut partir, la
+  /// responsabilité reste attachée à l'épreuve.
+  teacherId    String?
+  teacherLabel String?
+
+  /// Qui a tranché, quand, et pourquoi. Un refus doit rester lisible — « pourquoi
+  /// mon contrôle n'a-t-il pas été annoncé » se pose des semaines plus tard.
+  decidedById    String?
+  decidedByLabel String?
+  decidedAt      DateTime?
+  decisionNote   String?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  class        Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
+  unite        Unite?       @relation(fields: [uniteId], references: [id], onDelete: SetNull)
+  period       Period?      @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  teacher      Employee?    @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+
+  /// « Le calendrier de cette classe sur cette période » — la requête que fait
+  /// chaque écran, celui du professeur comme celui du valideur.
+  @@index([schoolId, academicYearId, classId, date])
+  @@index([schoolId, academicYearId, state, date])
+  @@index([schoolId, teacherId, date])
+  @@map("evaluations")
+}

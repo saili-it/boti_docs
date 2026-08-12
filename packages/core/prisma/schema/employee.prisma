@@ -40,4 +40,5 @@ model Employee {
 
   @@index([schoolId])
   @@map("employees")
+  evaluations Evaluation[]
 }

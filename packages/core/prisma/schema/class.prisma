@@ -39,4 +39,5 @@ model Class {
   // `SetNull` côté feuille : supprimer une classe ne doit pas effacer
   // l'année d'absences qu'on y a saisie.
   rollCalls RollCall[]
+  evaluations Evaluation[]
 }

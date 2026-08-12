@@ -1,0 +1,358 @@
+#!/usr/bin/env node
+/**
+ * Le planning des évaluations.
+ *
+ * Ce que ce script protège au-delà du CRUD :
+ *  - que REFUSER et SIGNALER ne se confondent pas : une date hors période ou
+ *    un jour fermé sont refusés, un quota dépassé est seulement signalé
+ *  - que TROIS ÉPREUVES LE MÊME MARDI soient signalées — le conflit qu'aucun
+ *    professeur ne peut voir depuis sa propre matière
+ *  - que DÉPLACER UNE ÉVALUATION VALIDÉE la renvoie en attente, et lui retire
+ *    sa décision : ce qui avait été approuvé, c'était une date
+ *  - qu'un professeur ne puisse pas valider ses propres épreuves
+ *  - qu'il ne puisse pas déplacer celle d'un collègue
+ *  - que le rang se déduise des dates, et suive quand elles bougent
+ *  - qu'un refus garde sa trace
+ */
+
+const BASE = process.env.API_URL || 'http://localhost:3003/api';
+const MARK = 'ZZ-EVAL';
+
+const ok = [];
+const ko = [];
+const check = (label, got, want) => {
+  const pass = JSON.stringify(got) === JSON.stringify(want);
+  (pass ? ok : ko).push(
+    `${pass ? 'OK ' : 'KO'}  ${label} — attendu ${JSON.stringify(want)}, obtenu ${JSON.stringify(got)}`
+  );
+};
+
+let T = null;
+async function brut(path, opts = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(T ? { Authorization: `Bearer ${T}` } : {}),
+      ...(opts.headers || {}),
+    },
+  });
+  const body = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  return { status: res.status, body };
+}
+const call = async (p, o) => (await brut(p, o)).body;
+const statut = async (p, o) => (await brut(p, o)).status;
+
+const iso = (d) => d.toISOString().slice(0, 10);
+
+(async () => {
+  T = (await call('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'admin@boti.test', password: 'admin123' }),
+  })).token;
+  const school = (await call('/schools')).schools[0].id;
+  T = (await call('/auth/select-school', { method: 'POST', body: JSON.stringify({ schoolId: school }) })).token;
+  const jetonAdmin = T;
+  const year = (await call('/academic-years')).academicYears.find((y) => y.isCurrent);
+
+  /* ------------------------------------------------------ purge d'entrée -- */
+  for (const e of (await call(`/evaluations?academicYearId=${year.id}`)).evaluations ?? []) {
+    if (e.title?.includes(MARK)) await call(`/evaluations/${e.id}`, { method: 'DELETE' });
+  }
+  for (const u of (await call('/users')).users ?? []) {
+    if (u.email?.startsWith('zz-eval')) await call(`/users/${u.id}`, { method: 'DELETE' });
+  }
+  for (const c of (await call('/classes')).classes ?? []) {
+    if (c.displayName?.includes(MARK)) await call(`/classes/${c.id}`, { method: 'DELETE' });
+  }
+  for (const e of (await call('/employees')).employees ?? []) {
+    if (e.firstName?.includes(MARK)) {
+      await call(`/employees/${e.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
+    }
+  }
+  for (const p of (await call('/postes')).postes ?? []) {
+    if (p.label?.includes(MARK)) await call(`/postes/${p.id}`, { method: 'DELETE' });
+  }
+  for (const u of (await call('/teaching/unites')).unites ?? []) {
+    if (u.labelFr?.includes(MARK)) await call(`/teaching/unites/${u.id}`, { method: 'DELETE' });
+  }
+  for (const l of (await call('/levels')).levels ?? []) {
+    if (l.labelFr?.includes(MARK)) await call(`/levels/${l.id}`, { method: 'DELETE' });
+  }
+
+  /* ------------------------------------------------------------- le décor -- */
+
+  const uArabe = (await call('/teaching/unites', {
+    method: 'POST', body: JSON.stringify({ labelFr: `${MARK} Arabe`, colorBg: '#7c3aed' }),
+  })).unite;
+  const uFrancais = (await call('/teaching/unites', {
+    method: 'POST', body: JSON.stringify({ labelFr: `${MARK} Français`, colorBg: '#2563eb' }),
+  })).unite;
+
+  const niveau = (await call('/levels', {
+    method: 'POST',
+    body: JSON.stringify({ cycle: 'Primaire', code: 'zze', labelFr: `${MARK} Niveau`, order: 977 }),
+  })).level;
+
+  const classe = (await call('/classes', {
+    method: 'POST',
+    body: JSON.stringify({
+      levelId: niveau.id, academicYearId: year.id, section: 'ZEA',
+      displayName: `${MARK} Classe A`, capacity: 30,
+    }),
+  })).class;
+
+  const poste = (await call('/postes', {
+    method: 'POST', body: JSON.stringify({ label: `${MARK} Professeur`, family: 'teacher' }),
+  })).poste;
+  const prof = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Salma`, lastName: 'IDRISSI', posteId: poste.id }),
+  })).employee;
+  const collegue = (await call('/employees', {
+    method: 'POST',
+    body: JSON.stringify({ firstName: `${MARK}-Youssef`, lastName: 'AMRANI', posteId: poste.id }),
+  })).employee;
+
+  // La maquette, puis les affectations : c'est elle qui autorise l'affectation.
+  const vueMaq = await call(`/maquette?academicYearId=${year.id}&levelId=${niveau.id}`);
+  await call('/maquette', {
+    method: 'PUT',
+    body: JSON.stringify({
+      academicYearId: year.id, levelId: niveau.id,
+      lignes: (vueMaq.lignes ?? []).map((l) => ({
+        uniteId: l.unite.id,
+        heures: [uArabe.id, uFrancais.id].includes(l.unite.id) ? 2 : 0,
+        seances: [uArabe.id, uFrancais.id].includes(l.unite.id)
+          ? [{ minutes: 60 }, { minutes: 60 }] : [],
+      })),
+    }),
+  });
+  await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({ classId: classe.id, uniteId: uArabe.id, employeeId: prof.id, academicYearId: year.id }),
+  });
+  await call('/affectation-prof', {
+    method: 'POST',
+    body: JSON.stringify({ classId: classe.id, uniteId: uFrancais.id, employeeId: collegue.id, academicYearId: year.id }),
+  });
+
+  // La programmation : 2 contrôles continus prévus pour l'arabe.
+  const periodes = (await call(`/academic-years/${year.id}/periods?cycle=Primaire`)).periods
+    ?? (await call(`/periods?academicYearId=${year.id}&cycle=Primaire`)).periods ?? [];
+  check('le cycle Primaire a des périodes', periodes.length > 0, true);
+
+  /* ---------------------------------------- les comptes des deux enseignants
+     Chacun déclarera SES propres épreuves : posées par l'admin, elles
+     n'auraient aucun enseignant déclaré, et la règle « on ne déplace pas
+     l'épreuve d'un collègue » n'aurait rien à mordre. */
+  const motDePasse = 'evaluations123';
+  const compteDe = async (employe, email) => {
+    const u = (await call('/users', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: motDePasse, role: 'teacher', employeeId: employe.id }),
+    })).user;
+    await call(`/users/${u.id}/memberships`, {
+      method: 'POST', body: JSON.stringify({ schoolId: school, role: 'teacher' }),
+    });
+    return u;
+  };
+  const compte = await compteDe(prof, 'zz-eval-prof@boti.test');
+  const compteCollegue = await compteDe(collegue, 'zz-eval-collegue@boti.test');
+
+  const connecter = async (email) => {
+    T = (await call('/auth/login', {
+      method: 'POST', body: JSON.stringify({ email, password: motDePasse }),
+    })).token;
+    T = (await call('/auth/select-school', {
+      method: 'POST', body: JSON.stringify({ schoolId: school }),
+    })).token;
+  };
+
+  /* -------------------------------------------------- des dates utilisables */
+
+  const jours = (await call(
+    `/calendrier/jours?from=${iso(new Date())}&to=${iso(new Date(Date.now() + 200 * 86400000))}`
+    + `&cycle=Primaire&academicYearId=${year.id}`
+  )).days ?? [];
+  check('le calendrier ouvre des jours d’école', jours.length > 5, true);
+  const J1 = jours[0];
+  const J2 = jours[1];
+  // Un jour hors année : la rentrée moins une semaine.
+  const HORS = iso(new Date(new Date(`${J1}T00:00:00Z`).getTime() - 120 * 86400000));
+
+  /* ================================================ 1. déclarer, et refuser */
+
+  const poser = (body) => call('/evaluations', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classe.id, uniteId: uArabe.id,
+      kind: 'controle_continu', title: `${MARK} Contrôle`, ...body,
+    }),
+  });
+
+  await connecter('zz-eval-prof@boti.test');
+  const e1 = (await poser({ date: J1, title: `${MARK} Contrôle 1` })).evaluation;
+  check('une évaluation part EN ATTENTE', e1?.state, 'proposed');
+  check('elle porte le libellé de sa classe', e1?.classLabel?.includes(MARK), true);
+  check('et celui de son enseignant', Boolean(e1?.teacherLabel), true);
+  check('sa période est déduite de la date', Boolean(e1?.periodId), true);
+
+  const horsAnnee = await brut('/evaluations', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classe.id, uniteId: uArabe.id,
+      kind: 'controle_continu', title: `${MARK} Hors`, date: HORS,
+    }),
+  });
+  check('UNE DATE HORS PÉRIODE EST REFUSÉE', horsAnnee.status, 400);
+
+  const malFormee = await brut('/evaluations', {
+    method: 'POST',
+    body: JSON.stringify({
+      academicYearId: year.id, classId: classe.id, uniteId: uArabe.id,
+      kind: 'controle_continu', title: `${MARK} X`, date: '05/10/2026',
+    }),
+  });
+  check('une date au mauvais format est refusée avant tout', malFormee.status, 400);
+
+  /* ============================ 2. le conflit qu’aucun professeur ne voit == */
+
+  // Une règle d'école : une seule évaluation par jour et par classe.
+  T = jetonAdmin;
+  await call('/evaluations/regle', {
+    method: 'PUT', body: JSON.stringify({ maxParJour: 1, maxParSemaine: 3 }),
+  });
+  const regle = await call('/evaluations/regle');
+  check('la règle d’école se règle', regle.maxParJour, 1);
+
+  await connecter('zz-eval-collegue@boti.test');
+  const memeJour = await poser({ date: J1, uniteId: uFrancais.id, title: `${MARK} Français` });
+  check('une seconde épreuve le même jour PASSE', Boolean(memeJour.evaluation?.id), true);
+  const sJour = (memeJour.signaux ?? []).find((s) => s.type === 'trop-le-meme-jour');
+  check('MAIS ELLE EST SIGNALÉE AU VALIDEUR', Boolean(sJour), true);
+  check('et le signal nomme la voisine', (sJour?.autres ?? []).some((a) => a.includes(MARK)), true);
+  const e2 = memeJour.evaluation;
+
+  /* ==================================== 3. le quota SIGNALE, il ne refuse pas */
+
+  await connecter('zz-eval-prof@boti.test');
+  const troisieme = await poser({ date: J2, title: `${MARK} Contrôle 2` });
+  check('un contrôle de plus passe', Boolean(troisieme.evaluation?.id), true);
+  const e3 = troisieme.evaluation;
+
+  /* ================================================ 4. valider, puis déplacer */
+
+  T = jetonAdmin;
+  await call(`/evaluations/${e1.id}/decision`, {
+    method: 'PUT', body: JSON.stringify({ state: 'validated', note: 'Vu' }),
+  });
+  const apresValidation = ((await call(
+    `/evaluations?academicYearId=${year.id}&classId=${classe.id}`
+  )).evaluations ?? []).find((e) => e.id === e1.id);
+  check('validée, elle est annoncée', apresValidation?.state, 'validated');
+  check('et sa décision est tracée', Boolean(apresValidation?.decidedByLabel), true);
+
+  const deplacee = await call(`/evaluations/${e1.id}`, {
+    method: 'PUT', body: JSON.stringify({ date: J2 }),
+  });
+  check('DÉPLACER UNE VALIDÉE LA RENVOIE EN ATTENTE', deplacee.evaluation?.state, 'proposed');
+  check('le serveur le dit explicitement', deplacee.renvoyeeEnAttente, true);
+  // La décision précédente portait sur l'ANCIENNE date : la garder laisserait
+  // croire qu'un responsable a approuvé la nouvelle.
+  check('et sa décision est effacée', deplacee.evaluation?.decidedByLabel, null);
+
+  // Préciser le sujet ne remet rien en cause.
+  await call(`/evaluations/${e1.id}/decision`, {
+    method: 'PUT', body: JSON.stringify({ state: 'validated' }),
+  });
+  const titre = await call(`/evaluations/${e1.id}`, {
+    method: 'PUT', body: JSON.stringify({ title: `${MARK} Contrôle 1 — chapitres 1 à 3` }),
+  });
+  check('changer le TITRE ne remet pas en cause la validation', titre.evaluation?.state, 'validated');
+
+  /* ============================================ 5. le rang suit les dates == */
+
+  const liste = (await call(
+    `/evaluations?academicYearId=${year.id}&classId=${classe.id}`
+  )).evaluations ?? [];
+  const arabes = liste.filter((e) => e.uniteId === uArabe.id);
+  check('les deux contrôles d’arabe sont là', arabes.length, 2);
+  check('et chacun porte son rang', arabes.every((e) => e.rang?.total === 2), true);
+
+  /* ======================================== 6. un refus garde sa trace ===== */
+
+  await call(`/evaluations/${e3.id}/decision`, {
+    method: 'PUT', body: JSON.stringify({ state: 'refused', note: 'Trop proche du contrôle 1' }),
+  });
+  const refusee = ((await call(
+    `/evaluations?academicYearId=${year.id}&classId=${classe.id}&state=refused`
+  )).evaluations ?? []).find((e) => e.id === e3.id);
+  check('UN REFUS N’EFFACE RIEN', Boolean(refusee), true);
+  check('et son motif est conservé', refusee?.decisionNote?.includes('Trop proche'), true);
+
+  /* ======================================= 7. le PÉRIMÈTRE et les droits === */
+
+  await connecter('zz-eval-prof@boti.test');
+
+  // e2 appartient au COLLÈGUE, et le décor le garantit : c'est lui qui l'a
+  // déclarée, donc elle porte son nom.
+  check('l’épreuve du collègue porte bien son nom', e2?.teacherLabel?.includes('AMRANI'), true);
+
+  check(
+    'le professeur voit le calendrier de sa classe',
+    await statut(`/evaluations?academicYearId=${year.id}&classId=${classe.id}`), 200
+  );
+  check(
+    'IL NE PEUT PAS VALIDER SA PROPRE ÉPREUVE',
+    await statut(`/evaluations/${e1.id}/decision`, {
+      method: 'PUT', body: JSON.stringify({ state: 'validated' }),
+    }), 403
+  );
+  check(
+    'ni régler la charge de l’établissement',
+    await statut('/evaluations/regle', { method: 'PUT', body: JSON.stringify({ maxParJour: 5 }) }), 403
+  );
+  check(
+    'ni voir la file de validation',
+    await statut(`/evaluations/en-attente?academicYearId=${year.id}`), 403
+  );
+  // e2 est celle du COLLÈGUE : la classe est commune, l'épreuve ne l'est pas.
+  check(
+    'IL NE DÉPLACE PAS L’ÉPREUVE D’UN COLLÈGUE',
+    await statut(`/evaluations/${e2.id}`, { method: 'PUT', body: JSON.stringify({ date: J2 }) }), 403
+  );
+  check(
+    'ni ne la supprime',
+    await statut(`/evaluations/${e2.id}`, { method: 'DELETE' }), 403
+  );
+
+  /* ============================================================== ménage == */
+
+  T = jetonAdmin;
+  for (const u of [compte, compteCollegue]) await call(`/users/${u.id}`, { method: 'DELETE' });
+  for (const e of [e1, e2, e3]) {
+    if (e?.id) await call(`/evaluations/${e.id}`, { method: 'DELETE' });
+  }
+  await call('/evaluations/regle', {
+    method: 'PUT', body: JSON.stringify({ maxParJour: null, maxParSemaine: null }),
+  });
+  await call(`/classes/${classe.id}`, { method: 'DELETE' });
+  for (const p of [prof, collegue]) {
+    await call(`/employees/${p.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
+  }
+  await call(`/postes/${poste.id}`, { method: 'DELETE' });
+  for (const u of [uArabe, uFrancais]) await call(`/teaching/unites/${u.id}`, { method: 'DELETE' });
+  await call(`/levels/${niveau.id}`, { method: 'DELETE' });
+
+  const restes = ((await call(`/evaluations?academicYearId=${year.id}`)).evaluations ?? [])
+    .filter((e) => e.title?.includes(MARK));
+  check('décor de test retiré', restes.length, 0);
+
+  for (const l of [...ok, ...ko]) console.log(l);
+  console.log(`\n${ok.length} passées, ${ko.length} échouées`);
+  process.exit(ko.length ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

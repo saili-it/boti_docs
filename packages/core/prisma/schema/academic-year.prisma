@@ -37,6 +37,7 @@ model AcademicYear {
   @@unique([schoolId, label])
   @@map("academic_years")
   rollCalls RollCall[]
+  evaluations Evaluation[]
 }
 
 // Concrete period rows per (année, cycle) — evaluations FK to them. GENERATED
@@ -62,6 +63,7 @@ model Period {
   @@unique([academicYearId, cycle, order])
   @@index([academicYearId])
   @@map("periods")
+  evaluations Evaluation[]
 }
 
 // The période schedule defined ONCE per (établissement, cycle). Each cycle picks

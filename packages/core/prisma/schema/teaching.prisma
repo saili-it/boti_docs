@@ -88,6 +88,7 @@ model Unite {
   @@unique([schoolId, labelFr])
   @@index([schoolId, order])
   @@map("unites")
+  evaluations Evaluation[]
 }
 
 // La matière — la feuille de l'arbre, celle qui reçoit une note.

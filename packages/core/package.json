@@ -17,7 +17,8 @@
     "./affectation": "./src/affectation/index.js",
     "./edt": "./src/edt/index.js",
     "./perimetre": "./src/perimetre/index.js",
-    "./appel": "./src/appel/index.js"
+    "./appel": "./src/appel/index.js",
+    "./evaluation": "./src/evaluation/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"

@@ -38,6 +38,24 @@ model School {
   // du temps.
   maxClassesPerTeacher Int?
 
+  // ------------------------------------------------ charge d'évaluation
+  //
+  // Combien d'évaluations une CLASSE peut subir le même jour, et la même
+  // semaine. C'est une politique d'école — « chez nous, jamais deux contrôles
+  // le même jour » — et le seul endroit d'où elle peut être vue : aucun
+  // professeur ne connaît, depuis sa matière, ce que les autres ont posé.
+  //
+  // SIGNALÉE, JAMAIS BLOQUANTE. Un examen national tombe le jour qu'il tombe,
+  // et une semaine de rattrapage dépasse forcément. C'est le valideur qui
+  // tranche — et c'est précisément pour qu'il PUISSE trancher que le
+  // dépassement lui est montré plutôt que refusé d'office.
+  //
+  // Nulles = aucune limite déclarée. Pas de valeur par défaut inventée : une
+  // école qui n'a pas choisi ne doit pas se voir imposer un chiffre qu'elle
+  // n'a jamais écrit, ni le découvrir en le dépassant.
+  maxEvaluationsPerDay  Int?
+  maxEvaluationsPerWeek Int?
+
   // ------------------------------------------------------- canevas horaire
   //
   // Le cadre de l'emploi du temps : quels jours, de quelle heure à quelle
@@ -118,6 +136,7 @@ model School {
   rollCalls        RollCall[]
   attendanceEntries AttendanceEntry[]
   justificationRequests JustificationRequest[]
+  evaluations Evaluation[]
 }
 
 // A bank account belonging to an établissement (Comptes bancaires).

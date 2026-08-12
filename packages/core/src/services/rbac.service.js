@@ -78,6 +78,10 @@ export const PERMISSION_ACTIONS = Object.freeze({
     label: 'Avoirs',
     hint: "Effacer une créance sans qu'un dirham entre : mois exonéré, service annulé, erreur de facturation. Le geste le plus lourd du module financier.",
   },
+  planValidate: {
+    label: 'Valider une évaluation',
+    hint: "Approuver ou refuser la date d'un contrôle proposé par un enseignant. Séparé de « Modifier » : celui qui pose la date ne voit que sa matière, et seul un regard sur la semaine de la classe empêche trois épreuves le même mardi.",
+  },
   justify: {
     label: 'Décider d’un justificatif',
     hint: "Accepter ou refuser une demande de justification d'absence, avec son motif. Délibérément séparé de « Modifier » : celui qui saisit l'appel n'est pas celui qui décide si l'absence est excusée.",
@@ -188,7 +192,21 @@ export const PERMISSION_CATALOG = Object.freeze([
     label: 'Absences',
     actions: ['read', 'write', 'justify'],
   },
-  { section: 'scolarite', resource: 'evaluation', label: 'Évaluations', actions: ['read', 'write'], reserved: true },
+  // Le planning des évaluations est LIVRÉ : `reserved` tombe.
+  //
+  // `planValidate` est le seul circuit d'approbation du module pédagogique —
+  // l'appel n'en a pas, l'école ayant tranché que la saisie fait foi. Ici elle
+  // en veut un, et pour une raison précise : trois professeurs peuvent poser
+  // chacun un contrôle le même mardi sans qu'aucun ne voie les deux autres.
+  {
+    section: 'scolarite',
+    resource: 'evaluation',
+    label: 'Évaluations',
+    actions: ['read', 'write', 'planValidate'],
+    actionHints: {
+      write: "Déclarer la date d'un contrôle pour ses propres classes. La déclaration part en attente : elle n'est annoncée qu'une fois validée.",
+    },
+  },
   // discountAdmin: grant a remise marked "réservée à l'admin", and reduce the
   // services that only such a remise may touch. Deliberately NOT part of
   // finance:write — an ordinary accountant has write but not this.
@@ -269,6 +287,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'enrollment:write',
     'enrollment:delete',
     'evaluation:read',
+    'evaluation:planValidate',
     // La direction VOIT la finance sans y agir : les rapports financiers, le
     // recouvrement et les reçus lui sont destinés, et elle n'y avait aucun
     // accès — elle voyait les comptes bancaires mais pas les encaissements.
@@ -366,6 +385,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'enrollment:read',
     'enrollment:write',
     'evaluation:read',
+    'evaluation:planValidate',
     'evaluation:write',
     'attendance:read',
     'attendance:write',
@@ -426,6 +446,7 @@ export const DEFAULT_ROLE_PERMISSIONS = Object.freeze({
     'class:allClasses',
     'class:write',
     'evaluation:read',
+    'evaluation:planValidate',
     'evaluation:write',
     'attendance:read',
     'attendance:write',

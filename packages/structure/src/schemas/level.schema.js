@@ -1,22 +1,16 @@
 import { z } from 'zod';
+import { EVALUATION_KINDS, EVALUATION_KIND_CODES } from '@boti/core/evaluation';
 
 /**
  * Les types d'évaluation d'un niveau.
  *
- * Cinq valeurs figées par le ministère : une école ne les renomme pas et n'en
- * invente pas. Le vocabulaire vit donc EN CODE, comme les états de
- * recouvrement — une table aurait demandé un écran de paramétrage pour une
- * liste que personne ne peut modifier.
+ * La liste vit dans `@boti/core/evaluation`, module pur : la programmation les
+ * compte, le planning les date, et l'écran les propose. Réexportée ici parce
+ * que c'est l'adresse que le reste du paquet connaît.
  */
-export const EVALUATION_KINDS = [
-  { code: 'controle_continu', label: 'Contrôle Continu' },
-  { code: 'activite_integree', label: 'Activité Intégrée' },
-  { code: 'examen_local', label: 'Examen Local' },
-  { code: 'examen_regional', label: 'Examen Régional' },
-  { code: 'examen_national', label: 'Examen National' },
-];
+export { EVALUATION_KINDS };
 
-const EVALUATION_CODES = EVALUATION_KINDS.map((k) => k.code);
+const EVALUATION_CODES = EVALUATION_KIND_CODES;
 
 export const createLevelSchema = z.object({
   cycle: z.string().min(1).max(40), // "Préscolaire", "Primaire", "Collège", "Lycée"

@@ -1,0 +1,430 @@
+import {
+  prisma, NotFoundError, ForbiddenError, BadRequestError, assertYearWritable,
+  teachingRange, cycleOfLevel,
+} from '@boti/core';
+import { toDay, dayKey } from '@boti/core/seances';
+import {
+  refusDeDate, signaux, rangDe, etatApresModification,
+} from '@boti/core/evaluation';
+import { filtreClassId, assertClasseDansPerimetre } from './perimetre.service.js';
+
+/**
+ * Le planning des évaluations.
+ *
+ * Le service charge le décor — calendrier, période, quota, voisines — et
+ * DÉLÈGUE tout jugement à `@boti/core/evaluation`. L'écran importe le même
+ * module, donc il avertit avant d'envoyer exactement de ce que le serveur
+ * signalera.
+ *
+ * LE QUOTA NE SE RECOPIE PAS. Il se relit à `ProgrammationEvaluation` à chaque
+ * fois : figé dans l'évaluation, modifier la programmation du niveau laisserait
+ * des plannings qui comptent faux, et personne ne saurait lequel des deux dit
+ * vrai.
+ */
+
+const INCLUDE = {
+  class: { select: { id: true, displayName: true, levelId: true } },
+  unite: { select: { id: true, labelFr: true, colorBg: true } },
+  period: { select: { id: true, label: true, startDate: true, endDate: true } },
+  teacher: { select: { id: true, firstName: true, lastName: true } },
+};
+
+/* --------------------------------------------------------------- le décor -- */
+
+async function regleDe(scope) {
+  const s = await prisma.school.findUnique({
+    where: { id: scope },
+    select: {
+      teachingDays: true,
+      maxEvaluationsPerDay: true,
+      maxEvaluationsPerWeek: true,
+    },
+  });
+  return {
+    teachingDays: s?.teachingDays ?? [1, 2, 3, 4, 5, 6],
+    maxParJour: s?.maxEvaluationsPerDay ?? null,
+    maxParSemaine: s?.maxEvaluationsPerWeek ?? null,
+  };
+}
+
+async function calendrierDe(scope, { academicYearId, levelId }) {
+  const cycle = levelId ? await cycleOfLevel(levelId) : null;
+  const [holidays, range] = await Promise.all([
+    prisma.schoolHoliday.findMany({
+      where: { schoolId: scope, ...(academicYearId ? { academicYearId } : {}) },
+      orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+    }),
+    academicYearId && cycle ? teachingRange(academicYearId, cycle) : null,
+  ]);
+  return { holidays, range, cycle };
+}
+
+/**
+ * Le quota de la programmation, pour ce (niveau, période, unité, type).
+ *
+ * `null` quand la programmation ne dit rien : on ne signale alors aucun
+ * dépassement, plutôt que d'inventer un plafond que l'école n'a pas fixé.
+ */
+async function quotaDe({ academicYearId, levelId, periodId, uniteId, kind }) {
+  if (!levelId || !periodId || !uniteId) return null;
+  const pu = await prisma.programmationUnite.findFirst({
+    where: { academicYearId, levelId, periodId, uniteId },
+    select: { evaluations: { where: { kind }, select: { nombre: true } } },
+  });
+  const n = pu?.evaluations?.[0]?.nombre;
+  return n == null ? null : Number(n);
+}
+
+/** La période qui contient cette date, pour le cycle de la classe. */
+async function periodeDe(academicYearId, cycle, date) {
+  if (!academicYearId || !cycle) return null;
+  const jour = toDay(date);
+  if (!jour) return null;
+  return prisma.period.findFirst({
+    where: {
+      academicYearId,
+      cycle,
+      startDate: { lte: jour },
+      endDate: { gte: jour },
+    },
+    orderBy: [{ order: 'asc' }, { id: 'asc' }],
+  });
+}
+
+/** Les évaluations DE LA CLASSE autour de cette date — toutes matières. */
+async function voisinesDe(scope, { classId, academicYearId, date }) {
+  const jour = toDay(date);
+  if (!jour || !classId) return [];
+  // Une fenêtre de deux semaines : assez pour la journée et la semaine ISO,
+  // sans charger le trimestre entier à chaque contrôle posé.
+  const debut = new Date(jour.getTime() - 8 * 86400000);
+  const fin = new Date(jour.getTime() + 8 * 86400000);
+  return prisma.evaluation.findMany({
+    where: { schoolId: scope, academicYearId, classId, date: { gte: debut, lte: fin } },
+    select: { id: true, date: true, state: true, uniteLabel: true, title: true },
+  });
+}
+
+async function charger(scope, id) {
+  const row = await prisma.evaluation.findUnique({ where: { id }, include: INCLUDE });
+  if (!row) throw new NotFoundError('Évaluation introuvable');
+  if (row.schoolId !== scope) {
+    throw new ForbiddenError("L'évaluation appartient à un autre établissement");
+  }
+  return row;
+}
+
+function nomDe(user) {
+  const n = [user?.lastName, user?.firstName].filter(Boolean).join(' ').trim();
+  return n || user?.email || 'Inconnu';
+}
+
+/**
+ * Le décor complet d'une date : ce qui la refuse, et ce qui mérite d'être
+ * signalé. Une seule fonction pour la déclaration ET pour la vérification à
+ * blanc que l'écran fait pendant la saisie.
+ */
+async function jugement(scope, { academicYearId, classId, levelId, uniteId, kind, date, id }) {
+  const [regle, calendrier] = await Promise.all([
+    regleDe(scope),
+    calendrierDe(scope, { academicYearId, levelId }),
+  ]);
+  const periode = await periodeDe(academicYearId, calendrier.cycle, date);
+
+  const refus = refusDeDate(date, {
+    periode,
+    teachingDays: regle.teachingDays,
+    holidays: calendrier.holidays,
+    range: calendrier.range,
+    cycle: calendrier.cycle,
+  });
+
+  const [voisines, quota] = await Promise.all([
+    voisinesDe(scope, { classId, academicYearId, date }),
+    quotaDe({ academicYearId, levelId, periodId: periode?.id, uniteId, kind }),
+  ]);
+
+  // Le compte des « déjà de ce type » exclut celle qu'on pose ou déplace.
+  const dejaDeCeType = classId && periode
+    ? await prisma.evaluation.count({
+      where: {
+        schoolId: scope, academicYearId, classId, uniteId, kind,
+        periodId: periode.id,
+        state: { not: 'refused' },
+        ...(id ? { id: { not: id } } : {}),
+      },
+    })
+    : 0;
+
+  return {
+    periode,
+    refus,
+    signaux: signaux({ id, date }, {
+      autres: voisines,
+      quota,
+      dejaDeCeType,
+      regle: { maxParJour: regle.maxParJour, maxParSemaine: regle.maxParSemaine },
+    }),
+    quota,
+    dejaDeCeType,
+  };
+}
+
+export const evaluationService = {
+  /** La règle d'école, telle qu'elle se règle et se lit. */
+  async getRegle(scope) {
+    const r = await regleDe(scope);
+    return { maxParJour: r.maxParJour, maxParSemaine: r.maxParSemaine };
+  },
+
+  async setRegle(scope, { maxParJour, maxParSemaine }) {
+    const s = await prisma.school.update({
+      where: { id: scope },
+      data: {
+        maxEvaluationsPerDay: maxParJour ?? null,
+        maxEvaluationsPerWeek: maxParSemaine ?? null,
+      },
+      select: { maxEvaluationsPerDay: true, maxEvaluationsPerWeek: true },
+    });
+    return { maxParJour: s.maxEvaluationsPerDay, maxParSemaine: s.maxEvaluationsPerWeek };
+  },
+
+  /**
+   * Le CALENDRIER d'une classe, ou la liste d'un enseignant.
+   *
+   * C'est la même requête, et c'est voulu : le valideur doit voir la semaine
+   * de la classe — c'est le seul point de vue depuis lequel trois épreuves le
+   * même mardi se voient.
+   */
+  async list(scope, { academicYearId, classId, from, to, state, employeeId }, perimetre) {
+    if (classId) assertClasseDansPerimetre(perimetre, classId);
+    const debut = from ? toDay(from) : null;
+    const fin = to ? toDay(to) : null;
+
+    const rows = await prisma.evaluation.findMany({
+      where: {
+        schoolId: scope,
+        ...(academicYearId ? { academicYearId } : {}),
+        ...(classId ? { classId } : {}),
+        ...(employeeId ? { teacherId: employeeId } : {}),
+        ...(state ? { state } : {}),
+        ...(debut || fin
+          ? { date: { ...(debut ? { gte: debut } : {}), ...(fin ? { lte: fin } : {}) } }
+          : {}),
+        ...filtreClassId(perimetre),
+      },
+      include: INCLUDE,
+      // Départage par `id` : deux épreuves le même jour changeraient d'ordre
+      // d'un rafraîchissement à l'autre, et le rang déduit avec elles.
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+    });
+
+    // Le rang se calcule par (classe, unité, type, période) — jamais stocké.
+    const parSerie = new Map();
+    for (const e of rows) {
+      const cle = `${e.classId}|${e.uniteId}|${e.kind}|${e.periodId}`;
+      if (!parSerie.has(cle)) parSerie.set(cle, []);
+      parSerie.get(cle).push(e);
+    }
+
+    return {
+      evaluations: rows.map((e) => {
+        const cle = `${e.classId}|${e.uniteId}|${e.kind}|${e.periodId}`;
+        return { ...e, date: dayKey(e.date), rang: rangDe(parSerie.get(cle), e.id) };
+      }),
+    };
+  },
+
+  /** Éprouver une date SANS l'enregistrer — ce que l'écran fait pendant la saisie. */
+  async verifier(scope, { academicYearId, classId, uniteId, kind, date, id }, perimetre) {
+    assertClasseDansPerimetre(perimetre, classId);
+    const klass = await prisma.class.findUnique({
+      where: { id: classId }, select: { levelId: true, schoolId: true },
+    });
+    if (!klass || klass.schoolId !== scope) throw new NotFoundError('Classe introuvable');
+    const j = await jugement(scope, {
+      academicYearId, classId, levelId: klass.levelId, uniteId, kind, date, id,
+    });
+    return {
+      periode: j.periode,
+      refus: j.refus,
+      signaux: j.signaux,
+      quota: j.quota,
+      deja: j.dejaDeCeType,
+    };
+  },
+
+  /**
+   * Déclarer une évaluation. Elle part en `proposed` : rien n'est annoncé sans
+   * qu'un regard sur la semaine de la classe l'ait approuvé.
+   */
+  async create(scope, data, perimetre, auteur) {
+    assertClasseDansPerimetre(perimetre, data.classId);
+    await assertYearWritable(data.academicYearId, scope);
+
+    const [klass, unite] = await Promise.all([
+      prisma.class.findUnique({
+        where: { id: data.classId },
+        select: { id: true, displayName: true, levelId: true, schoolId: true },
+      }),
+      prisma.unite.findUnique({
+        where: { id: data.uniteId },
+        select: { id: true, labelFr: true, colorBg: true, schoolId: true },
+      }),
+    ]);
+    if (!klass || klass.schoolId !== scope) throw new NotFoundError('Classe introuvable');
+    if (!unite || unite.schoolId !== scope) throw new NotFoundError('Unité introuvable');
+
+    const j = await jugement(scope, {
+      academicYearId: data.academicYearId,
+      classId: klass.id,
+      levelId: klass.levelId,
+      uniteId: unite.id,
+      kind: data.kind,
+      date: data.date,
+    });
+    // ICI on refuse : une épreuve un dimanche ou hors de sa période ne veut
+    // rien dire. Les SIGNAUX, eux, passent — c'est au valideur d'en juger.
+    if (j.refus.length) throw new BadRequestError(j.refus.map((r) => r.label).join(' · '));
+
+    const enseignant = auteur?.employeeId
+      ? await prisma.employee.findUnique({
+        where: { id: auteur.employeeId },
+        select: { id: true, firstName: true, lastName: true },
+      })
+      : null;
+
+    const row = await prisma.evaluation.create({
+      data: {
+        schoolId: scope,
+        academicYearId: data.academicYearId,
+        classId: klass.id,
+        classLabel: klass.displayName,
+        uniteId: unite.id,
+        uniteLabel: unite.labelFr,
+        uniteColorBg: unite.colorBg ?? null,
+        periodId: j.periode?.id ?? null,
+        kind: data.kind,
+        date: toDay(data.date),
+        startTime: data.startTime ?? null,
+        duration: data.duration ?? null,
+        title: data.title,
+        description: data.description ?? null,
+        state: 'proposed',
+        teacherId: enseignant?.id ?? null,
+        teacherLabel: enseignant
+          ? `${enseignant.lastName} ${enseignant.firstName}`.trim()
+          : nomDe(auteur),
+        createdById: auteur?.id ?? null,
+      },
+      include: INCLUDE,
+    });
+    return { evaluation: { ...row, date: dayKey(row.date) }, signaux: j.signaux };
+  },
+
+  /**
+   * Modifier. Déplacer la date d'une évaluation VALIDÉE la renvoie en attente :
+   * ce qui avait été approuvé, c'était une date.
+   */
+  async update(scope, id, data, perimetre, auteur) {
+    const row = await charger(scope, id);
+    if (row.classId) assertClasseDansPerimetre(perimetre, row.classId);
+    await assertYearWritable(row.academicYearId, scope);
+
+    // Seul l'auteur — ou quelqu'un qui voit toutes les classes — modifie une
+    // évaluation : le professeur d'arabe n'a pas à déplacer celle de français.
+    if (!perimetre.toutes && row.teacherId && row.teacherId !== perimetre.employeeId) {
+      throw new ForbiddenError("Cette évaluation a été déclarée par un autre enseignant.");
+    }
+
+    const nouvelEtat = etatApresModification(row, data);
+    const date = 'date' in data ? toDay(data.date) : row.date;
+
+    let periodId = row.periodId;
+    let signalees = [];
+    if ('date' in data) {
+      const j = await jugement(scope, {
+        academicYearId: row.academicYearId,
+        classId: row.classId,
+        levelId: row.class?.levelId,
+        uniteId: row.uniteId,
+        kind: row.kind,
+        date,
+        id: row.id,
+      });
+      if (j.refus.length) throw new BadRequestError(j.refus.map((r) => r.label).join(' · '));
+      periodId = j.periode?.id ?? null;
+      signalees = j.signaux;
+    }
+
+    const maj = await prisma.evaluation.update({
+      where: { id },
+      data: {
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.startTime !== undefined ? { startTime: data.startTime } : {}),
+        ...(data.duration !== undefined ? { duration: data.duration } : {}),
+        ...('date' in data ? { date, periodId } : {}),
+        state: nouvelEtat,
+        // Une évaluation qui repasse en attente perd sa décision : la garder
+        // laisserait croire qu'un responsable a approuvé la NOUVELLE date.
+        ...(nouvelEtat === 'proposed' && row.state === 'validated'
+          ? { decidedById: null, decidedByLabel: null, decidedAt: null, decisionNote: null }
+          : {}),
+      },
+      include: INCLUDE,
+    });
+    return {
+      evaluation: { ...maj, date: dayKey(maj.date) },
+      signaux: signalees,
+      renvoyeeEnAttente: nouvelEtat === 'proposed' && row.state === 'validated',
+    };
+  },
+
+  /**
+   * Trancher : annoncer, ou refuser avec son motif.
+   *
+   * Le refus n'efface rien — « pourquoi mon contrôle n'a-t-il pas été
+   * annoncé » se pose des semaines plus tard.
+   */
+  async decider(scope, id, { state, note }, auteur) {
+    if (!['validated', 'refused'].includes(state)) {
+      throw new BadRequestError('Décision inconnue');
+    }
+    const row = await charger(scope, id);
+    await assertYearWritable(row.academicYearId, scope);
+
+    const maj = await prisma.evaluation.update({
+      where: { id },
+      data: {
+        state,
+        decidedById: auteur?.id ?? null,
+        decidedByLabel: nomDe(auteur),
+        decidedAt: new Date(),
+        decisionNote: note?.trim() || null,
+      },
+      include: INCLUDE,
+    });
+    return { evaluation: { ...maj, date: dayKey(maj.date) } };
+  },
+
+  async remove(scope, id, perimetre) {
+    const row = await charger(scope, id);
+    if (row.classId) assertClasseDansPerimetre(perimetre, row.classId);
+    await assertYearWritable(row.academicYearId, scope);
+    if (!perimetre.toutes && row.teacherId && row.teacherId !== perimetre.employeeId) {
+      throw new ForbiddenError("Cette évaluation a été déclarée par un autre enseignant.");
+    }
+    await prisma.evaluation.delete({ where: { id } });
+  },
+
+  /** La file du valideur : ce qui attend une décision. */
+  async enAttente(scope, { academicYearId } = {}) {
+    const rows = await prisma.evaluation.findMany({
+      where: { schoolId: scope, state: 'proposed', ...(academicYearId ? { academicYearId } : {}) },
+      include: INCLUDE,
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+    return { evaluations: rows.map((e) => ({ ...e, date: dayKey(e.date) })) };
+  },
+};
