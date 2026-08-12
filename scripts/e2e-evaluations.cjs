@@ -481,6 +481,17 @@ const iso = (d) => d.toISOString().slice(0, 10);
     }),
   });
   check('IL NE POSE PAS D’ÉPREUVE DANS LA MATIÈRE D’UN COLLÈGUE', matiereDuVoisin.status, 403);
+
+  // SA CLASSE NE LUI OUVRE PAS TOUTE LA GRILLE. Le professeur d'arabe et celui
+  // de français partagent cette classe ; chacun ne doit y voir que ses propres
+  // lignes — les autres sont des matières qu'il ne peut ni dater ni modifier,
+  // et dont les épreuves ne le regardent pas.
+  const saGrille = await call(
+    `/evaluations/grille?classId=${classe.id}&academicYearId=${year.id}&periodId=${periode.id}`
+  );
+  const sesUnites = (saGrille.lignes ?? []).map((l) => l.unite.id);
+  check('la grille ne montre que SES unités', sesUnites, [uArabe.id]);
+  check('celle du collègue en est absente', sesUnites.includes(uFrancais.id), false);
   check(
     'et la vérification à blanc dit la même chose',
     await statut('/evaluations/verifier', {

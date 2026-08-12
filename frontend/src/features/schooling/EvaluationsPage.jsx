@@ -128,7 +128,7 @@ export default function EvaluationsPage() {
           years={years}
           yearId={yearId}
           onChoisirAnnee={setAcademicYearId}
-          enAttente={enAttenteTotal}
+          enAttente={canValidate ? enAttenteTotal : 0}
           onVoirFile={() => setOnglet('file')}
           onChoisirClasse={setClassId}
           onPlanifier={({ uniteId, subjectId, creneaux }) => {

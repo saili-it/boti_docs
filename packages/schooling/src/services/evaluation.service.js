@@ -524,9 +524,35 @@ export const evaluationService = {
       ?? periodes.find((x) => x.startDate <= aujourd && x.endDate >= aujourd)
       ?? periodes[0];
 
+    /**
+     * SES unités, quand il n'a pas le droit de tout voir.
+     *
+     * La classe était déjà filtrée ; les unités ne l'étaient pas. Le professeur
+     * de français y voyait donc les lignes d'arabe, de maths et du reste — des
+     * matières qu'il ne peut ni dater ni modifier, et dont les épreuves ne le
+     * regardent pas.
+     *
+     * `null` veut dire « toutes » : c'est le cas de la vie scolaire et du
+     * responsable pédagogique, qui viennent précisément voir l'ensemble.
+     */
+    const siennes = perimetre?.toutes || !perimetre?.employeeId
+      ? null
+      : new Set(
+        (await prisma.teachingAssignment.findMany({
+          where: { schoolId: scope, classId, employeeId: perimetre.employeeId },
+          select: { uniteId: true },
+        })).map((a) => a.uniteId)
+      );
+
     // La programmation du niveau pour cette période : les unités et leurs quotas.
     const programmes = await prisma.programmationUnite.findMany({
-      where: { schoolId: scope, academicYearId, levelId: klass.level?.id, periodId: periode.id },
+      where: {
+        schoolId: scope,
+        academicYearId,
+        levelId: klass.level?.id,
+        periodId: periode.id,
+        ...(siennes ? { uniteId: { in: [...siennes] } } : {}),
+      },
       include: {
         unite: { select: { id: true, labelFr: true, labelAr: true, colorBg: true } },
         evaluations: { select: { kind: true, nombre: true, coef: true } },
@@ -544,7 +570,13 @@ export const evaluationService = {
     });
 
     const posees = await prisma.evaluation.findMany({
-      where: { schoolId: scope, academicYearId, classId, periodId: periode.id },
+      where: {
+        schoolId: scope,
+        academicYearId,
+        classId,
+        periodId: periode.id,
+        ...(siennes ? { uniteId: { in: [...siennes] } } : {}),
+      },
       include: INCLUDE,
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
