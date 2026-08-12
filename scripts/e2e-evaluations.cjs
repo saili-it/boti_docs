@@ -384,15 +384,17 @@ const iso = (d) => d.toISOString().slice(0, 10);
   check('la programmation a repris les matières de l’unité', matieres.length, 2);
   {
     const cible = matieres[0];
+    // ACTIVER la matière suffit : c'est le geste que l'école fait à l'écran,
+    // et il veut dire « celle-ci compte, donc celle-ci se contrôle ».
     await call(`/programmation/matieres/${cible.id}`, {
-      method: 'PUT', body: JSON.stringify({ evaluee: true }),
+      method: 'PUT', body: JSON.stringify({ coefInterneActive: true }),
     });
 
     const avecMatiere = await call(
       `/evaluations/grille?classId=${classe.id}&academicYearId=${year.id}&periodId=${periode.id}`
     );
     const ligneArabe2 = (avecMatiere.lignes ?? []).find((l) => l.unite.id === uArabe.id);
-    check('une matière déclarée évaluée obtient sa propre rangée',
+    check('une matière ACTIVÉE obtient sa propre rangée',
       (ligneArabe2?.matieres ?? []).length, 1);
     // Le quota de l'unité s'applique à CHAQUE matière contrôlée : « 2 contrôles
     // d'arabe » veut dire deux par matière, pas deux à se partager.

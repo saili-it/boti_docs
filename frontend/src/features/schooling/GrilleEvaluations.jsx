@@ -291,7 +291,9 @@ export default function GrilleEvaluations({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Les colonnes viennent de la <strong>programmation pédagogique</strong> du niveau : elle dit
         combien d'épreuves chaque matière comporte, cette grille dit quand. Un créneau vide est une
-        épreuve qui reste à poser.
+        épreuve qui reste à poser. Les matières listées sont celles que la programmation a
+        <strong> activées</strong> — une matière désactivée ne pèse pas dans la moyenne, et
+        n'appelle donc aucune épreuve.
       </p>
     </div>
   );

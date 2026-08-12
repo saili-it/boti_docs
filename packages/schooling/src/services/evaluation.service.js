@@ -530,10 +530,12 @@ export const evaluationService = {
       include: {
         unite: { select: { id: true, labelFr: true, labelAr: true, colorBg: true } },
         evaluations: { select: { kind: true, nombre: true, coef: true } },
-        // Les matières que l'école a marquées « évaluées séparément » : chacune
-        // obtient sa propre rangée de créneaux, avec ses propres dates.
+        // LES MATIÈRES ACTIVES. Une matière qui pèse dans la moyenne — interne
+        // ou Massar — doit bien être notée : elle obtient donc sa propre rangée
+        // de créneaux, avec ses propres dates. Une matière désactivée garde sa
+        // valeur mais ne pèse pas, et n'appelle donc aucune épreuve.
         matieres: {
-          where: { evaluee: true },
+          where: { OR: [{ coefInterneActive: true }, { coefMassarActive: true }] },
           include: { subject: { select: { id: true, labelFr: true, labelAr: true } } },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
         },

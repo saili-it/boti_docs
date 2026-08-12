@@ -102,18 +102,16 @@ model ProgrammationMatiere {
   programmationUniteId String
   subjectId            String
 
-  /// Cette matière a-t-elle SES PROPRES épreuves ?
+  /// UNE MATIÈRE ACTIVE SE CONTRÔLE.
   ///
-  /// Une unité « Arabe » regroupe la lecture, l'expression écrite et les
-  /// phénomènes linguistiques : l'école décide lesquelles se contrôlent
-  /// séparément, avec leur propre date. Les autres n'apparaissent pas au
-  /// planning — elles comptent dans la moyenne sans donner lieu à une épreuve.
+  /// Ces deux interrupteurs disent qu'elle pèse dans la moyenne — interne,
+  /// Massar, ou les deux. Et une matière qui pèse doit bien être notée : elle
+  /// obtient donc ses propres créneaux au planning des évaluations.
   ///
-  /// Faux par défaut : jusqu'ici tout se contrôlait à l'unité, et allumer
-  /// l'interrupteur pour toutes ferait apparaître d'un coup des dizaines de
-  /// créneaux vides qu'aucune école n'a demandés.
-  evaluee Boolean @default(false)
-
+  /// Un troisième drapeau « évaluée » a existé ici quelques heures. Il disait
+  /// la même chose que ceux-ci, et deux sources pour une même décision
+  /// finissent toujours par se contredire — c'est alors la moins visible qui
+  /// gagne, et l'école ne comprend pas pourquoi sa matière n'a pas de contrôle.
   coefInterneActive Boolean @default(false)
   coefInterne       Float   @default(1)
   coefMassarActive  Boolean @default(false)

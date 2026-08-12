@@ -58,9 +58,6 @@ export const saveUniteSchema = z
 
 export const saveMatiereSchema = z
   .object({
-    // « Cette matière se contrôle-t-elle séparément ? » — c'est l'école qui
-    // tranche, matière par matière.
-    evaluee: z.boolean().optional(),
     // Un interrupteur ET une valeur, pas un coefficient à zéro : zéro et « non
     // pris en compte » se ressemblent à l'affichage mais pas au calcul, et une
     // matière désactivée doit garder sa valeur pour le jour où on la réactive.
