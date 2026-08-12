@@ -119,7 +119,7 @@ export default function StudentsPage() {
       </Card>
 
       {/* Results */}
-      <PerimetreNote quoi="élèves" />
+      <PerimetreNote quoi="vos élèves" />
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : (

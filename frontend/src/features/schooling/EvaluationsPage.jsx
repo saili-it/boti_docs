@@ -152,7 +152,7 @@ export default function EvaluationsPage() {
         </div>
       </div>
 
-      <PerimetreNote quoi="évaluations de vos classes" />
+      <PerimetreNote quoi="les évaluations de vos classes" />
 
       {canValidate && <BarreRegle />}
 

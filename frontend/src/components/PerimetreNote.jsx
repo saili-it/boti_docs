@@ -28,7 +28,7 @@ export default function PerimetreNote({ vide = false, quoi = 'classes' }) {
             aussi que votre compte est bien rattaché à votre fiche employé.
           </>
         ) : (
-          <>Vous voyez les {quoi} des classes qui vous sont affectées, pas ceux de tout l'établissement.</>
+          <>Vous ne voyez que {quoi} — celles des classes qui vous sont affectées.</>
         )}
       </span>
     </div>

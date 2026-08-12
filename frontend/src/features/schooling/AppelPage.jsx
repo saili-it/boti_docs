@@ -194,7 +194,7 @@ export default function AppelPage() {
         </div>
       </Card>
 
-      <PerimetreNote quoi="séances que vous assurez" />
+      <PerimetreNote quoi="les séances que vous assurez" />
 
       {/* Des lignes grisées sans un mot laissent croire à une panne. On dit
           POURQUOI, et on propose la date qui marche. */}

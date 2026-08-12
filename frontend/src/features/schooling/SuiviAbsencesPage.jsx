@@ -118,7 +118,7 @@ export default function SuiviAbsencesPage() {
         ))}
       </div>
 
-      <PerimetreNote quoi="absences" />
+      <PerimetreNote quoi="les absences de vos classes" />
 
       {onglet === 'manquantes' && <Manquantes from={from} to={to} yearId={yearId} />}
       {onglet === 'absences' && <Absences from={from} to={to} yearId={yearId} canJustify={canJustify} />}

@@ -2,6 +2,7 @@ import {
   prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError,
   assertYearWritable, currentContract,
 } from '@boti/core';
+import { filtreClasse, assertClasseDansPerimetre } from './perimetre.service.js';
 
 /**
  * L'affectation des professeurs aux classes.
@@ -96,7 +97,8 @@ export const affectationProfService = {
    * « voici ce qui manque », et seule la seconde sert à quelque chose en
    * septembre.
    */
-  async getClass(scope, { classId, academicYearId }) {
+  async getClass(scope, { classId, academicYearId }, perimetre = { toutes: true, classIds: [], employeeId: null, raison: 'permission' }) {
+    assertClasseDansPerimetre(perimetre, classId);
     const klass = await assertClass(scope, classId);
 
     const [maquette, assignments] = await Promise.all([
@@ -471,9 +473,13 @@ export const affectationProfService = {
    * C'est le tableau qu'on ouvre en septembre. Classe par classe, une unité
    * oubliée reste invisible jusqu'à la première semaine de cours.
    */
-  async overview(scope, { academicYearId }) {
+  async overview(scope, { academicYearId }, perimetre = { toutes: true, classIds: [], employeeId: null, raison: 'permission' }) {
     const classes = await prisma.class.findMany({
-      where: { schoolId: scope, academicYearId },
+      // Le périmètre, oublié ici : ce module précède la notion et n'y avait
+      // jamais été branché. Un enseignant y lisait donc TOUTES les classes de
+      // l'établissement — et l'écran des évaluations, qui tire sa liste d'ici,
+      // lui en proposait une où il n'enseigne pas.
+      where: { schoolId: scope, academicYearId, ...filtreClasse(perimetre) },
       include: {
         level: { select: { id: true, labelFr: true } },
         titulaire: { select: { id: true, firstName: true, lastName: true } },

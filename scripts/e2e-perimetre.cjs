@@ -234,6 +234,18 @@ const statut = async (p, o) => (await brut(p, o)).status;
   check('L’ADRESSE DIRECTE NE CONTOURNE PAS LA LISTE', await statut(`/classes/${classeB.id}`), 403);
   check('ni par la liste des élèves d’une classe', await statut(`/classes/${classeB.id}/students`), 403);
 
+  // L'APERÇU D'AFFECTATION alimente le sélecteur de classe de plusieurs écrans
+  // — emploi du temps, évaluations. Il ignorait le périmètre, et proposait donc
+  // à l'enseignant des classes où il n'enseigne pas.
+  const apercu = await call(`/affectation-prof/apercu?academicYearId=${year.id}`);
+  const idsApercu = (apercu.classes ?? []).map((c) => c.id);
+  check('l’aperçu d’affectation ne montre que sa classe', idsApercu, [classeA.id]);
+  check(
+    'et la vue d’une classe qui n’est pas la sienne est refusée',
+    await statut(`/affectation-prof/classe?classId=${classeB.id}&academicYearId=${year.id}`),
+    403
+  );
+
   const sesEleves = (await call('/students')).students ?? [];
   const sesEleveIds = sesEleves.map((s) => s.id);
   check('il voit l’élève de sa classe', sesEleveIds.includes(eleveA.id), true);

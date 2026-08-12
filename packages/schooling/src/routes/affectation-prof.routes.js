@@ -9,6 +9,7 @@ import {
   regleSchema,
 } from '../schemas/affectation-prof.schema.js';
 import { affectationProfService } from '../services/affectation-prof.service.js';
+import { perimetreDeLaRequete } from '../services/perimetre.service.js';
 
 /**
  * L'affectation des professeurs — montée sous /api/affectation-prof.
@@ -23,12 +24,20 @@ export default async function affectationProfRoutes(fastify) {
   const scope = (r) => activeSchoolId(r);
 
   /** Toutes les classes et leur taux de couverture. */
-  fastify.get('/apercu', canRead, async (r) =>
-    affectationProfService.overview(scope(r), overviewQuery.parse(r.query)));
+  fastify.get('/apercu', canRead, async (r) => {
+    const s = scope(r);
+    return affectationProfService.overview(
+      s, overviewQuery.parse(r.query), await perimetreDeLaRequete(r, s)
+    );
+  });
 
   /** Une classe : ce que sa maquette exige, et qui l'assure. */
-  fastify.get('/classe', canRead, async (r) =>
-    affectationProfService.getClass(scope(r), classQuery.parse(r.query)));
+  fastify.get('/classe', canRead, async (r) => {
+    const s = scope(r);
+    return affectationProfService.getClass(
+      s, classQuery.parse(r.query), await perimetreDeLaRequete(r, s)
+    );
+  });
 
   /** Les professeurs affectables, avec leur charge actuelle. */
   fastify.get('/candidats', canRead, async (r) =>
