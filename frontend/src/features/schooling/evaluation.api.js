@@ -93,6 +93,21 @@ export function useDeciderEvaluation() {
   });
 }
 
+/**
+ * Trancher plusieurs d'un coup.
+ *
+ * UN appel, pas une boucle : vingt requêtes séparées peuvent en échouer trois,
+ * et l'écran se retrouve avec un état qu'il ne sait pas décrire. Le serveur
+ * rend ce qui est passé et ce qui a échoué, ligne par ligne.
+ */
+export function useDeciderPlusieurs() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body) => api.put(`${KEY}/decisions`, body),
+    onSuccess: () => invalidate(qc),
+  });
+}
+
 export function useSupprimerEvaluation() {
   const qc = useQueryClient();
   return useMutation({

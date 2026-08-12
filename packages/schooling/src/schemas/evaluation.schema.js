@@ -22,11 +22,32 @@ const KINDS = EVALUATION_KIND_CODES;
 export const listEvaluationsQuery = z.object({
   academicYearId: z.string().min(1).optional(),
   classId: z.string().min(1).optional(),
+  // Les filtres de la FILE DE VALIDATION : on y cherche « les maths du
+  // collège », pas une classe précise.
+  levelId: z.string().min(1).optional(),
+  cycle: z.string().min(1).optional(),
+  uniteId: z.string().min(1).optional(),
   employeeId: z.string().min(1).optional(),
   state: z.enum(['proposed', 'validated', 'refused']).optional(),
   from: jour.optional(),
   to: jour.optional(),
 });
+
+/**
+ * Trancher PLUSIEURS évaluations d'un coup.
+ *
+ * Une route à part, et pas une boucle côté écran : vingt appels séparés
+ * peuvent en échouer trois, et l'écran se retrouve avec un état qu'il ne sait
+ * pas décrire. Ici on rend ce qui est passé et ce qui a échoué, ligne par
+ * ligne.
+ */
+export const decisionsGroupeesSchema = z
+  .object({
+    ids: z.array(z.string().min(1)).min(1).max(200),
+    state: z.enum(['validated', 'refused']),
+    note: z.string().max(1000).optional().nullable(),
+  })
+  .strict();
 
 export const createEvaluationSchema = z
   .object({

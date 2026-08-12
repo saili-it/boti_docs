@@ -237,6 +237,15 @@ const iso = (d) => d.toISOString().slice(0, 10);
   check('et le signal nomme la voisine', (sJour?.autres ?? []).some((a) => a.includes(MARK)), true);
   const e2 = memeJour.evaluation;
 
+  // La charge du jour voyage avec la ligne : sans elle, la file de validation
+  // ferait perdre ce qu'un calendrier montre, et cocher tout recréerait la
+  // journée surchargée. Vérifiée ICI, tant que les deux épreuves partagent J1.
+  T = jetonAdmin;
+  const avecCharge = ((await call(
+    `/evaluations?academicYearId=${year.id}&classId=${classe.id}`
+  )).evaluations ?? []).find((x) => x.id === e2.id);
+  check('chaque ligne porte la charge du jour de sa classe', avecCharge?.chargeDuJour, 2);
+
   /* ==================================== 3. le quota SIGNALE, il ne refuse pas */
 
   await connecter('zz-eval-prof@boti.test');
@@ -293,6 +302,14 @@ const iso = (d) => d.toISOString().slice(0, 10);
   )).evaluations ?? []).find((e) => e.id === e3.id);
   check('UN REFUS N’EFFACE RIEN', Boolean(refusee), true);
   check('et son motif est conservé', refusee?.decisionNote?.includes('Trop proche'), true);
+
+  /* ================================ 6bis. la FILE DE VALIDATION ========== */
+
+  T = jetonAdmin;
+  const parNiveau = await call(`/evaluations?academicYearId=${year.id}&levelId=${niveau.id}`);
+  check('la file filtre par niveau', (parNiveau.evaluations ?? []).length >= 1, true);
+  const parUnite = await call(`/evaluations?academicYearId=${year.id}&uniteId=${uFrancais.id}`);
+  check('et par unité', (parUnite.evaluations ?? []).every((x) => x.uniteId === uFrancais.id), true);
 
   /* ======================================= 7. le PÉRIMÈTRE et les droits === */
 

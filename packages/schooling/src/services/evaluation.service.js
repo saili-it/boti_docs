@@ -195,7 +195,9 @@ export const evaluationService = {
    * de la classe — c'est le seul point de vue depuis lequel trois épreuves le
    * même mardi se voient.
    */
-  async list(scope, { academicYearId, classId, from, to, state, employeeId }, perimetre) {
+  async list(scope, {
+    academicYearId, classId, levelId, cycle, uniteId, from, to, state, employeeId,
+  }, perimetre) {
     if (classId) assertClasseDansPerimetre(perimetre, classId);
     const debut = from ? toDay(from) : null;
     const fin = to ? toDay(to) : null;
@@ -205,6 +207,12 @@ export const evaluationService = {
         schoolId: scope,
         ...(academicYearId ? { academicYearId } : {}),
         ...(classId ? { classId } : {}),
+        // Par NIVEAU ou par CYCLE : la file de validation se lit « les maths du
+        // collège », rarement « la 1AC Blue ».
+        ...(levelId || cycle
+          ? { class: { ...(levelId ? { levelId } : {}), ...(cycle ? { level: { cycle } } : {}) } }
+          : {}),
+        ...(uniteId ? { uniteId } : {}),
         ...(employeeId ? { teacherId: employeeId } : {}),
         ...(state ? { state } : {}),
         ...(debut || fin
@@ -226,12 +234,47 @@ export const evaluationService = {
       parSerie.get(cle).push(e);
     }
 
+    // COMBIEN D'ÉPREUVES LA CLASSE SUBIT CE JOUR-LÀ.
+    //
+    // Une liste fait perdre ce qu'un calendrier montre : validées une par une,
+    // trois épreuves d'un même mardi paraissent chacune raisonnable. Le compte
+    // voyage donc avec la ligne, et il porte sur TOUTE la journée de la classe
+    // — pas seulement sur les lignes que le filtre a laissées passer.
+    const memeJour = await voisinesDuLot(scope, rows);
+
     return {
       evaluations: rows.map((e) => {
         const cle = `${e.classId}|${e.uniteId}|${e.kind}|${e.periodId}`;
-        return { ...e, date: dayKey(e.date), rang: rangDe(parSerie.get(cle), e.id) };
+        const jour = dayKey(e.date);
+        return {
+          ...e,
+          date: jour,
+          rang: rangDe(parSerie.get(cle), e.id),
+          chargeDuJour: memeJour.get(`${e.classId}|${jour}`) ?? 1,
+        };
       }),
     };
+  },
+
+  /**
+   * Trancher plusieurs évaluations d'un coup.
+   *
+   * Ligne par ligne, en rendant ce qui a échoué : une décision groupée qui
+   * s'arrête à la première erreur laisse la moitié du lot dans un état que
+   * personne n'a choisi, et l'écran ne sait plus quoi afficher.
+   */
+  async deciderPlusieurs(scope, { ids, state, note }, auteur) {
+    const faits = [];
+    const echecs = [];
+    for (const id of ids) {
+      try {
+        const r = await this.decider(scope, id, { state, note }, auteur);
+        faits.push(r.evaluation.id);
+      } catch (e) {
+        echecs.push({ id, message: e?.message ?? 'Échec' });
+      }
+    }
+    return { faits, echecs };
   },
 
   /** Éprouver une date SANS l'enregistrer — ce que l'écran fait pendant la saisie. */
@@ -470,4 +513,35 @@ async function assertSaMatiere(scope, perimetre, { classId, uniteId }) {
       "Vous n'enseignez pas cette matière dans cette classe : l'évaluation revient à l'enseignant qui l'assure."
     );
   }
+}
+
+/**
+ * Pour chaque (classe, jour) présent dans le lot, combien d'épreuves la classe
+ * subit ce jour-là — refusées exclues, puisqu'elles n'auront pas lieu.
+ *
+ * UNE requête pour tout le lot : une par ligne ferait cinquante allers-retours
+ * pour afficher une file de cinquante.
+ */
+async function voisinesDuLot(scope, rows) {
+  const out = new Map();
+  if (!rows.length) return out;
+
+  const classIds = [...new Set(rows.map((r) => r.classId).filter(Boolean))];
+  const dates = rows.map((r) => r.date).filter(Boolean);
+  if (!classIds.length || !dates.length) return out;
+
+  const toutes = await prisma.evaluation.findMany({
+    where: {
+      schoolId: scope,
+      classId: { in: classIds },
+      date: { gte: new Date(Math.min(...dates)), lte: new Date(Math.max(...dates)) },
+      state: { not: 'refused' },
+    },
+    select: { classId: true, date: true },
+  });
+  for (const e of toutes) {
+    const cle = `${e.classId}|${dayKey(e.date)}`;
+    out.set(cle, (out.get(cle) ?? 0) + 1);
+  }
+  return out;
 }

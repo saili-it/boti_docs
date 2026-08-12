@@ -3,6 +3,7 @@ import { EVALUATION_KINDS, EVALUATION_STATES } from '@boti/core/evaluation';
 import {
   listEvaluationsQuery, createEvaluationSchema, updateEvaluationSchema,
   verifierEvaluationSchema, decisionEvaluationSchema, regleEvaluationSchema,
+  decisionsGroupeesSchema,
 } from '../schemas/evaluation.schema.js';
 import { evaluationService } from '../services/evaluation.service.js';
 import { perimetreDeLaRequete } from '../services/perimetre.service.js';
@@ -88,6 +89,15 @@ export default async function evaluationRoutes(fastify) {
   fastify.put('/:id', canWrite, async (r) =>
     evaluationService.update(
       scope(r), r.params.id, updateEvaluationSchema.parse(r.body), await perim(r), auteur(r)
+    ));
+
+  /**
+   * Trancher PLUSIEURS d'un coup. Déclarée avant `/:id/decision` pour que
+   * Fastify n'y voie pas une évaluation nommée « decisions ».
+   */
+  fastify.put('/decisions', canValidate, async (r) =>
+    evaluationService.deciderPlusieurs(
+      scope(r), decisionsGroupeesSchema.parse(r.body), auteur(r)
     ));
 
   /** Trancher : annoncer, ou refuser avec son motif. */

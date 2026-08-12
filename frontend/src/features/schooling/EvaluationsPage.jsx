@@ -17,6 +17,7 @@ import { academicYearsResource } from '@/lib/resources';
 import { libelleEtat } from '@boti/core/evaluation';
 import PerimetreNote from '@/components/PerimetreNote';
 import { useAffectationApercu, useAffectationClasse } from './affectation-prof.api';
+import FileValidationEvaluations from './FileValidationEvaluations';
 import {
   useEvaluationVocabulaires, useEvaluations, useVerifierEvaluation,
   useCreerEvaluation, useMajEvaluation, useDeciderEvaluation,
@@ -91,6 +92,11 @@ export default function EvaluationsPage() {
   const [from, setFrom] = useState(dans(aujourdhui(), -7));
   const [to, setTo] = useState(dans(aujourdhui(), 60));
   const [edite, setEdite] = useState(null); // 'new' | l'évaluation
+  // DEUX POINTS DE VUE sur la même donnée, et il faut les deux : le calendrier
+  // d'une classe montre la journée qu'aucun enseignant ne voit depuis sa
+  // matière ; la file montre tout ce qui attend, toutes classes confondues.
+  // Le valideur travaille dans la seconde, le professeur dans le premier.
+  const [onglet, setOnglet] = useState(canValidate ? 'file' : 'planning');
 
   const { data, isLoading } = useEvaluations(
     yearId && active ? { academicYearId: yearId, classId: active.id, from, to } : undefined
@@ -116,7 +122,7 @@ export default function EvaluationsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
+        <div className={cn('flex flex-wrap items-end gap-2', onglet === 'file' && 'hidden')}>
           <div className="space-y-1">
             <Label className="text-[11px]">Classe</Label>
             <Select
@@ -152,6 +158,33 @@ export default function EvaluationsPage() {
         </div>
       </div>
 
+      {canValidate && (
+        <div className="flex w-fit gap-1 rounded-2xl bg-muted/60 p-1">
+          {[
+            { key: 'file', label: 'À valider' },
+            { key: 'planning', label: 'Calendrier d’une classe' },
+          ].map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => setOnglet(o.key)}
+              className={cn(
+                'rounded-xl px-3.5 py-2 text-sm font-medium transition',
+                onglet === o.key
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {onglet === 'file' && canValidate ? (
+        <FileValidationEvaluations academicYearId={yearId} />
+      ) : (
+      <>
       <PerimetreNote quoi="les évaluations de vos classes" />
 
       {canValidate && <BarreRegle />}
@@ -188,6 +221,8 @@ export default function EvaluationsPage() {
         Une évaluation n'est <strong>annoncée qu'une fois validée</strong>. Déplacer une date
         déjà validée la renvoie en attente : ce qui avait été approuvé, c'était une date.
       </p>
+      </>
+      )}
 
       {edite && (
         <DialogEvaluation
