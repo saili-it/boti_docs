@@ -1,29 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ClipboardList, Plus, AlertTriangle, CheckCircle2, XCircle, Clock, Info,
-  CalendarDays, Trash2, Pencil, X, Save, Gavel, ShieldCheck,
-} from 'lucide-react';
+import { ClipboardList, AlertTriangle, CalendarDays, X, Save, Gavel, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
-import { libelleEtat, libelleKind } from '@boti/core/evaluation';
-import PerimetreNote from '@/components/PerimetreNote';
+import { libelleKind } from '@boti/core/evaluation';
 import { useAffectationApercu, useAffectationClasse } from './affectation-prof.api';
 import FileValidationEvaluations from './FileValidationEvaluations';
 import GrilleEvaluations from './GrilleEvaluations';
 import {
   useEvaluationVocabulaires, useEvaluations, useVerifierEvaluation,
-  useCreerEvaluation, useMajEvaluation, useDeciderEvaluation,
-  useSupprimerEvaluation, useRegleEvaluations, useSetRegleEvaluations,
+  useCreerEvaluation, useMajEvaluation, useRegleEvaluations, useSetRegleEvaluations,
 } from './evaluation.api';
+
+/** La date du jour, proposée au formulaire quand aucune n'est connue. */
+const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Le planning des évaluations.
@@ -46,30 +43,6 @@ import {
  * réfléchir ensuite.
  */
 
-const JOURS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-
-const aujourdhui = () => new Date().toISOString().slice(0, 10);
-const frDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
-const jourDe = (iso) => {
-  if (!iso) return '';
-  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
-  return JOURS[d.getUTCDay() === 0 ? 7 : d.getUTCDay()] ?? '';
-};
-const dans = (iso, jours) =>
-  new Date(new Date(`${iso}T00:00:00Z`).getTime() + jours * 86400000).toISOString().slice(0, 10);
-
-const ETAT_STYLE = {
-  proposed: { variant: 'warning', icone: Clock },
-  validated: { variant: 'success', icone: CheckCircle2 },
-  refused: { variant: 'muted', icone: XCircle },
-};
-
-const encre = (bg) => {
-  const h = String(bg ?? '').replace('#', '');
-  if (h.length !== 6) return '#ffffff';
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111827' : '#ffffff';
-};
 
 export default function EvaluationsPage() {
   const canWrite = useAuthStore((s) => s.can('evaluation:write'));
@@ -90,8 +63,6 @@ export default function EvaluationsPage() {
   const [classId, setClassId] = useState('');
   const active = classes.find((c) => c.id === classId) ?? classes[0];
 
-  const [from, setFrom] = useState(dans(aujourdhui(), -7));
-  const [to, setTo] = useState(dans(aujourdhui(), 60));
   const [edite, setEdite] = useState(null); // 'new' | l'évaluation
   // DEUX POINTS DE VUE sur la même donnée, et il faut les deux : le calendrier
   // d'une classe montre la journée qu'aucun enseignant ne voit depuis sa
@@ -103,17 +74,12 @@ export default function EvaluationsPage() {
   // se rappeler quel type on visait.
   const [creneau, setCreneau] = useState(null);
 
-  const { data, isLoading } = useEvaluations(
-    yearId && active ? { academicYearId: yearId, classId: active.id, from, to } : undefined
-  );
   // Ce qui attend une décision, TOUTES classes confondues : le responsable veut
   // savoir ce qui l'attend en tout, pas seulement sur la classe affichée.
   const { data: attente } = useEvaluations(
     yearId ? { academicYearId: yearId, state: 'proposed' } : undefined
   );
   const enAttenteTotal = (attente?.evaluations ?? []).length;
-  const evaluations = data?.evaluations ?? [];
-  const enAttente = evaluations.filter((e) => e.state === 'proposed');
 
   return (
     <div className="space-y-4">
@@ -125,58 +91,15 @@ export default function EvaluationsPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             La programmation dit combien d'épreuves ; ici on dit quand.
-            {enAttente.length > 0 && (
-              <span className="ml-1 font-medium text-amber-700">
-                {enAttente.length} en attente de validation.
-              </span>
-            )}
           </p>
         </div>
 
-        <div className={cn(
-          'flex flex-wrap items-end gap-2',
-          onglet !== 'planning' && 'hidden'
-        )}>
-          <div className="space-y-1">
-            <Label className="text-[11px]">Classe</Label>
-            <Select
-              className="h-9 w-auto min-w-40"
-              value={active?.id ?? ''}
-              onChange={(e) => setClassId(e.target.value)}
-            >
-              {classes.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[11px]">Du</Label>
-            <Input type="date" className="h-9 w-auto" value={from}
-              onChange={(e) => setFrom(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[11px]">Au</Label>
-            <Input type="date" className="h-9 w-auto" value={to}
-              onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[11px]">Année</Label>
-            <Select className="h-9 w-auto min-w-28" value={yearId}
-              onChange={(e) => setAcademicYearId(e.target.value)}>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
-          </div>
-          {canWrite && active && (
-            <Button onClick={() => setEdite('new')}>
-              <Plus className="h-4 w-4" /> Déclarer une évaluation
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="flex w-fit flex-wrap gap-1 rounded-2xl bg-muted/60 p-1">
         {[
           { key: 'grille', label: 'Programmation' },
           ...(canValidate ? [{ key: 'file', label: 'À valider' }] : []),
-          { key: 'planning', label: 'Calendrier' },
         ].map((o) => (
           <button
             key={o.key}
@@ -193,6 +116,8 @@ export default function EvaluationsPage() {
           </button>
         ))}
       </div>
+
+      {canValidate && <BarreRegle />}
 
       {onglet === 'grille' ? (
         <GrilleEvaluations
@@ -215,47 +140,8 @@ export default function EvaluationsPage() {
           }}
           onOuvrir={(e) => setEdite(e)}
         />
-      ) : onglet === 'file' && canValidate ? (
+      ) : (
         <FileValidationEvaluations academicYearId={yearId} />
-      ) : (
-      <>
-      <PerimetreNote quoi="les évaluations de vos classes" />
-
-      {canValidate && <BarreRegle />}
-
-      {/* -------------------------------------------- le calendrier de classe */}
-      {!active ? (
-        <Card>
-          <CardContent className="py-14 text-center text-sm text-muted-foreground">
-            Aucune classe à afficher.
-          </CardContent>
-        </Card>
-      ) : isLoading ? (
-        <div className="space-y-2">
-          {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-muted/60" />)}
-        </div>
-      ) : !evaluations.length ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-14 text-center text-sm text-muted-foreground">
-            <CalendarDays className="h-8 w-8 opacity-40" />
-            <p>Aucune évaluation sur cette période pour {active.displayName}.</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Calendrier
-          evaluations={evaluations}
-          canValidate={canValidate}
-          canWrite={canWrite}
-          onEditer={setEdite}
-        />
-      )}
-
-      <p className="flex items-start gap-2 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Une évaluation n'est <strong>annoncée qu'une fois validée</strong>. Déplacer une date
-        déjà validée la renvoie en attente : ce qui avait été approuvé, c'était une date.
-      </p>
-      </>
       )}
 
       {edite && (
@@ -317,194 +203,6 @@ function BarreRegle() {
         </p>
       </CardContent>
     </Card>
-  );
-}
-
-/* ================================================ le calendrier, par journée */
-
-function Calendrier({ evaluations, canValidate, canWrite, onEditer }) {
-  // Groupées par JOUR : c'est le seul regroupement depuis lequel « trois le
-  // même mardi » se voit. Par matière, chacune paraîtrait raisonnable.
-  const parJour = useMemo(() => {
-    const m = new Map();
-    for (const e of evaluations) {
-      if (!m.has(e.date)) m.set(e.date, []);
-      m.get(e.date).push(e);
-    }
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [evaluations]);
-
-  return (
-    <div className="space-y-2.5">
-      {parJour.map(([date, duJour]) => {
-        const vivantes = duJour.filter((e) => e.state !== 'refused');
-        const charge = vivantes.length;
-        return (
-          <div
-            key={date}
-            className={cn(
-              'overflow-hidden rounded-2xl border bg-card shadow-sm',
-              charge > 1 && 'border-amber-300'
-            )}
-          >
-            <div className={cn(
-              'flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2',
-              charge > 1 ? 'bg-amber-50' : 'bg-muted/30'
-            )}>
-              <span className="text-sm font-semibold">
-                {jourDe(date)} {frDate(date)}
-              </span>
-              {charge > 1 && (
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  {charge} évaluations pour cette classe le même jour
-                </span>
-              )}
-            </div>
-
-            <div className="divide-y">
-              {duJour.map((e) => (
-                <LigneEvaluation
-                  key={e.id}
-                  evaluation={e}
-                  canValidate={canValidate}
-                  canWrite={canWrite}
-                  onEditer={() => onEditer(e)}
-                />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function LigneEvaluation({ evaluation: e, canValidate, canWrite, onEditer }) {
-  const decider = useDeciderEvaluation();
-  const supprimer = useSupprimerEvaluation();
-  const [refus, setRefus] = useState(false);
-  const style = ETAT_STYLE[e.state] ?? ETAT_STYLE.proposed;
-  const Icone = style.icone;
-  const bg = e.uniteColorBg || '#64748b';
-
-  const valider = () =>
-    decider.mutate({ id: e.id, state: 'validated' }, {
-      onSuccess: () => toast.success('Évaluation annoncée'),
-      onError: (err) => toast.error(err.message || 'Échec'),
-    });
-
-  return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <span className="w-1.5 shrink-0 self-stretch rounded-full" style={{ background: bg }} />
-
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span
-            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-            style={{ background: bg, color: encre(bg) }}
-          >
-            {e.uniteLabel}
-          </span>
-          <span className="truncate text-[15px] font-semibold">{e.title}</span>
-          {e.rang && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {e.rang.rang}/{e.rang.total}
-            </span>
-          )}
-        </span>
-        <span className="mt-1 block truncate text-xs text-muted-foreground">
-          {/* DEUX personnes, et elles ne se confondent pas : celle qui fait
-              passer l'épreuve, et celle qui l'a saisie. Quand elles coïncident
-              — le cas courant — on n'écrit le nom qu'une fois. */}
-          {e.teacherLabel ?? 'Enseignant non précisé'}
-          {e.createdByLabel && e.createdByLabel !== e.teacherLabel
-            && ` · déclarée par ${e.createdByLabel}`}
-          {e.startTime && ` · ${e.startTime}`}
-          {e.description && ` · ${e.description}`}
-          {e.state === 'refused' && e.decisionNote && (
-            <span className="text-destructive"> · Refusée : {e.decisionNote}</span>
-          )}
-        </span>
-      </span>
-
-      <Badge variant={style.variant} className="shrink-0">
-        <Icone className="h-3 w-3" /> {libelleEtat(e.state)}
-      </Badge>
-
-      <span className="flex shrink-0 gap-1.5">
-        {canValidate && e.state === 'proposed' && (
-          <>
-            <Button size="sm" variant="outline" onClick={() => setRefus(true)}>
-              <XCircle className="h-3.5 w-3.5" /> Refuser
-            </Button>
-            <Button size="sm" onClick={valider} disabled={decider.isPending}>
-              <CheckCircle2 className="h-3.5 w-3.5" /> Valider
-            </Button>
-          </>
-        )}
-        {canWrite && (
-          <>
-            <Button size="sm" variant="ghost" title="Modifier" onClick={onEditer}>
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              title="Supprimer"
-              onClick={() => {
-                if (!window.confirm(`Supprimer « ${e.title} » ?`)) return;
-                supprimer.mutate(e.id, {
-                  onSuccess: () => toast.success('Évaluation supprimée'),
-                  onError: (err) => toast.error(err.message || 'Échec'),
-                });
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-            </Button>
-          </>
-        )}
-      </span>
-
-      {refus && (
-        <DialogRefus
-          evaluation={e}
-          onClose={() => setRefus(false)}
-          onValider={(note) =>
-            decider.mutate({ id: e.id, state: 'refused', note }, {
-              onSuccess: () => { toast.success('Évaluation refusée'); setRefus(false); },
-              onError: (err) => toast.error(err.message || 'Échec'),
-            })}
-        />
-      )}
-    </div>
-  );
-}
-
-function DialogRefus({ evaluation, onClose, onValider }) {
-  const [note, setNote] = useState('');
-  return (
-    <Dialog open onClose={onClose} className="max-w-md">
-      <DialogHeader
-        title="Refuser cette évaluation"
-        description={`${evaluation.uniteLabel} · ${frDate(evaluation.date)}`}
-      />
-      <div className="space-y-1">
-        <Label className="text-xs">Motif</Label>
-        <Input value={note} onChange={(e) => setNote(e.target.value)}
-          placeholder="Trop proche du contrôle de mathématiques" />
-      </div>
-      <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-        Le refus n'efface rien : l'évaluation reste au planning, marquée refusée, avec son motif.
-        « Pourquoi mon contrôle n'a-t-il pas été annoncé » se pose des semaines plus tard.
-      </p>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>Annuler</Button>
-        <Button variant="destructive" onClick={() => onValider(note.trim() || null)}>
-          Refuser
-        </Button>
-      </DialogFooter>
-    </Dialog>
   );
 }
 

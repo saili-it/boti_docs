@@ -58,7 +58,9 @@ export default function GrilleEvaluations({
       : undefined
   );
 
-  const lignes = data?.lignes ?? [];
+  // Mémoïsées : une nouvelle liste à chaque rendu ferait recalculer les
+  // colonnes et les groupes à chaque frappe ailleurs sur la page.
+  const lignes = useMemo(() => data?.lignes ?? [], [data]);
   const periodes = data?.periodes ?? [];
 
   // Les colonnes : celles de l'unité ET celles de ses matières. Une unité qui
