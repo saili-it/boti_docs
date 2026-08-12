@@ -182,15 +182,13 @@ export default function GrilleEvaluations({
                   const matieres = l.matieres ?? [];
                   const rangees = [];
 
-                  const videsUnite = [
-                    ...l.colonnes.filter((c) => !c.evaluation),
-                    ...matieres.flatMap((m) => m.colonnes.filter((c) => !c.evaluation)),
-                  ];
-
-                  // L'ÉTIQUETTE DE L'UNITÉ, dans sa pastille grise, avec son
-                  // lien de planification groupée — et les intitulés complets
-                  // au-dessus de ses colonnes : « CC 1 » seul en tête de tableau
-                  // ne dit pas ce qu'est un contrôle continu.
+                  // L'ÉTIQUETTE DE L'UNITÉ, dans sa pastille grise — et les
+                  // intitulés complets au-dessus de ses colonnes : « CC 1 » seul
+                  // en tête de tableau ne dit pas ce qu'est un contrôle continu.
+                  //
+                  // Pas de lien de planification groupée ici : il annonçait
+                  // « planifier LES évaluations » et n'en ouvrait qu'une. Le
+                  // « + » de chaque cellule dit ce qu'il fait, et le fait.
                   rangees.push(
                     <tr key={`${l.unite.id}-titre`}>
                       <td className="px-3 pb-1 pt-5 align-bottom">
@@ -198,19 +196,6 @@ export default function GrilleEvaluations({
                           <span className="block text-sm font-bold text-primary">
                             {l.unite.labelFr}
                           </span>
-                          {canWrite && videsUnite.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onPlanifier?.({
-                                uniteId: l.unite.id,
-                                subjectId: matieres.length ? matieres[0].subject.id : null,
-                                creneaux: videsUnite,
-                              })}
-                              className="mt-0.5 text-xs text-primary underline underline-offset-2 hover:opacity-80"
-                            >
-                              + Planifier les évaluations
-                            </button>
-                          )}
                         </div>
                       </td>
                       {colonnes.map((c) => (
