@@ -3,7 +3,7 @@ import { EVALUATION_KINDS, EVALUATION_STATES } from '@boti/core/evaluation';
 import {
   listEvaluationsQuery, createEvaluationSchema, updateEvaluationSchema,
   verifierEvaluationSchema, decisionEvaluationSchema, regleEvaluationSchema,
-  decisionsGroupeesSchema,
+  decisionsGroupeesSchema, grilleEvaluationsQuery,
 } from '../schemas/evaluation.schema.js';
 import { evaluationService } from '../services/evaluation.service.js';
 import { perimetreDeLaRequete } from '../services/perimetre.service.js';
@@ -55,6 +55,17 @@ export default async function evaluationRoutes(fastify) {
 
   fastify.get('/', canRead, async (r) =>
     evaluationService.list(scope(r), listEvaluationsQuery.parse(r.query), await perim(r)));
+
+  /**
+   * La GRILLE d'une classe : une ligne par matière, une colonne par créneau
+   * que la programmation prévoit. C'est l'écran depuis lequel on planifie.
+   */
+  fastify.get('/grille', canRead, async (r) => {
+    const s = scope(r);
+    return evaluationService.grille(
+      s, grilleEvaluationsQuery.parse(r.query), await perimetreDeLaRequete(r, s)
+    );
+  });
 
   /** La file du valideur : ce qui attend une décision. */
   fastify.get('/en-attente', canValidate, async (r) =>

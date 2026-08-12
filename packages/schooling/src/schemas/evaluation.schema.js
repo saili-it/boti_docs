@@ -115,3 +115,12 @@ export const regleEvaluationSchema = z
   .strict();
 
 export { EVALUATION_KINDS };
+
+/** La grille de programmation d'une classe, sur une période. */
+export const grilleEvaluationsQuery = z.object({
+  classId: z.string().min(1),
+  academicYearId: z.string().min(1),
+  // Facultative : sans elle, le service ouvre sur la période du jour plutôt que
+  // sur celle de septembre.
+  periodId: z.string().min(1).optional(),
+});

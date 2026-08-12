@@ -39,6 +39,18 @@ export function useEvaluations(params) {
   });
 }
 
+/**
+ * La grille d'une classe : une ligne par matière, une colonne par créneau que
+ * la programmation prévoit.
+ */
+export function useGrilleEvaluations(params) {
+  return useQuery({
+    queryKey: [KEY, 'grille', params || {}],
+    enabled: !!params?.classId && !!params?.academicYearId,
+    queryFn: () => api.get(`${KEY}/grille${qs(params)}`),
+  });
+}
+
 /** La file du valideur. */
 export function useEvaluationsEnAttente(params) {
   return useQuery({

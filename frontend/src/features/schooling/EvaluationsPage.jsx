@@ -14,10 +14,11 @@ import { cn } from '@/lib/utils';
 import { toast } from '@/stores/toast.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { academicYearsResource } from '@/lib/resources';
-import { libelleEtat } from '@boti/core/evaluation';
+import { libelleEtat, libelleKind } from '@boti/core/evaluation';
 import PerimetreNote from '@/components/PerimetreNote';
 import { useAffectationApercu, useAffectationClasse } from './affectation-prof.api';
 import FileValidationEvaluations from './FileValidationEvaluations';
+import GrilleEvaluations from './GrilleEvaluations';
 import {
   useEvaluationVocabulaires, useEvaluations, useVerifierEvaluation,
   useCreerEvaluation, useMajEvaluation, useDeciderEvaluation,
@@ -96,7 +97,11 @@ export default function EvaluationsPage() {
   // d'une classe montre la journée qu'aucun enseignant ne voit depuis sa
   // matière ; la file montre tout ce qui attend, toutes classes confondues.
   // Le valideur travaille dans la seconde, le professeur dans le premier.
-  const [onglet, setOnglet] = useState(canValidate ? 'file' : 'planning');
+  const [onglet, setOnglet] = useState('grille');
+  // Le créneau qu'on vient remplir depuis la grille : type et rang connus, il
+  // ne reste que la date à choisir. Sans lui, planifier « CC 3 » obligerait à
+  // se rappeler quel type on visait.
+  const [creneau, setCreneau] = useState(null);
 
   const { data, isLoading } = useEvaluations(
     yearId && active ? { academicYearId: yearId, classId: active.id, from, to } : undefined
@@ -158,30 +163,42 @@ export default function EvaluationsPage() {
         </div>
       </div>
 
-      {canValidate && (
-        <div className="flex w-fit gap-1 rounded-2xl bg-muted/60 p-1">
-          {[
-            { key: 'file', label: 'À valider' },
-            { key: 'planning', label: 'Calendrier d’une classe' },
-          ].map((o) => (
-            <button
-              key={o.key}
-              type="button"
-              onClick={() => setOnglet(o.key)}
-              className={cn(
-                'rounded-xl px-3.5 py-2 text-sm font-medium transition',
-                onglet === o.key
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex w-fit flex-wrap gap-1 rounded-2xl bg-muted/60 p-1">
+        {[
+          { key: 'grille', label: 'Programmation' },
+          ...(canValidate ? [{ key: 'file', label: 'À valider' }] : []),
+          { key: 'planning', label: 'Calendrier' },
+        ].map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            onClick={() => setOnglet(o.key)}
+            className={cn(
+              'rounded-xl px-3.5 py-2 text-sm font-medium transition',
+              onglet === o.key
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
 
-      {onglet === 'file' && canValidate ? (
+      {onglet === 'grille' ? (
+        <GrilleEvaluations
+          academicYearId={yearId}
+          classId={active?.id}
+          classes={classes}
+          canWrite={canWrite}
+          onChoisirClasse={setClassId}
+          onPlanifier={({ uniteId, creneaux }) => {
+            setCreneau({ uniteId, kind: creneaux[0]?.kind, rang: creneaux[0]?.rang });
+            setEdite('new');
+          }}
+          onOuvrir={(e) => setEdite(e)}
+        />
+      ) : onglet === 'file' && canValidate ? (
         <FileValidationEvaluations academicYearId={yearId} />
       ) : (
       <>
@@ -227,9 +244,10 @@ export default function EvaluationsPage() {
       {edite && (
         <DialogEvaluation
           evaluation={edite === 'new' ? null : edite}
+          creneau={edite === 'new' ? creneau : null}
           classe={active}
           academicYearId={yearId}
-          onClose={() => setEdite(null)}
+          onClose={() => { setEdite(null); setCreneau(null); }}
         />
       )}
     </div>
@@ -475,7 +493,7 @@ function DialogRefus({ evaluation, onClose, onValider }) {
 
 /* ============================================ déclarer, avec l'avertissement */
 
-function DialogEvaluation({ evaluation, classe, academicYearId, onClose }) {
+function DialogEvaluation({ evaluation, creneau, classe, academicYearId, onClose }) {
   const voitTout = useAuthStore((s) => s.can('class:allClasses'));
   // `/auth/me` rend l'employé en OBJET, pas en identifiant nu.
   const monEmployeId = useAuthStore((s) => s.user?.employee?.id ?? null);
@@ -493,12 +511,16 @@ function DialogEvaluation({ evaluation, classe, academicYearId, onClose }) {
 
   const modification = Boolean(evaluation);
   const [form, setForm] = useState({
-    uniteId: evaluation?.uniteId ?? '',
-    kind: evaluation?.kind ?? 'controle_continu',
+    // Le créneau vient de la grille : matière et type sont déjà choisis, il ne
+    // reste que la date — ce qui est exactement la question qu'on se pose en
+    // cliquant sur une case vide.
+    uniteId: evaluation?.uniteId ?? creneau?.uniteId ?? '',
+    kind: evaluation?.kind ?? creneau?.kind ?? 'controle_continu',
     date: evaluation?.date ?? aujourdhui(),
     startTime: evaluation?.startTime ?? '',
     duration: evaluation?.duration ?? '',
-    title: evaluation?.title ?? '',
+    title: evaluation?.title
+      ?? (creneau?.kind ? `${libelleKind(creneau.kind)} ${creneau.rang}` : ''),
     description: evaluation?.description ?? '',
   });
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));

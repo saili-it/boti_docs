@@ -1,0 +1,435 @@
+{
+  "url": "https://boti.education/p/jeancocteau/admin/evaluations?p=2026&c=92&s=2&n=5",
+  "titre": "Boti School - La plateforme digitale web & Mobile qui digitalise les établissements scolaires et couvre l’ensemble de leurs besoins",
+  "titres": [
+    "Programmation des Evaluations :",
+    "Ajouter un examen :",
+    "Générer des évaluations :",
+    "Publications des relevés aux classes",
+    "Evaluations & notes : Planification des évaluations."
+  ],
+  "filtres": [
+    {
+      "nom": "p",
+      "choisi": "2025/2026",
+      "options": [
+        "2022/2023",
+        "2023/2024",
+        "2024/2025",
+        "2025/2026",
+        "2026/2027"
+      ]
+    },
+    {
+      "nom": "n",
+      "choisi": "CP",
+      "options": [
+        "Petite section",
+        "Moyenne section",
+        "Grande section",
+        "CP",
+        "CE1",
+        "CE2",
+        "CM1",
+        "CM2",
+        "CE6",
+        "1AC",
+        "2AC",
+        "3AC"
+      ]
+    },
+    {
+      "nom": "c",
+      "choisi": "CP BLUE",
+      "options": [
+        "CP BLUE",
+        "CP RED",
+        "CP WHITE",
+        "CP GREEN"
+      ]
+    },
+    {
+      "nom": "s",
+      "choisi": "2ème Semestre",
+      "options": [
+        "1er Semestre",
+        "2ème Semestre"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "FAHINE ASSIA"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "FAHINE ASSIA"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "BAHI MINA"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "BENSNAH HAJAR"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "KBALA CHAIMAA"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "BENSNAH HAJAR"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "AIT EL-HAJ YASSINE",
+        "BERBER BILEL"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "ATIF IKRAM"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "BENSNAH HAJAR",
+        "ATIF IKRAM",
+        "FAHINE ASSIA",
+        "BAHI MINA",
+        "AIT EL-HAJ YASSINE",
+        "KBALA CHAIMAA",
+        "BERBER BILEL"
+      ]
+    },
+    {
+      "nom": "enseignant",
+      "choisi": "Non précisé",
+      "options": [
+        "Non précisé",
+        "BENSNAH HAJAR",
+        "ATIF IKRAM",
+        "FAHINE ASSIA",
+        "BAHI MINA",
+        "AIT EL-HAJ YASSINE",
+        "KBALA CHAIMAA",
+        "BERBER BILEL"
+      ]
+    },
+    {
+      "nom": "releve",
+      "choisi": "Releve 1",
+      "options": [
+        "Releve 1",
+        "Releve 2",
+        "Bulletin de notes"
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "entetes": [
+        "Unité/Matière",
+        "Contrôle Continu",
+        "Activité Intégrée",
+        "CC 1 Planification Notifier les élèves Valider des notes Permettre la modification Publier les notes Publier les notes avec notification Exporter les évaluations document.addEventListener(\"DOMContentLoaded\", function(event) { if (!$('.btn_add_exam_CC_1').length) { $('.selectinner_CC_1').hide(); } if ( ( $('.exam-CC-1').length != $('.exam-validated-CC-1').length ) ) { $('.action-notify-CC-1').show(); } if ($('.exam-noted-CC-1').length > 0 && !( $('.exam-CC-1').length == $('.exam-validated-CC-1').length ) ) { $('.action-validate-CC-1').show(); } if ( $('.exam-validated-CC-1').length > 0 && !( $('.exam-CC-1').length == $('.exam-published-CC-1').length ) ) { $('.action-publish-CC-1').show(); } if ( $('.exam-validated-CC-1').length != 0 || $('.exam-published-CC-1').length != 0 ) { $('.action-modification-CC-1').show(); } });",
+        "CC 2 Planification Notifier les élèves Valider des notes Permettre la modification Publier les notes Publier les notes avec notification Exporter les évaluations document.addEventListener(\"DOMContentLoaded\", function(event) { if (!$('.btn_add_exam_CC_2').length) { $('.selectinner_CC_2').hide(); } if ( ( $('.exam-CC-2').length != $('.exam-validated-CC-2').length ) ) { $('.action-notify-CC-2').show(); } if ($('.exam-noted-CC-2').length > 0 && !( $('.exam-CC-2').length == $('.exam-validated-CC-2').length ) ) { $('.action-validate-CC-2').show(); } if ( $('.exam-validated-CC-2').length > 0 && !( $('.exam-CC-2').length == $('.exam-published-CC-2').length ) ) { $('.action-publish-CC-2').show(); } if ( $('.exam-validated-CC-2').length != 0 || $('.exam-published-CC-2').length != 0 ) { $('.action-modification-CC-2').show(); } });",
+        "CC 3 Planification Notifier les élèves Valider des notes Permettre la modification Publier les notes Publier les notes avec notification Exporter les évaluations document.addEventListener(\"DOMContentLoaded\", function(event) { if (!$('.btn_add_exam_CC_3').length) { $('.selectinner_CC_3').hide(); } if ( ( $('.exam-CC-3').length != $('.exam-validated-CC-3').length ) ) { $('.action-notify-CC-3').show(); } if ($('.exam-noted-CC-3').length > 0 && !( $('.exam-CC-3').length == $('.exam-validated-CC-3').length ) ) { $('.action-validate-CC-3').show(); } if ( $('.exam-validated-CC-3').length > 0 && !( $('.exam-CC-3').length == $('.exam-published-CC-3').length ) ) { $('.action-publish-CC-3').show(); } if ( $('.exam-validated-CC-3').length != 0 || $('.exam-published-CC-3').length != 0 ) { $('.action-modification-CC-3').show(); } });",
+        "AI 1 Planification Notifier les élèves Valider des notes Permettre la modification Publier les notes Publier les notes avec notification Exporter les évaluations document.addEventListener(\"DOMContentLoaded\", function(event) { if (!$('.btn_add_exam_AI_1').length) { $('.selectinner_AI_1').hide(); } if ( ( $('.exam-AI-1').length != $('.exam-validated-AI-1').length ) ) { $('.action-notify-AI-1').show(); } if ($('.exam-noted-AI-1').length > 0 && !( $('.exam-AI-1').length == $('.exam-validated-AI-1').length ) ) { $('.action-validate-AI-1').show(); } if ( $('.exam-validated-AI-1').length > 0 && !( $('.exam-AI-1').length == $('.exam-published-AI-1').length ) ) { $('.action-publish-AI-1').show(); } if ( $('.exam-validated-AI-1').length != 0 || $('.exam-published-AI-1').length != 0 ) { $('.action-modification-AI-1').show(); } });"
+      ],
+      "lignes": [
+        [
+          "Education islamique + Planifier les évaluations",
+          "Contrôle Continu 1",
+          "Contrôle Continu 2",
+          "Contrôle Continu 3",
+          "Activité Intégrée 1"
+        ],
+        [
+          "Education islamique",
+          "Contrôle Continu 1",
+          "Contrôle Continu 2",
+          "Contrôle Continu 3",
+          "Activité Intégrée 1"
+        ],
+        [
+          "Education islamique",
+          "9.30 14/04/2026 4902",
+          "7.25 16/04/2026 5299",
+          "9.30 16/06/2026 5579",
+          "8.05 19/06/2026 5581"
+        ],
+        [
+          "Education islamique",
+          "9.30 14/04/2026",
+          "7.25 16/04/2026",
+          "9.30 16/06/2026",
+          "8.05 19/06/2026"
+        ],
+        [
+          "Arabe + Planifier les évaluations",
+          "Contrôle Continu 1",
+          "Contrôle Continu 2",
+          "Contrôle Continu 3",
+          "Activité Intégrée 1"
+        ],
+        [
+          "Arabe",
+          "Contrôle Continu 1",
+          "Contrôle Continu 2",
+          "Activité Intégrée 1"
+        ],
+        [
+          "القراءة",
+          "9.63 06/04/2026 4890",
+          "9.18 09/06/2026 5570",
+          "",
+          ""
+        ],
+        [
+          "القراءة",
+          "9.63 06/04/2026",
+          "9.18 09/06/2026",
+          "",
+          ""
+        ],
+        [
+          "الاستماع و التحدث",
+          "7.58 16/04/2026 4900",
+          "7.95 19/06/2026 5577",
+          "",
+          ""
+        ],
+        [
+          "الاستماع و التحدث",
+          "7.58 16/04/2026",
+          "7.95 19/06/2026",
+          "",
+          ""
+        ],
+        [
+          "الاملاء",
+          "8.25 09/04/2026 4896",
+          "8.35 11/06/2026 5572",
+          "",
+          ""
+        ],
+        [
+          "الاملاء",
+          "8.25 09/04/2026",
+          "8.35 11/06/2026",
+          "",
+          ""
+        ]
+      ]
+    },
+    {
+      "entetes": [],
+      "lignes": []
+    }
+  ],
+  "liens": [
+    {
+      "texte": "BOUIRIG MERIAME",
+      "href": "/p/jeancocteau/admin/users/3043"
+    },
+    {
+      "texte": "Mon Profil",
+      "href": "/p/jeancocteau/admin/utilisateurs/view/3043"
+    },
+    {
+      "texte": "Pointage",
+      "href": "/p/jeancocteau/admin/rh/pointage/history"
+    },
+    {
+      "texte": "Mon Scan",
+      "href": "/p/jeancocteau/admin/rh/pointage/scan"
+    },
+    {
+      "texte": "Se déconnecter",
+      "href": "/p/jeancocteau/login?logout"
+    },
+    {
+      "texte": "Tableau de bord",
+      "href": "/p/jeancocteau/admin/"
+    },
+    {
+      "texte": "Communication",
+      "href": "/p/jeancocteau/admin/contents"
+    },
+    {
+      "texte": "Notes d'information",
+      "href": "/p/jeancocteau/admin/contents"
+    },
+    {
+      "texte": "Calendrier d'événements",
+      "href": "/p/jeancocteau/admin/contents/events"
+    },
+    {
+      "texte": "Devoirs et prolongements",
+      "href": "/p/jeancocteau/admin/contents/homeworks"
+    },
+    {
+      "texte": "Ressources",
+      "href": "/p/jeancocteau/admin/contents/ressources"
+    },
+    {
+      "texte": "Galerie Média",
+      "href": "/p/jeancocteau/admin/contents/albums"
+    },
+    {
+      "texte": "Cahier de transmission",
+      "href": "/p/jeancocteau/admin/cahier_transmission"
+    },
+    {
+      "texte": "Objets perdus",
+      "href": "/p/jeancocteau/admin/lostitems"
+    },
+    {
+      "texte": "Messages",
+      "href": "/p/jeancocteau/admin/messages"
+    },
+    {
+      "texte": "Messages Enseignants",
+      "href": "/p/jeancocteau/admin/chats/teachers"
+    },
+    {
+      "texte": "Demandes & Réclamations",
+      "href": "/p/jeancocteau/admin/helpdesk"
+    },
+    {
+      "texte": "Notes internes",
+      "href": "/p/jeancocteau/admin/contents/internal_notes"
+    },
+    {
+      "texte": "SMS",
+      "href": "/p/jeancocteau/admin/contents/sms"
+    },
+    {
+      "texte": "Scolarité",
+      "href": "javascript:;"
+    },
+    {
+      "texte": "Absences & discipline",
+      "href": "/p/jeancocteau/admin/absences"
+    },
+    {
+      "texte": "Evaluations & notes",
+      "href": "/p/jeancocteau/admin/evaluations"
+    },
+    {
+      "texte": "Évaluations à valider",
+      "href": "/p/jeancocteau/admin/evaluations/examens_temporaire"
+    },
+    {
+      "texte": "Base d'Elèves",
+      "href": "/p/jeancocteau/admin/eleves"
+    },
+    {
+      "texte": "Emploi du temps",
+      "href": "/p/jeancocteau/admin/cours"
+    },
+    {
+      "texte": "Jeux éducatifs",
+      "href": "/p/jeancocteau/admin/quiz"
+    },
+    {
+      "texte": "Evaluation des compétences",
+      "href": "/p/jeancocteau/admin/competences/comp_evaluation"
+    },
+    {
+      "texte": "Grille d'apprentissage",
+      "href": "/p/jeancocteau/admin/learn"
+    },
+    {
+      "texte": "Enseignants",
+      "href": "/p/jeancocteau/admin/enseignants"
+    },
+    {
+      "texte": "Base d'encadrants",
+      "href": "/p/jeancocteau/admin/encadrants"
+    },
+    {
+      "texte": "Familles",
+      "href": "/p/jeancocteau/admin/parents"
+    },
+    {
+      "texte": "Classes",
+      "href": "/p/jeancocteau/admin/classes"
+    },
+    {
+      "texte": "Tâches Internes",
+      "href": "/p/jeancocteau/admin/ti_taches"
+    },
+    {
+      "texte": "Suivi et rapports",
+      "href": "javascript:;"
+    },
+    {
+      "texte": "Evolution des absences",
+      "href": "/p/jeancocteau/admin/absence"
+    },
+    {
+      "texte": "Actions disciplinaires",
+      "href": "/p/jeancocteau/admin/disciplineactions"
+    },
+    {
+      "texte": "Impression relevés & Bulletins",
+      "href": "/p/jeancocteau/admin/evaluations/impression"
+    },
+    {
+      "texte": "Suivi scolaire",
+      "href": "/p/jeancocteau/admin/suivi_scolaire"
+    },
+    {
+      "texte": "Rapport pédagogique",
+      "href": "/p/jeancocteau/admin/dashboard-pedagogique"
+    },
+    {
+      "texte": "Cahier journal",
+      "href": "/p/jeancocteau/admin/suivi_scolaire/cahier_journal"
+    }
+  ],
+  "boutons": [
+    "Rechercher",
+    "Actions",
+    "Programmer l'évaluation",
+    "Programmer l'évaluation",
+    "Publier",
+    "Fermer"
+  ],
+  "corps": "BOUIRIG MERIAME\n Mon Profil\nPointage\n Mon Scan\n Se déconnecter\nTableau de bord\nCommunication\nScolarité\n Absences & discipline\n Evaluations & notes\n Évaluations à valider\n Base d'Elèves\n Emploi du temps\n Jeux éducatifs\n Evaluation des compétences\n Grille d'apprentissage\n Enseignants\n Base d'encadrants\n Familles\n Classes\n Tâches Internes\nSuivi et rapports\nSuivi des inscriptions\nTransport\nGestion financière\nAutres modules\nParamétrage\nProgrammation des Evaluations :\n3 évaluations proposées par les enseignants à valider\n \nActions \n2022/2023\n2023/2024\n2024/2025\n2025/2026\n2026/2027\n2025/2026\nPetite section\nMoyenne section\nGrande section\nCP\nCE1\nCE2\nCM1\nCM2\nCE6\n1AC\n2AC\n3AC\nTCS-F\n1B-MAT\n1B-EXP-F\n2B-SP-F\nCP\nCP BLUE\nCP RED\nCP WHITE\nCP GREEN\nCP BLUE\n1er Semestre\n2ème Semestre\n2ème Semestre\n\nUNITÉ/MATIÈRE\tCONTRÔLE CONTINU\tACTIVITÉ INTÉGRÉE\n\nCC 1 \n\t\nCC 2 \n\t\nCC 3 \n\t\nAI 1 \n\nEducation islamique\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nEducation islamique\t\n9.30\n14/04/2026\n4902\n\t\n7.25\n16/04/2026\n5299\n\t\n9.30\n16/06/2026\n5579\n\t\n8.05\n19/06/2026\n5581\n\nArabe\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nالقراءة\t\n9.63\n06/04/2026\n4890\n\t\n9.18\n09/06/2026\n5570\n\t\t\nالاستماع و التحدث\t\n7.58\n16/04/2026\n4900\n\t\n7.95\n19/06/2026\n5577\n\t\t\nالاملاء\t\n8.25\n09/04/2026\n4896\n\t\n8.35\n11/06/2026\n5572\n\t\t\nالنقل\t\n7.05\n09/04/2026\n4894\n\t\n7.95\n11/06/2026\n5576\n\t\t\nالتعبير الكتابي\t\n9.28\n09/04/2026\n4898\n\t\n9.23\n11/06/2026\n5574\n\t\t\nالخط\t\n7.00\n09/04/2026\n4892\n\t\n8.08\n11/06/2026\n6000\n\t\t\nFrançais\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nActivités orales\t\n7.45\n15/04/2026\n4884\n\t\n8.05\n18/06/2026\n5520\n\t\t\nComptine/Chant\t\n8.30\n15/04/2026\n4886\n\t\n9.20\n18/06/2026\n5522\n\t\t\nGraphisme/ Écriture\t\n8.31\n13/04/2026\n5118\n\t\n8.16\n11/06/2026\n5529\n\t\t\nProjet de classe\t\n8.55\n16/04/2026\n4888\n\t\n8.50\n19/06/2026\n5524\n\t\t\nSciences\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nSciences\t\n8.73\n08/04/2026\n5096\n\t\n8.83\n10/06/2026\n6002\n\t\t\nArts-plastiques\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nArts-plastiques\t\n9.00\n01/04/2026\n5331\n\t\t\t\nMathématiques\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nMathématiques\t\n8.05\n15/04/2026\n5103\n\t\n7.55\n18/06/2026\n5829\n\t\t\nEducation physique\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nEducation physique\t\n9.63\n23/04/2026\n5320\n\t\n9.63\n18/06/2026\n6167\n\t\t\nAnglais\n\n+ Planifier les évaluations\n\tContrôle Continu 1\tContrôle Continu 2\tContrôle Continu 3\tActivité Intégrée 1\nAnglais\t\n8.98\n15/04/2026\n5302\n\t\n9.08\n18/06/2026\n6147\n\t\t\n\nCopyright © 2026 BotiSchool, All rights reserved.\nby BOTI EDUCATION"
+}

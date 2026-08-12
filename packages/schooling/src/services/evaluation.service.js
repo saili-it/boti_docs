@@ -4,7 +4,7 @@ import {
 } from '@boti/core';
 import { toDay, dayKey } from '@boti/core/seances';
 import {
-  refusDeDate, signaux, rangDe, etatApresModification,
+  refusDeDate, signaux, rangDe, etatApresModification, EVALUATION_KINDS,
 } from '@boti/core/evaluation';
 import { filtreClassId, assertClasseDansPerimetre } from './perimetre.service.js';
 
@@ -468,6 +468,117 @@ export const evaluationService = {
       throw new ForbiddenError("Cette évaluation a été déclarée par un autre enseignant.");
     }
     await prisma.evaluation.delete({ where: { id } });
+  },
+
+  /**
+   * LA GRILLE DE PROGRAMMATION : une classe, une période, matière par matière.
+   *
+   * ------------------------------------------------------------------------
+   * LES COLONNES VIENNENT DU QUOTA, PAS DE CE QUI EST POSÉ.
+   * ------------------------------------------------------------------------
+   *
+   * La programmation dit « 3 contrôles continus et 1 activité intégrée » : la
+   * grille affiche donc CC 1, CC 2, CC 3, AI 1 — même vides. C'est tout
+   * l'intérêt par rapport à une liste : ce qui MANQUE se voit, et une liste ne
+   * montre jamais un manque.
+   *
+   * Chaque créneau reçoit l'épreuve de son rang, déduit de l'ordre des dates.
+   * Une épreuve au-delà du quota — le cinquième contrôle sur quatre prévus —
+   * n'a pas de colonne : elle est rendue à part plutôt que masquée, sinon on
+   * aurait posé une épreuve qui n'apparaît nulle part.
+   */
+  async grille(scope, { classId, academicYearId, periodId }, perimetre) {
+    assertClasseDansPerimetre(perimetre, classId);
+
+    const klass = await prisma.class.findUnique({
+      where: { id: classId },
+      select: {
+        id: true, displayName: true, schoolId: true,
+        level: { select: { id: true, labelFr: true, cycle: true } },
+      },
+    });
+    if (!klass || klass.schoolId !== scope) throw new NotFoundError('Classe introuvable');
+
+    const periodes = await prisma.period.findMany({
+      where: { academicYearId, cycle: klass.level?.cycle },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    if (!periodes.length) {
+      return { class: klass, periodes: [], periodeId: null, lignes: [], raison: 'aucune-periode' };
+    }
+    // La période demandée, sinon celle d'aujourd'hui, sinon la première : on
+    // ouvre l'écran sur le trimestre en cours, pas sur celui de septembre.
+    const aujourd = new Date();
+    const periode = periodes.find((x) => x.id === periodId)
+      ?? periodes.find((x) => x.startDate <= aujourd && x.endDate >= aujourd)
+      ?? periodes[0];
+
+    // La programmation du niveau pour cette période : les unités et leurs quotas.
+    const programmes = await prisma.programmationUnite.findMany({
+      where: { schoolId: scope, academicYearId, levelId: klass.level?.id, periodId: periode.id },
+      include: {
+        unite: { select: { id: true, labelFr: true, labelAr: true, colorBg: true } },
+        evaluations: { select: { kind: true, nombre: true, coef: true } },
+      },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+
+    const posees = await prisma.evaluation.findMany({
+      where: { schoolId: scope, academicYearId, classId, periodId: periode.id },
+      include: INCLUDE,
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+
+    // Rangées par (unité, type) et triées par DATE : le rang d'une épreuve est
+    // sa position dans sa série, jamais un numéro qu'on lui aurait donné.
+    const parSerie = new Map();
+    for (const e of posees) {
+      if (e.state === 'refused') continue;
+      const cle = `${e.uniteId}|${e.kind}`;
+      if (!parSerie.has(cle)) parSerie.set(cle, []);
+      parSerie.get(cle).push(e);
+    }
+
+    const lignes = programmes.map((pu) => {
+      const quotas = new Map(pu.evaluations.map((q) => [q.kind, q]));
+      const colonnes = [];
+      const horsQuota = [];
+
+      for (const k of EVALUATION_KINDS) {
+        const q = quotas.get(k.code);
+        const nombre = Number(q?.nombre ?? 0);
+        if (!nombre) continue;
+        const serie = parSerie.get(`${pu.uniteId}|${k.code}`) ?? [];
+        for (let i = 0; i < nombre; i += 1) {
+          const e = serie[i];
+          colonnes.push({
+            kind: k.code,
+            kindLabel: k.label,
+            rang: i + 1,
+            coef: q?.coef ?? 1,
+            evaluation: e ? { ...e, date: dayKey(e.date) } : null,
+          });
+        }
+        // Au-delà du quota : rendues à part plutôt que masquées.
+        for (const e of serie.slice(nombre)) {
+          horsQuota.push({ ...e, date: dayKey(e.date), kindLabel: k.label });
+        }
+      }
+
+      return { unite: pu.unite, base: pu.base, colonnes, horsQuota };
+    });
+
+    return {
+      class: klass,
+      periodes,
+      periodeId: periode.id,
+      lignes,
+      // Les refusées ne prennent aucun créneau, mais elles ne disparaissent pas
+      // pour autant : « pourquoi mon contrôle n'a-t-il pas été annoncé » se
+      // pose des semaines plus tard.
+      refusees: posees.filter((e) => e.state === 'refused').map((e) => ({ ...e, date: dayKey(e.date) })),
+      enAttente: posees.filter((e) => e.state === 'proposed').length,
+    };
   },
 
   /** La file du valideur : ce qui attend une décision. */

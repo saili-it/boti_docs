@@ -91,7 +91,13 @@ const iso = (d) => d.toISOString().slice(0, 10);
 
   const niveau = (await call('/levels', {
     method: 'POST',
-    body: JSON.stringify({ cycle: 'Primaire', code: 'zze', labelFr: `${MARK} Niveau`, order: 977 }),
+    // `evaluationKinds` dit QUELS types s'appliquent à ce niveau : sans eux, la
+    // programmation n'ouvre aucune ligne d'évaluation, et la grille n'a aucune
+    // colonne à afficher.
+    body: JSON.stringify({
+      cycle: 'Primaire', code: 'zze', labelFr: `${MARK} Niveau`, order: 977,
+      evaluationKinds: ['controle_continu', 'activite_integree'],
+    }),
   })).level;
 
   const classe = (await call('/classes', {
@@ -137,10 +143,39 @@ const iso = (d) => d.toISOString().slice(0, 10);
     body: JSON.stringify({ classId: classe.id, uniteId: uFrancais.id, employeeId: collegue.id, academicYearId: year.id }),
   });
 
-  // La programmation : 2 contrôles continus prévus pour l'arabe.
-  const periodes = (await call(`/academic-years/${year.id}/periods?cycle=Primaire`)).periods
-    ?? (await call(`/periods?academicYearId=${year.id}&cycle=Primaire`)).periods ?? [];
+  // LA PROGRAMMATION PÉDAGOGIQUE — distincte de la maquette horaire, qui ne
+  // dit que des heures. C'est elle qui déclare « 2 contrôles continus pour
+  // l'arabe », et c'est de là que viennent les colonnes de la grille.
+  const vueProg = await call(
+    `/programmation?levelId=${niveau.id}&academicYearId=${year.id}`
+  );
+  const periodes = vueProg.periods ?? [];
   check('le cycle Primaire a des périodes', periodes.length > 0, true);
+  const periode = periodes[0];
+
+  const programmer = async (u, nombre) => {
+    const attachee = (await call('/programmation/unites', {
+      method: 'POST',
+      body: JSON.stringify({
+        levelId: niveau.id, academicYearId: year.id, periodId: periode.id, uniteId: u.id,
+      }),
+    })).unite;
+    if (!attachee?.id) return null;
+    await call(`/programmation/unites/${attachee.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        base: 10,
+        evaluations: [
+          { kind: 'controle_continu', nombre, coef: 1 },
+          { kind: 'activite_integree', nombre: 1, coef: 1 },
+        ],
+      }),
+    });
+    return attachee;
+  };
+  const progArabe = await programmer(uArabe, 2);
+  await programmer(uFrancais, 2);
+  check('la programmation déclare le quota d’épreuves', Boolean(progArabe?.id), true);
 
   /* ---------------------------------------- les comptes des deux enseignants
      Chacun déclarera SES propres épreuves : posées par l'admin, elles
@@ -302,6 +337,24 @@ const iso = (d) => d.toISOString().slice(0, 10);
   )).evaluations ?? []).find((e) => e.id === e3.id);
   check('UN REFUS N’EFFACE RIEN', Boolean(refusee), true);
   check('et son motif est conservé', refusee?.decisionNote?.includes('Trop proche'), true);
+
+  /* ==================================== 6ter. la GRILLE de programmation == */
+
+  T = jetonAdmin;
+  const grille = await call(
+    `/evaluations/grille?classId=${classe.id}&academicYearId=${year.id}`
+  );
+  check('la grille s’ouvre sur une période', Boolean(grille.periodeId), true);
+  const ligneArabe = (grille.lignes ?? []).find((l) => l.unite.id === uArabe.id);
+  check('elle a une ligne par unité programmée', Boolean(ligneArabe), true);
+  // LES COLONNES VIENNENT DU QUOTA, pas de ce qui est posé : la maquette de ce
+  // niveau prévoit 2 contrôles continus, donc deux colonnes — même vides.
+  const colonnesCC = (ligneArabe?.colonnes ?? []).filter((c) => c.kind === 'controle_continu');
+  check('les colonnes viennent du quota de la programmation', colonnesCC.length, 2);
+  // Et l'épreuve posée occupe son créneau, la suivante restant vide : c'est ce
+  // qu'une liste ne montre jamais — le MANQUE.
+  check('un créneau porte son épreuve', Boolean(colonnesCC[0]?.evaluation), true);
+  check('et le suivant reste vide', colonnesCC[1]?.evaluation, null);
 
   /* ================================ 6bis. la FILE DE VALIDATION ========== */
 
