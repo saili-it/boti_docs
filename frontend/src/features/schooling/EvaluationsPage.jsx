@@ -344,7 +344,12 @@ function LigneEvaluation({ evaluation: e, canValidate, canWrite, onEditer }) {
           )}
         </span>
         <span className="mt-1 block truncate text-xs text-muted-foreground">
+          {/* DEUX personnes, et elles ne se confondent pas : celle qui fait
+              passer l'épreuve, et celle qui l'a saisie. Quand elles coïncident
+              — le cas courant — on n'écrit le nom qu'une fois. */}
           {e.teacherLabel ?? 'Enseignant non précisé'}
+          {e.createdByLabel && e.createdByLabel !== e.teacherLabel
+            && ` · déclarée par ${e.createdByLabel}`}
           {e.startTime && ` · ${e.startTime}`}
           {e.description && ` · ${e.description}`}
           {e.state === 'refused' && e.decisionNote && (

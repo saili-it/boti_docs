@@ -311,11 +311,17 @@ export const evaluationService = {
         title: data.title,
         description: data.description ?? null,
         state: 'proposed',
+        // L'ENSEIGNANT DE L'ÉPREUVE — null quand le compte n'est rattaché à
+        // aucun employé. On ne met PAS le nom de l'utilisateur à la place :
+        // ce champ répond « qui fait passer ce contrôle », et l'administration
+        // qui saisit pour autrui n'en est pas la réponse.
         teacherId: enseignant?.id ?? null,
         teacherLabel: enseignant
           ? `${enseignant.lastName} ${enseignant.firstName}`.trim()
-          : nomDe(auteur),
+          : null,
+        // QUI A DÉCLARÉ — toujours renseigné, c'est la personne devant l'écran.
         createdById: auteur?.id ?? null,
+        createdByLabel: nomDe(auteur),
       },
       include: INCLUDE,
     });

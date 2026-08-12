@@ -76,7 +76,15 @@ model Evaluation {
   decidedAt      DateTime?
   decisionNote   String?
 
-  createdById String?
+  /// QUI l'a déclarée — la personne devant l'écran, pas l'enseignant de
+  /// l'épreuve. Les deux coïncident presque toujours, et c'est justement quand
+  /// ils diffèrent qu'il faut pouvoir les distinguer : un responsable qui
+  /// saisit pour un collègue absent, une secrétaire qui reporte un examen
+  /// officiel. Le libellé est recopié, comme partout ailleurs : le compte peut
+  /// disparaître, la responsabilité de la déclaration reste.
+  createdById    String?
+  createdByLabel String?
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

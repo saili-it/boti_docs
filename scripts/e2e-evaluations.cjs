@@ -195,7 +195,10 @@ const iso = (d) => d.toISOString().slice(0, 10);
   const e1 = (await poser({ date: J1, title: `${MARK} Contrôle 1` })).evaluation;
   check('une évaluation part EN ATTENTE', e1?.state, 'proposed');
   check('elle porte le libellé de sa classe', e1?.classLabel?.includes(MARK), true);
-  check('et celui de son enseignant', Boolean(e1?.teacherLabel), true);
+  check('et celui de son enseignant', e1?.teacherLabel?.includes('IDRISSI'), true);
+  // QUI l'a déclarée, distinct de qui la fait passer. Ici les deux coïncident,
+  // et c'est le cas courant — mais les champs restent séparés.
+  check('l’auteur de la déclaration est enregistré', Boolean(e1?.createdByLabel), true);
   check('sa période est déduite de la date', Boolean(e1?.periodId), true);
 
   const horsAnnee = await brut('/evaluations', {
