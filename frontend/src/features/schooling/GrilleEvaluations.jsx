@@ -115,6 +115,12 @@ export default function GrilleEvaluations({
     return { total, poses, vides: total - poses };
   }, [lignes]);
 
+  // La période affichée : le formulaire s'en sert pour proposer une date qui
+  // TOMBE DEDANS. Proposer « aujourd'hui » un 12 août ferait s'ouvrir chaque
+  // création sur un refus « hors période », et il faudrait deviner quelles
+  // dates sont acceptables.
+  const periodeActive = periodes.find((p) => p.id === data?.periodeId) ?? null;
+
   const pct = compte.total ? Math.round((compte.poses / compte.total) * 100) : 0;
   const classe = classes?.find((c) => c.id === classId);
 
@@ -308,6 +314,7 @@ export default function GrilleEvaluations({
                       {propres && (
                         <Rangee
                           titre={l.unite.labelFr}
+                          periode={periodeActive}
                           colonnes={l.colonnes}
                           toutes={colonnes}
                           canWrite={canWrite}
@@ -319,6 +326,7 @@ export default function GrilleEvaluations({
                       {matieres.map((m) => (
                         <Rangee
                           key={m.subject.id}
+                          periode={periodeActive}
                           titre={m.subject.labelFr}
                           sousTitre={m.subject.labelAr}
                           decalee
@@ -391,7 +399,7 @@ export default function GrilleEvaluations({
 /* ---------------------------------------------------------------- pièces -- */
 
 function Rangee({
-  titre, sousTitre, decalee, colonnes, toutes, canWrite, cible, onPlanifier, onOuvrir,
+  titre, sousTitre, decalee, colonnes, toutes, canWrite, cible, periode, onPlanifier, onOuvrir,
 }) {
   return (
     <tr className="group/row border-b transition-colors hover:bg-muted/20">
@@ -423,6 +431,7 @@ function Rangee({
             <Cellule
               creneau={c}
               cible={cible}
+              periode={periode}
               canWrite={canWrite}
               onPlanifier={onPlanifier}
               onOuvrir={onOuvrir}
@@ -442,7 +451,7 @@ function Rangee({
  * crier, et si les cases pleines attiraient l'œil il faudrait chercher les
  * trous, qui sont précisément le travail restant.
  */
-function Cellule({ creneau, cible, canWrite, onPlanifier, onOuvrir }) {
+function Cellule({ creneau, cible, periode, canWrite, onPlanifier, onOuvrir }) {
   const e = creneau.evaluation;
 
   if (!e) {
@@ -457,7 +466,7 @@ function Cellule({ creneau, cible, canWrite, onPlanifier, onOuvrir }) {
       <button
         type="button"
         title={`Planifier ${creneau.kindLabel} ${creneau.rang}`}
-        onClick={() => onPlanifier?.({ ...cible, creneaux: [creneau] })}
+        onClick={() => onPlanifier?.({ ...cible, creneaux: [creneau], periode })}
         className="group flex h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border transition hover:border-primary hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground transition group-hover:bg-primary group-hover:text-primary-foreground">

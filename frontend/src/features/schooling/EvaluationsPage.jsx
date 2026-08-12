@@ -20,8 +20,24 @@ import {
   useCreerEvaluation, useMajEvaluation, useRegleEvaluations, useSetRegleEvaluations,
 } from './evaluation.api';
 
-/** La date du jour, proposée au formulaire quand aucune n'est connue. */
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * La date que le formulaire propose.
+ *
+ * Aujourd'hui SI la période le contient — c'est le cas neuf mois sur douze, et
+ * c'est la date qu'on veut. Sinon le premier jour de la période : proposer
+ * « aujourd'hui » un 12 août ferait s'ouvrir chaque création sur un refus
+ * « hors période », et il faudrait deviner quelles dates sont acceptables.
+ */
+const dateProposee = (periode) => {
+  const today = aujourdhui();
+  if (!periode?.startDate) return today;
+  const debut = String(periode.startDate).slice(0, 10);
+  const fin = String(periode.endDate ?? '').slice(0, 10);
+  if (today >= debut && (!fin || today <= fin)) return today;
+  return debut;
+};
 
 /**
  * Le planning des évaluations.
@@ -133,10 +149,11 @@ export default function EvaluationsPage() {
           enAttente={canValidate ? enAttenteTotal : 0}
           onVoirFile={() => setOnglet('file')}
           onChoisirClasse={setClassId}
-          onPlanifier={({ uniteId, subjectId, creneaux }) => {
+          onPlanifier={({ uniteId, subjectId, creneaux, periode }) => {
             setCreneau({
               uniteId, subjectId: subjectId ?? null,
               kind: creneaux[0]?.kind, rang: creneaux[0]?.rang,
+              periode,
             });
             setEdite('new');
           }}
@@ -237,7 +254,7 @@ function DialogEvaluation({ evaluation, creneau, classe, academicYearId, onClose
     uniteId: evaluation?.uniteId ?? creneau?.uniteId ?? '',
     subjectId: evaluation?.subjectId ?? creneau?.subjectId ?? null,
     kind: evaluation?.kind ?? creneau?.kind ?? 'controle_continu',
-    date: evaluation?.date ?? aujourdhui(),
+    date: evaluation?.date ?? dateProposee(creneau?.periode),
     startTime: evaluation?.startTime ?? '',
     duration: evaluation?.duration ?? '',
     title: evaluation?.title
