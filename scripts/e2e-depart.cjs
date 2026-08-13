@@ -248,6 +248,19 @@ async function elevesDeTest() {
   check('… et il est dérogeable', etat.refus?.derogeable, true);
   check('… avec le montant', etat.refus?.montant > 0, true);
 
+  // LE RACCOURCI VERS LA CAISSE doit désigner un dossier RÉEL. Un lien qui
+  // dépose sur une page vide est pire qu'aucun lien : il fait croire que le
+  // geste a été tenté.
+  check('l’état désigne le dossier à encaisser', Boolean(etat.dossierId), true);
+  check('… et la ligne du tableau aussi', ligne?.dossierId, etat.dossierId);
+  const dossierVise = await brut(`/inscriptions/${etat.dossierId}`);
+  check('… ce dossier existe vraiment', dossierVise.status, 200);
+  check('… il porte bien une facture', Boolean(dossierVise.body?.inscription?.facture), true);
+  // L'écran d'encaissement ne liste que les dossiers `new` : un lien vers un
+  // autre type s'ouvrirait dans le vide.
+  check('… et l’écran d’encaissement sait l’ouvrir (type « new »)',
+    dossierVise.body?.inscription?.type, 'new');
+
   const sansRien = await brut(`/end-of-year/decisions/${decisionId}/confirm-depart`, {
     method: 'PUT', body: JSON.stringify({}),
   });
@@ -340,11 +353,17 @@ async function elevesDeTest() {
 
   /* -------------------------------------------------------------- ménage -- */
 
-  // Le jetable part ; le permanent revient à son état d'ouverture.
+  // Le jetable part. Le permanent est REMIS À ZÉRO PUIS ARCHIVÉ : sa facture le
+  // rend indestructible, mais un élève archivé sort du tableau de fin d'année.
+  // Le laisser actif ferait figurer un « ZZ-DEPART-DEBITEUR — 3 000 DH » parmi
+  // les vrais non-soldés de l'école, et fausserait le compteur que cet écran
+  // existe précisément pour donner. La purge d'entrée le restaure.
   await retirerEleve(solde?.id);
   if (compte?.id) await call(`/users/${compte.id}`, { method: 'DELETE' });
-  await brut(`/students/${debiteur.id}/restore`, { method: 'PUT', body: JSON.stringify({}) });
   await brut(`/end-of-year/decisions/${decisionId}/reset`, { method: 'PUT', body: JSON.stringify({}) });
+  await brut(`/students/${debiteur.id}/archive`, {
+    method: 'PUT', body: JSON.stringify({ reason: 'décor e2e — au repos entre deux exécutions' }),
+  });
 
   // LE MÉNAGE SE VÉRIFIE, ET IL DIT LA VÉRITÉ SUR CE QU'IL LAISSE.
   //
@@ -356,10 +375,21 @@ async function elevesDeTest() {
   const restants = await elevesDeTest();
   check('ménage : aucun élève jetable ne survit', restants.filter((s) => s.firstName?.includes('SOLDE')).length, 0);
   check('décor permanent stable : un seul débiteur, jamais deux', restants.length, 1);
+  // LE DÉCOR NE DOIT PAS POLLUER LE TABLEAU RÉEL. C'est l'écran où l'école lit
+  // « N élèves non soldés » avant de lancer sa campagne de départs : un élève
+  // de test parmi eux fausserait le seul chiffre qui compte ici.
   const rendu = (await call(`/end-of-year/board?fromYearId=${year.id}`)).rows ?? [];
-  const sien = rendu.find((r) => r.studentId === debiteur.id);
-  check('… rendu actif et sans décision, prêt pour la prochaine exécution', sien?.decision, 'pending');
-  check('… et sans dérogation résiduelle', sien?.derogation ?? null, null);
+  check(
+    'le décor de test ne figure PAS parmi les non-soldés de l’école',
+    rendu.filter((r) => r.lastName === 'PARTANT').length,
+    0
+  );
+  const auRepos = (await call('/students?status=archived')).students ?? [];
+  check(
+    '… il est au repos, archivé, prêt à être réutilisé',
+    auRepos.filter((s) => s.firstName?.includes('DEBITEUR')).length,
+    1
+  );
   const comptes = ((await call('/users')).users ?? []).filter((u) => u.email?.startsWith('zz-depart'));
   check('ménage : aucun compte de test résiduel', comptes.length, 0);
 

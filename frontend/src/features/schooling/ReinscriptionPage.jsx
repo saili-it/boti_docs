@@ -350,16 +350,23 @@ function BoardSection({ levels, years, canWrite }) {
                           un tiret discret — seul l'impayé doit sauter aux yeux. */}
                       <TableCell className="whitespace-nowrap text-right">
                         {r.solde > 0.005 ? (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
-                            title={
+                          // La pastille EST le raccourci vers la caisse. On lit
+                          // cette colonne pour savoir qui bloque ; y cliquer doit
+                          // mener à ce qui débloque, pas obliger à retrouver la
+                          // famille dans un autre écran.
+                          <Link
+                            to={r.dossierId
+                              ? `/finance/encaissements?dossier=${r.dossierId}`
+                              : '/finance/encaissements'}
+                            className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white transition hover:bg-red-700"
+                            title={`${
                               r.echeancesDues
                                 ? `${r.echeancesDues} échéance(s) non réglée(s)`
                                 : "Facture d'inscription non soldée"
-                            }
+                            } — cliquer pour encaisser`}
                           >
                             <Wallet className="h-3 w-3" /> {fmtDH(r.solde)}
-                          </span>
+                          </Link>
                         ) : r.derogation ? (
                           <span
                             className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white"
@@ -594,12 +601,30 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
                         : 'Facture d’inscription non soldée.'}
                       {' '}Un règlement remis mais pas encore constaté en banque compte comme payé.
                     </p>
-                    <Link
-                      to={`/finance/encaissements?q=${encodeURIComponent(student.lastName ?? '')}`}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
-                    >
-                      Régler la situation <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    {/* Vers LE DOSSIER, pas vers la liste. `?dossier=` est le
+                        paramètre que l'écran d'encaissement sait ouvrir ; le
+                        déposer sur une liste de familles à parcourir, au moment
+                        précis où l'on sait de qui il s'agit, serait le renvoyer
+                        chercher ce qu'on vient de lui dire. */}
+                    {etat?.dossierId ? (
+                      <Link
+                        to={`/finance/encaissements?dossier=${etat.dossierId}`}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+                      >
+                        Encaisser maintenant <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : (
+                      <Link
+                        to="/finance/encaissements"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+                      >
+                        Ouvrir les encaissements <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
+                    <p className="mt-1.5 text-[11px] text-red-800">
+                      Le départ se débloquera de lui-même une fois le solde à zéro —
+                      revenez ici après l’encaissement.
+                    </p>
                   </div>
                 </div>
 

@@ -72,7 +72,7 @@ export const endOfYearService = {
 
     const rows = enrollments.map((e) => {
       const dec = decByStudent.get(e.student.id);
-      const solde = soldes.get(e.student.id) ?? { solde: 0, echeancesDues: 0 };
+      const solde = soldes.get(e.student.id) ?? { solde: 0, echeancesDues: 0, dossierId: null };
       return {
         studentId: e.student.id,
         firstName: e.student.firstName,
@@ -85,6 +85,10 @@ export const endOfYearService = {
         motif: dec?.motif ?? null,
         solde: solde.solde,
         echeancesDues: solde.echeancesDues,
+        // Le dossier à ouvrir pour encaisser : la ligne devient un raccourci
+        // vers la caisse, au lieu d'un constat qu'il faut aller instruire
+        // ailleurs en cherchant la famille à la main.
+        dossierId: solde.dossierId,
         // La dérogation déjà accordée, s'il y en a une : un départ autorisé
         // malgré un impayé doit rester visible sur le tableau, pas seulement
         // dans une colonne de base de données.
@@ -277,11 +281,14 @@ export const endOfYearService = {
 
     const remis = new Set(handed.map((h) => h.documentTypeId));
     const documentsManquants = requiredTypes.filter((t) => !remis.has(t.id)).map((t) => t.name);
-    const { solde, echeancesDues } = soldes.get(decision.studentId) ?? { solde: 0, echeancesDues: 0 };
+    const { solde, echeancesDues, dossierId } = soldes.get(decision.studentId)
+      ?? { solde: 0, echeancesDues: 0, dossierId: null };
 
     const etat = { decision: decision.decision, solde, echeancesDues, documentsManquants };
     return {
       etat,
+      // Vers quoi envoyer pour régler : le dossier qui porte la dette.
+      dossierId,
       // Le refus SANS dérogation invoquée : c'est ce que l'écran affiche à
       // l'ouverture, avant que quiconque ait coché quoi que ce soit.
       refus: refusDeDepart(etat),
@@ -415,15 +422,25 @@ export const endOfYearService = {
  * déduit le payé, les avoirs ET les règlements remis mais pas encore constatés
  * en banque. L'école a tranché qu'un chèque remis suffit à laisser partir.
  *
- * @returns {Map<string, { solde: number, echeancesDues: number }>}
+ * `dossierId` désigne LE dossier qui porte la dette — celui vers lequel
+ * l'écran envoie pour encaisser. Sans lui, « Régler la situation » déposerait
+ * sur une liste de familles à parcourir à la main, au moment précis où l'on
+ * sait déjà de qui il s'agit. Quand plusieurs dossiers doivent (rare : un
+ * redoublement re-facturé en cours d'année), on renvoie le plus lourd, celui
+ * qu'on ouvrira de toute façon en premier.
+ *
+ * @returns {Map<string, { solde: number, echeancesDues: number, dossierId: string|null }>}
  */
 async function soldesDeLAnnee(scope, studentIds, yearId) {
-  const vide = new Map(studentIds.map((id) => [id, { solde: 0, echeancesDues: 0 }]));
+  const vide = new Map(
+    studentIds.map((id) => [id, { solde: 0, echeancesDues: 0, dossierId: null, _pire: 0 }])
+  );
   if (!studentIds.length) return vide;
 
   const inscriptions = await prisma.inscription.findMany({
     where: { schoolId: scope, academicYearId: yearId, studentId: { in: studentIds } },
     select: {
+      id: true,
       studentId: true,
       facture: { select: { totalAmount: true, paidAmount: true, creditAmount: true, pendingAmount: true } },
       echeances: {
@@ -435,7 +452,9 @@ async function soldesDeLAnnee(scope, studentIds, yearId) {
 
   for (const ins of inscriptions) {
     if (!ins.studentId) continue;
-    const acc = vide.get(ins.studentId) ?? { solde: 0, echeancesDues: 0 };
+    const acc = vide.get(ins.studentId)
+      ?? { solde: 0, echeancesDues: 0, dossierId: null, _pire: 0 };
+    const avant = acc.solde;
 
     if (ins.facture) {
       const du = stillOwed(ins.facture);
@@ -451,10 +470,23 @@ async function soldesDeLAnnee(scope, studentIds, yearId) {
         acc.echeancesDues += 1;
       }
     }
+
+    // Le dossier qui pèse le plus lourd : c'est celui qu'on ouvrira.
+    const duDeCeDossier = acc.solde - avant;
+    if (duDeCeDossier > acc._pire) {
+      acc._pire = duDeCeDossier;
+      acc.dossierId = ins.id;
+    }
     vide.set(ins.studentId, acc);
   }
 
-  for (const [id, v] of vide) vide.set(id, { ...v, solde: Math.round(v.solde * 100) / 100 });
+  for (const [id, v] of vide) {
+    vide.set(id, {
+      solde: Math.round(v.solde * 100) / 100,
+      echeancesDues: v.echeancesDues,
+      dossierId: v.dossierId,
+    });
+  }
   return vide;
 }
 
