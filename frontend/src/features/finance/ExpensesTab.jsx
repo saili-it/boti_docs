@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Wallet, Plus, Pencil, Trash2, TrendingDown, Paperclip,
+import { Wallet, Plus, Pencil, Trash2, TrendingDown, Paperclip, Download,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/table';
 import { formatDate as fmt } from '@/lib/utils';
 import { academicYearsResource } from '@/lib/resources';
+import { downloadCsv, csvMontant } from '@/lib/csv';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import {
@@ -69,7 +70,9 @@ export default function ExpensesTab() {
 
   const listParams = { category, from, to, academicYearId, rubriqueId, method, invoiceNumber, q };
   const { data: rows, isLoading } = expensesResource.useList(listParams);
-  const { data: summary } = useExpenseSummary({ category, from, to });
+  // Les MÊMES paramètres que la liste : le total doit porter sur les lignes
+  // affichées, sans quoi il annonce une somme introuvable dans le tableau.
+  const { data: summary } = useExpenseSummary(listParams);
   const { data: allRubriques } = rubriquesResource.useList();
   const { data: annees } = academicYearsResource.useList();
 
@@ -107,6 +110,37 @@ export default function ExpensesTab() {
     for (const r of filtrees) if (!vues.has(r.id)) sortie.push({ id: r.id, label: r.name, groupe: false });
     return sortie;
   }, [allRubriques, category]);
+
+  /**
+   * L'export porte SUR CE QUI EST AFFICHÉ, filtres compris — pas sur toute
+   * l'école. Exporter autre chose que le tableau qu'on regarde produit un
+   * fichier que personne ne sait rapprocher de son écran.
+   */
+  const exporter = () => {
+    downloadCsv(
+      'depenses',
+      [
+        'Dépense', 'Catégorie', 'Regroupement', 'Rubrique', 'Montant', 'Année',
+        'Date de saisie', 'Date de paiement', 'Prestataire', 'N° de facture',
+        'N° de chèque', 'Mode', 'Pièces', 'Saisi par', 'Remarques',
+      ],
+      expenses.map((e) => [
+        e.label ?? '',
+        CATEGORY_LABEL[e.category] ?? e.category,
+        e.rubrique?.parent?.name ?? '',
+        e.rubriqueLabel ?? e.rubrique?.name ?? '',
+        csvMontant(e.amount),
+        e.academicYear?.label ?? '',
+        e.createdAt ? fmt(e.createdAt) : '',
+        e.spentAt ? fmt(e.spentAt) : '',
+        e.supplier ?? '', e.invoiceNumber ?? '', e.reference ?? '',
+        EXPENSE_METHOD_LABEL[e.method] ?? e.method,
+        e._count?.documents ?? 0,
+        e.createdByLabel ?? '',
+        e.note ?? '',
+      ])
+    );
+  };
 
   const openNew = () => setEditing({ ...EMPTY });
   const openEdit = (r) =>
@@ -226,7 +260,10 @@ export default function ExpensesTab() {
             />
           </div>
           {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Réinitialiser</Button>}
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="outline" onClick={exporter} disabled={!expenses.length}>
+              <Download className="h-4 w-4" /> Exporter
+            </Button>
             {canWrite && <Button onClick={openNew}><Plus className="h-4 w-4" /> Nouvelle dépense</Button>}
           </div>
         </CardContent>

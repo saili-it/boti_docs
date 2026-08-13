@@ -33,13 +33,20 @@ export const expensesResource = createResource({
   itemKey: 'expense',
 });
 
-/** Totals per catégorie over an optional date window (summary cards). */
-export function useExpenseSummary({ category, from, to } = {}) {
+/**
+ * Le récapitulatif — MÊMES FILTRES QUE LA LISTE.
+ *
+ * Il n'en transmettait que trois. Depuis que l'écran filtre aussi par rubrique,
+ * année, mode, facture et texte, un total figé au-dessus d'une liste rétrécie
+ * annonçait un montant que personne ne pouvait retrouver en additionnant les
+ * lignes. Le serveur savait déjà les accepter ; c'est ici que le lien manquait.
+ */
+export function useExpenseSummary(params = {}) {
   return useQuery({
-    queryKey: ['/finance/expenses/summary', { category, from, to }],
+    queryKey: ['/finance/expenses/summary', params],
     queryFn: () => {
       const qs = new URLSearchParams(
-        Object.entries({ category, from, to }).filter(([, v]) => v)
+        Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== null)
       ).toString();
       return api.get(`/finance/expenses/summary${qs ? `?${qs}` : ''}`);
     },

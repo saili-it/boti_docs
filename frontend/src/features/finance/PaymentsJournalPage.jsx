@@ -18,6 +18,7 @@ import {
   usePaymentsJournal, useValidateReglement, useCancelReglement,
 } from './finance.api';
 import { levelsResource, academicYearsResource } from '@/lib/resources';
+import { downloadCsv, csvMontant } from '@/lib/csv';
 import ReceiptDocument from './ReceiptDocument';
 
 const money = (n) =>
@@ -119,34 +120,34 @@ export default function PaymentsJournalPage() {
     );
 
   /** L'export : ce que le comptable ouvre dans son tableur. */
+  /**
+   * L'export, pour un tableur FRANÇAIS.
+   *
+   * Les montants passent par `csvMontant` : écrits `1234.5`, avec un point,
+   * ils étaient lus comme du TEXTE par un Excel français et la colonne ne
+   * s'additionnait pas — or additionner la colonne est toute la raison
+   * d'exporter ce journal.
+   */
   const exportCsv = () => {
-    const head = [
-      'Matricule', 'Élève', 'Parent', 'N° de reçu', 'Mode de paiement', 'Montant',
-      'État', 'Promotion', 'Date de paiement', 'Détails', 'Date de saisie',
-      'Saisi par', "Motif d'annulation",
-    ].join(';');
-    const body = rows
-      .map((r) =>
-        [
-          r.matricule ?? '', r.student ?? '', r.parentName ?? '', r.label ?? '',
-          METHOD_LABEL[r.method] ?? r.method,
-          // Une annulation s'exporte en NÉGATIF, comme elle s'affiche : un
-          // tableur qui additionne la colonne doit retomber sur le résultat.
-          r.status === 'cancelled' ? -r.amount : r.amount,
-          STATUS.find((s) => s.code === r.status)?.label ?? r.status,
-          r.promotion ?? '', r.paidAt ? fmt(r.paidAt) : '', (r.detail ?? '').replace(/;/g, ','),
-          r.recordedAt ? fmt(r.recordedAt) : '', r.recordedByLabel ?? '',
-          (r.cancelReason ?? '').replace(/;/g, ','),
-        ].join(';')
-      )
-      .join('\n');
-    const blob = new Blob([`\uFEFF${head}\n${body}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `encaissements-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      'journal-reglements',
+      [
+        'Matricule', 'Élève', 'Parent', 'N° de reçu', 'Mode de paiement', 'Montant',
+        'État', 'Promotion', 'Date de paiement', 'Détails', 'Date de saisie',
+        'Saisi par', "Motif d'annulation",
+      ],
+      rows.map((r) => [
+        r.matricule ?? '', r.student ?? '', r.parentName ?? '', r.label ?? '',
+        METHOD_LABEL[r.method] ?? r.method,
+        // Une annulation s'exporte en NÉGATIF, comme elle s'affiche : un
+        // tableur qui additionne la colonne doit retomber sur le résultat.
+        csvMontant(r.status === 'cancelled' ? -r.amount : r.amount),
+        STATUS.find((s) => s.code === r.status)?.label ?? r.status,
+        r.promotion ?? '', r.paidAt ? fmt(r.paidAt) : '', r.detail ?? '',
+        r.recordedAt ? fmt(r.recordedAt) : '', r.recordedByLabel ?? '',
+        r.cancelReason ?? '',
+      ])
+    );
   };
 
   return (
