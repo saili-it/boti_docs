@@ -82,10 +82,22 @@ services:
       # Demo admin login (printed in logs on first boot).
       ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@boti.test}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123}"
+      # Le jeu de test — voir backend/charger-jeu-de-test.sh.
+      #
+      # DÉCLARÉE ICI, ET C'EST OBLIGATOIRE : compose lit `.env` pour substituer
+      # les `${…}` de ce fichier, mais ne transmet RIEN au conteneur qui ne soit
+      # pas listé dans `environment`. La poser dans `.env` seule ne suffit donc
+      # pas — le script ne l'a jamais vue, et le chargement s'annonçait
+      # « non demandé » sans qu'on comprenne pourquoi.
+      #
+      # Vide par défaut : ne charge rien tant qu'on ne l'a pas demandé.
+      CHARGER_JEU_DE_TEST: "${CHARGER_JEU_DE_TEST:-}"
       # Used by the entrypoint's pg_isready wait.
       PGHOST: postgres
       PGPORT: "5432"
       PGUSER: boti_user
+      # psql en a besoin pour se connecter : il ne lit pas DATABASE_URL.
+      PGPASSWORD: "${DB_PASSWORD:-boti_password}"
     ports:
       - "${API_BIND:-0.0.0.0}:3003:3003"
 
