@@ -67,6 +67,11 @@ export default function EnseignantsPage() {
         e.lastName, e.firstName, e.email, e.phone, e.posteLabel,
         ...e.classes.map((c) => c.displayName),
         ...e.unitesEnseignees.map((u) => u.labelFr),
+        // ET LES SPÉCIALITÉS DÉCLARÉES. « Qui peut prendre l'arabe ? » est la
+        // question qu'on pose AVANT d'affecter — donc précisément quand
+        // `unitesEnseignees` est encore vide. Chercher seulement dans
+        // l'enseigné répondrait « personne » au moment où la réponse compte.
+        ...(e.unites ?? []).map((u) => u.labelFr),
       ].filter(Boolean).join(' ').toLowerCase().includes(texte);
     });
   }, [tous, q, filtre]);
@@ -264,11 +269,34 @@ export default function EnseignantsPage() {
                       />
                     </td>
 
+                    {/* DEUX NOTIONS, UN SEUL MOT — d'où le piège.
+                        « Matières » sur la fiche employé, c'est ce que la
+                        personne PEUT enseigner : sa spécialité, qu'on saisit une
+                        fois. Ici, c'est ce qu'elle enseigne RÉELLEMENT cette
+                        année, déduit de ses affectations à des classes.
+                        N'afficher que la seconde faisait lire « — » à qui venait
+                        de renseigner la première, et croire à une saisie perdue.
+                        On montre donc la spécialité en repli, en le disant. */}
                     <td className="px-3 py-2.5">
-                      <Puces
-                        items={e.unitesEnseignees.map((u) => ({ id: u.id, label: u.labelFr, couleur: u.colorBg }))}
-                        vide="—"
-                      />
+                      {e.unitesEnseignees.length ? (
+                        <Puces
+                          items={e.unitesEnseignees.map((u) => ({ id: u.id, label: u.labelFr, couleur: u.colorBg }))}
+                          vide="—"
+                        />
+                      ) : e.unites?.length ? (
+                        <span className="flex flex-col gap-1">
+                          <Puces
+                            items={e.unites.map((u) => ({ id: u.id, label: u.labelFr, couleur: u.colorBg }))}
+                            vide="—"
+                            pale
+                          />
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                            spécialité — pas encore affectée
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
 
                     <td className="px-3 py-2.5 text-right">
@@ -303,7 +331,15 @@ export default function EnseignantsPage() {
  * poussent la ligne à trois hauteurs. Le « +N » porte la liste complète en
  * infobulle, donc rien n'est perdu.
  */
-function Puces({ items, vide, alerte }) {
+/**
+ * `pale` : la même puce, en retrait.
+ *
+ * Elle sert à montrer une SPÉCIALITÉ là où on attend un ENSEIGNEMENT. Sans
+ * différence visuelle, on lirait la spécialité comme une affectation, et le
+ * tableau annoncerait un service qui n'existe pas — l'inverse exact de ce
+ * qu'on cherchait à corriger.
+ */
+function Puces({ items, vide, alerte, pale }) {
   if (!items.length) {
     return <span className={cn('text-xs', alerte ? 'text-amber-700' : 'text-muted-foreground')}>{vide}</span>;
   }
@@ -315,7 +351,10 @@ function Puces({ items, vide, alerte }) {
       {visibles.map((it) => (
         <span
           key={it.id}
-          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
+            pale && 'border-dashed opacity-70'
+          )}
           style={it.couleur
             ? { borderColor: it.couleur, color: it.couleur }
             : { borderColor: 'hsl(var(--border))' }}
