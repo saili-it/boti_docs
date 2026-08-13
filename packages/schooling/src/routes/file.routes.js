@@ -37,6 +37,35 @@ export default async function fileRoutes(fastify) {
     return reply.send(stream);
   });
 
+  /* ------------------------------------------------------ dossier employé -- */
+  //
+  // Gardés par `employee:read` et NON par `enrollment:read` : le CV et la CIN
+  // d'un salarié ne regardent pas qui gère les inscriptions. Le dépôt, lui,
+  // vit sur les routes /employees — ici on ne fait que SERVIR.
+
+  const canReadEmployee = { preHandler: [fastify.authenticate, fastify.authorize('employee:read')] };
+
+  fastify.get('/employee/:id/photo', canReadEmployee, async (r, reply) => {
+    const e = await prisma.employee.findUnique({ where: { id: r.params.id } });
+    if (!e) throw new NotFoundError('Employé introuvable');
+    if (e.schoolId !== activeSchoolId(r)) throw new ForbiddenError("L'employé appartient à un autre établissement");
+    if (!e.photo) throw new NotFoundError("L'employé n'a pas de photo");
+    reply.header('Content-Type', 'image/*');
+    return reply.send(await getObjectStream(e.photo));
+  });
+
+  fastify.get('/employee-document/:id', canReadEmployee, async (r, reply) => {
+    const doc = await prisma.employeeDocument.findUnique({ where: { id: r.params.id } });
+    if (!doc) throw new NotFoundError('Pièce introuvable');
+    if (doc.schoolId !== activeSchoolId(r)) throw new ForbiddenError('La pièce appartient à un autre établissement');
+    reply.header('Content-Type', doc.contentType || 'application/octet-stream');
+    // `inline` : un PDF ou une image s'ouvre dans l'onglet plutôt que de
+    // tomber dans les téléchargements — on consulte une CIN, on la range
+    // rarement.
+    reply.header('Content-Disposition', `inline; filename="${doc.fileName}"`);
+    return reply.send(await getObjectStream(doc.objectKey));
+  });
+
   // Upload (or replace) a student's photo. Multipart field "file".
   fastify.post('/student/:id/photo', canWrite, async (r, reply) => {
     const scope = activeSchoolId(r);

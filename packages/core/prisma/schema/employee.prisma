@@ -23,6 +23,10 @@ model Employee {
   status        String    @default("active")
   archiveReason String?
   archivedAt    DateTime?
+  // La photo : une CLÉ D'OBJET MinIO, pas le fichier. Même montage que
+  // `Student.photo` — les images ne traversent pas la base, et le backend les
+  // sert en proxy pour que MinIO reste privé.
+  photo      String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -38,7 +42,50 @@ model Employee {
   teachingAssignments TeachingAssignment[]
   classesTitulaire    Class[]              @relation("ClassTitulaire")
 
+  documents    EmployeeDocument[]
+
   @@index([schoolId])
   @@map("employees")
   evaluations Evaluation[]
+}
+
+/// Une pièce du dossier de l'employé — CV, CIN, diplôme, contrat signé,
+/// casier judiciaire…
+///
+/// DÉPÔT LIBRE, et non une liste configurée : l'école a choisi de pouvoir
+/// déposer n'importe quelle pièce en la nommant sur le moment. Il n'y a donc
+/// PAS de `documentTypeId` ici, contrairement aux pièces d'inscription — et
+/// par conséquent aucune notion de « pièce obligatoire manquante », puisque
+/// personne n'a déclaré laquelle est attendue. C'est le prix assumé de la
+/// souplesse ; le jour où l'école voudra des dossiers complets, il faudra un
+/// référentiel.
+///
+/// Le fichier vit dans MinIO sous `objectKey`. On garde le nom d'origine : un
+/// « cv-bennani-2026.pdf » téléchargé sous le nom `a3f9c2.bin` est
+/// inexploitable.
+model EmployeeDocument {
+  id         String @id @default(cuid())
+  schoolId   String
+  employeeId String
+
+  /// Ce que la pièce EST, saisi au dépôt. Obligatoire : un fichier sans
+  /// libellé oblige à l'ouvrir pour savoir ce qu'il contient.
+  label       String
+  objectKey   String
+  fileName    String
+  contentType String?
+  size        Int?
+
+  /// Qui a déposé. Le nom est RECOPIÉ, comme sur les feuilles d'appel : la
+  /// trace doit rester lisible après le départ de la personne.
+  uploadedById    String?
+  uploadedByLabel String?
+  uploadedAt      DateTime @default(now())
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, uploadedAt])
+  @@index([schoolId])
+  @@map("employee_documents")
 }

@@ -1,4 +1,4 @@
-import { activeSchoolId } from '@boti/core';
+import { activeSchoolId, BadRequestError } from '@boti/core';
 import {
   createEmployeeSchema,
   updateEmployeeSchema,
@@ -17,6 +17,7 @@ import {
 } from '../schemas/contrat.schema.js';
 import { employeeService } from '../services/employee.service.js';
 import { contratService } from '../services/contrat.service.js';
+import { employeeDocumentService } from '../services/employee-document.service.js';
 
 /** CRUD for Employees — scoped to the active établissement. */
 export default async function employeeRoutes(fastify) {
@@ -131,4 +132,49 @@ export default async function employeeRoutes(fastify) {
       request.params.id,
       saveAvailabilitySchema.parse(request.body)
     ));
+
+  /* ------------------------------------------------ dossier : photo, pièces */
+
+  fastify.get('/:id/documents', canRead, async (r) => ({
+    documents: await employeeDocumentService.list(activeSchoolId(r), r.params.id),
+  }));
+
+  /**
+   * Déposer une pièce. Multipart : le fichier sous « file », son libellé sous
+   * « label ».
+   *
+   * On lit les CHAMPS AVANT le fichier : fastify-multipart consomme le flux, et
+   * un champ déclaré après le fichier n'est plus lisible une fois le buffer
+   * constitué. L'écran envoie donc le libellé en premier.
+   */
+  fastify.post('/:id/documents', canWrite, async (r, reply) => {
+    const part = await r.file();
+    if (!part) throw new BadRequestError('Aucun fichier téléversé');
+    const label = part.fields?.label?.value ?? part.fields?.label ?? '';
+    const buffer = await part.toBuffer();
+
+    const doc = await employeeDocumentService.add(
+      activeSchoolId(r),
+      r.params.id,
+      { label, fileName: part.filename, contentType: part.mimetype, buffer },
+      { userId: r.user?.sub, userLabel: r.userLabel }
+    );
+    return reply.code(201).send({ document: doc });
+  });
+
+  fastify.delete('/:id/documents/:docId', canWrite, async (r, reply) => {
+    await employeeDocumentService.remove(activeSchoolId(r), r.params.id, r.params.docId);
+    return reply.code(204).send();
+  });
+
+  /** Enregistrer (ou remplacer) la photo. Multipart, champ « file ». */
+  fastify.post('/:id/photo', canWrite, async (r, reply) => {
+    const part = await r.file();
+    if (!part) throw new BadRequestError('Aucun fichier téléversé');
+    const buffer = await part.toBuffer();
+    const employe = await employeeDocumentService.setPhoto(
+      activeSchoolId(r), r.params.id, { contentType: part.mimetype, buffer }
+    );
+    return reply.code(201).send({ employee: employe });
+  });
 }

@@ -88,6 +88,7 @@ model School {
   users           User[]
   memberships     UserSchool[]
   employees            Employee[]
+  employeeDocuments    EmployeeDocument[]
   postes               Poste[]
   employeeContracts    EmployeeContract[]
   employeeAvailability EmployeeAvailability[]

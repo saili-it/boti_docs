@@ -58,12 +58,18 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
 }
 
 /**
- * Multipart file upload. Sends a single `file` field as FormData (the browser
- * sets the multipart Content-Type + boundary). Returns parsed JSON.
+ * Multipart file upload. Sends a `file` field as FormData (the browser sets the
+ * multipart Content-Type + boundary). Returns parsed JSON.
+ *
+ * `fields` accompagne le fichier — un libellé, un type. ILS SONT AJOUTÉS AVANT
+ * LUI, et l'ordre n'est pas cosmétique : fastify-multipart consomme le flux, et
+ * un champ déclaré après le fichier n'est plus lisible côté serveur une fois le
+ * buffer constitué.
  */
-async function upload(path, file, { method = 'POST', field = 'file' } = {}) {
+async function upload(path, file, { method = 'POST', field = 'file', fields = null } = {}) {
   const token = useAuthStore.getState().token;
   const form = new FormData();
+  for (const [k, v] of Object.entries(fields ?? {})) form.append(k, v ?? '');
   form.append(field, file);
 
   const res = await fetch(`${BASE_URL}${path}`, {

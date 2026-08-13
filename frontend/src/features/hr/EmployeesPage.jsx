@@ -220,6 +220,19 @@ export default function EmployeesPage() {
           ...fields.slice(2),
         ]}
         listParams={{ status: tab }}
+        /**
+         * Après la création, on OUVRE LA FICHE.
+         *
+         * La photo et les pièces ne peuvent pas être déposées dans le dialogue :
+         * un fichier a besoin d'un identifiant, et il n'existe qu'une fois la
+         * fiche enregistrée. Renvoyer à la liste obligerait à retrouver la
+         * personne qu'on vient de saisir, puis à rouvrir sa fiche — deux gestes
+         * pour reprendre exactement là où l'on était.
+         */
+        onCreated={(cree) => {
+          const id = cree?.id ?? cree?.employee?.id;
+          if (id) navigate(`/employees/${id}`);
+        }}
         rowActions={rowActions}
         hideDelete
         allowCreate={tab === 'active'}

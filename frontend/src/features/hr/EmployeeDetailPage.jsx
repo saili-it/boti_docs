@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router';
 import {
   ArrowLeft, IdCard, FileText, CalendarClock, GraduationCap, Users, Info,
   Save, AlertTriangle, CircleDot, BookOpen, X, CalendarRange, Wifi, WifiOff, Clock,
+  Paperclip,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -25,6 +26,8 @@ import { unites } from '@/features/schooling/teaching.api';
 import { usePostes, useEmployee, useSetMatieres } from './rh.api';
 import ContratsTab from './ContratsTab';
 import DisponibilitesTab from './DisponibilitesTab';
+import EmployeeDocumentsTab from './EmployeeDocumentsTab';
+import EmployeePhoto from './EmployeePhoto';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
 
 /**
@@ -41,9 +44,8 @@ import EmployeeAccountsDialog from './EmployeeAccountsDialog';
  * règle change ; ici on montre le résultat et on renvoie là-bas.
  */
 
-/** Les initiales, faute de photo : deux lettres identifient une fiche. */
-const initiales = (e) =>
-  `${(e?.lastName ?? '?')[0] ?? ''}${(e?.firstName ?? '')[0] ?? ''}`.toUpperCase();
+// Les initiales ont déménagé dans `EmployeePhoto` : elles y servent de repli
+// quand la fiche n'a pas encore de photo, et les deux ne peuvent plus diverger.
 
 /**
  * Les onglets d'une fiche dépendent de QUI elle décrit.
@@ -68,6 +70,10 @@ function ongletsDe(employee) {
 
   return [
     { key: 'infos', label: 'Informations', icon: IdCard },
+    // Le DOSSIER vaut pour tout le monde — le CV et la CIN ne sont pas propres
+    // aux enseignants. Il vient juste après l'état civil, avant les contrats :
+    // c'est ce qu'on réunit en premier à l'embauche.
+    { key: 'documents', label: 'Documents', icon: Paperclip },
     { key: 'contrats', label: 'Contrats', icon: FileText },
     ...(enseignant ? [{ key: 'matieres', label: 'Matières', icon: BookOpen }] : []),
     ...(enseignant && vacataire
@@ -141,9 +147,10 @@ export default function EmployeeDetailPage() {
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold ring-1 ring-inset ring-white/20">
-                {initiales(employee)}
-              </span>
+              {/* La photo remplace les initiales dès qu'il y en a une, et se
+                  dépose d'ici : c'est le premier endroit où l'on regarde une
+                  fiche, donc le premier où l'absence se remarque. */}
+              <EmployeePhoto employee={employee} canWrite={canWrite} size={56} />
               <div className="min-w-0">
                 <h1 className="truncate text-2xl font-bold leading-tight tracking-tight">
                   {employee.lastName} {employee.firstName}
@@ -223,6 +230,7 @@ export default function EmployeeDetailPage() {
       </div>
 
       {actif === 'infos' && <InfosTab employee={employee} canWrite={canWrite} />}
+      {actif === 'documents' && <EmployeeDocumentsTab employee={employee} />}
       {actif === 'contrats' && <ContratsTab employee={employee} />}
       {actif === 'matieres' && <MatieresTab employee={employee} />}
       {actif === 'dispos' && <DisponibilitesTab employee={employee} />}
