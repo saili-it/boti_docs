@@ -66,6 +66,27 @@ export default async function fileRoutes(fastify) {
     return reply.send(await getObjectStream(doc.objectKey));
   });
 
+  /**
+   * L'icône d'une rubrique de dépense.
+   *
+   * Gardée par `finance:read` : le paramétrage des dépenses appartient à la
+   * finance, et l'icône se lit partout où la rubrique s'affiche.
+   */
+  fastify.get(
+    '/rubrique/:id/icone',
+    { preHandler: [fastify.authenticate, fastify.authorize('finance:read')] },
+    async (r, reply) => {
+      const rub = await prisma.expenseRubrique.findUnique({ where: { id: r.params.id } });
+      if (!rub) throw new NotFoundError('Rubrique introuvable');
+      if (rub.schoolId !== activeSchoolId(r)) {
+        throw new ForbiddenError('La rubrique appartient à un autre établissement');
+      }
+      if (!rub.icon) throw new NotFoundError("La rubrique n'a pas d'icône");
+      reply.header('Content-Type', 'image/*');
+      return reply.send(await getObjectStream(rub.icon));
+    }
+  );
+
   // Upload (or replace) a student's photo. Multipart field "file".
   fastify.post('/student/:id/photo', canWrite, async (r, reply) => {
     const scope = activeSchoolId(r);

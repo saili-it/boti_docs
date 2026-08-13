@@ -20,6 +20,39 @@ model ExpenseRubrique {
   category  String // one of the 4 fixed categories (PERSONNEL | FONCTIONNEMENT | INVESTISSEMENT | DIVERS)
   name      String
   isActive  Boolean  @default(true)
+
+  /// La couleur du libellé — « #7c3aed ». Sert à reconnaître une rubrique dans
+  /// une liste de trente sans la lire, comme les unités dans l'emploi du temps.
+  color String?
+
+  /// L'ICÔNE : une CLÉ D'OBJET MinIO, pas le fichier. Même montage que la photo
+  /// d'un employé ; le backend la sert en proxy pour que MinIO reste privé.
+  icon String?
+
+  /// DEUX NIVEAUX, PAS PLUS.
+  ///
+  /// Une rubrique regroupe des sous-rubriques — « Salaires et compensations »
+  /// contient « avance sur salaire » et « prêt de l'équipe ». Une
+  /// sous-rubrique, elle, n'en contient aucune : le service refuse le
+  /// troisième niveau.
+  ///
+  /// Pourquoi le borner : cette liste sert À SAISIR UNE DÉPENSE. Un arbre
+  /// profond se parcourt mal dans un sélecteur, et rien n'oblige une école à
+  /// ranger ses charges sur quatre étages — les quatre catégories fixes tiennent
+  /// déjà l'axe des rapports.
+  ///
+  /// `SetNull` : supprimer un regroupement ne doit pas emporter ses
+  /// sous-rubriques, ni les dépenses qui pendent dessous. Elles remontent d'un
+  /// cran, visibles, plutôt que de disparaître.
+  parentId String?
+  parent   ExpenseRubrique?  @relation("RubriqueParent", fields: [parentId], references: [id], onDelete: SetNull)
+  enfants  ExpenseRubrique[] @relation("RubriqueParent")
+
+  /// L'ordre d'affichage, réglé par l'école. Le nom seul rangerait « Eau »
+  /// avant « Électricité » et « Salaires » avant « Charges », alors qu'une
+  /// école range ses rubriques par poids, pas par alphabet.
+  order Int @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -29,6 +62,7 @@ model ExpenseRubrique {
   // One rubrique name per (école, catégorie).
   @@unique([schoolId, category, name])
   @@index([schoolId, category])
+  @@index([parentId])
   @@map("expense_rubriques")
 }
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { activeSchoolId } from '@boti/core';
+import { activeSchoolId, BadRequestError } from '@boti/core';
 import { EXPENSE_CATEGORY_CODES } from '../constants/expense-categories.js';
 import { expenseService, expenseRubriqueService } from '../services/expense.service.js';
 
@@ -9,6 +9,15 @@ const rubriqueBody = z.object({
   category,
   name: z.string().min(1).max(120),
   isActive: z.boolean().optional(),
+  // « #7c3aed », et rien d'autre. Une couleur libre finirait en `red`, en
+  // `rgb(...)` ou en chaîne vide selon le navigateur, et l'écran devrait
+  // deviner. La chaîne vide est acceptée pour dire « aucune couleur ».
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Une couleur au format #RRGGBB est attendue')
+    .optional().nullable().or(z.literal('')),
+  // Le REGROUPEMENT parent. `null` remet la rubrique à la racine ; absent veut
+  // dire « n'y touche pas ». Le service refuse le troisième niveau.
+  parentId: z.string().min(1).optional().nullable(),
+  order: z.coerce.number().int().min(0).max(9999).optional(),
 });
 
 const expenseBody = z.object({
@@ -46,6 +55,25 @@ export default async function expenseRoutes(fastify) {
   fastify.put('/expense-rubriques/:id', canWrite, async (r) => ({
     rubrique: await expenseRubriqueService.update(scope(r), r.params.id, rubriqueBody.partial().parse(r.body)),
   }));
+  /** L'arbre : les regroupements avec leurs sous-rubriques. */
+  fastify.get('/expense-rubriques/arbre', canRead, async (r) => {
+    const q = z
+      .object({ category: category.optional(), active: z.coerce.boolean().optional() })
+      .parse(r.query);
+    return { rubriques: await expenseRubriqueService.tree(scope(r), q) };
+  });
+
+  /** L'icône. Multipart, champ « file ». */
+  fastify.post('/expense-rubriques/:id/icone', canWrite, async (r, reply) => {
+    const part = await r.file();
+    if (!part) throw new BadRequestError('Aucun fichier téléversé');
+    const buffer = await part.toBuffer();
+    const rubrique = await expenseRubriqueService.setIcon(
+      scope(r), r.params.id, { contentType: part.mimetype, buffer }
+    );
+    return reply.code(201).send({ rubrique });
+  });
+
   fastify.delete('/expense-rubriques/:id', canWrite, async (r, reply) => {
     await expenseRubriqueService.remove(scope(r), r.params.id);
     return reply.code(204).send();

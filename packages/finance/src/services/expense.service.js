@@ -1,5 +1,6 @@
 import {
   prisma,
+  putObject,
   NotFoundError,
   ForbiddenError,
   ConflictError,
@@ -22,8 +23,34 @@ export const expenseRubriqueService = {
         ...(category ? { category } : {}),
         ...(active ? { isActive: true } : {}),
       },
-      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      // Le rang d'abord — une école range ses rubriques par poids, pas par
+      // alphabet — puis le nom, puis l'`id` pour départager : deux rubriques
+      // de même rang sortiraient sinon dans un ordre qui change d'une requête
+      // à l'autre, et la liste sauterait sous les yeux.
+      orderBy: [{ category: 'asc' }, { order: 'asc' }, { name: 'asc' }, { id: 'asc' }],
     });
+  },
+
+  /**
+   * L'arbre : les regroupements, chacun avec ses sous-rubriques.
+   *
+   * Construit ICI et non à l'écran : la profondeur est une règle du produit
+   * (deux niveaux), et la laisser déduire par le client, c'est accepter qu'un
+   * second client la déduise autrement.
+   */
+  async tree(scope, { category, active } = {}) {
+    const plates = await this.list(scope, { category, active });
+    const parIdParent = new Map();
+    for (const r of plates) {
+      if (!r.parentId) continue;
+      parIdParent.set(r.parentId, [...(parIdParent.get(r.parentId) ?? []), r]);
+    }
+    // Une sous-rubrique dont le parent a été filtré (désactivé, ou d'une autre
+    // catégorie) remonte à la racine plutôt que de disparaître : une rubrique
+    // invisible reste utilisée par des dépenses.
+    const visibles = new Set(plates.map((r) => r.id));
+    const racines = plates.filter((r) => !r.parentId || !visibles.has(r.parentId));
+    return racines.map((r) => ({ ...r, enfants: parIdParent.get(r.id) ?? [] }));
   },
 
   async getById(scope, id) {
@@ -35,22 +62,49 @@ export const expenseRubriqueService = {
 
   async create(scope, data) {
     if (!isExpenseCategory(data.category)) throw new BadRequestError('Catégorie inconnue');
+    const parentId = await assertParent(scope, data.parentId, null, data.category);
     try {
-      return await prisma.expenseRubrique.create({ data: { ...data, schoolId: scope } });
+      return await prisma.expenseRubrique.create({
+        data: { ...data, parentId, schoolId: scope },
+      });
     } catch (e) {
       throw mapDup(e);
     }
   },
 
   async update(scope, id, data) {
-    await this.getById(scope, id);
+    const actuelle = await this.getById(scope, id);
     const { schoolId, ...rest } = data;
     if (rest.category && !isExpenseCategory(rest.category)) throw new BadRequestError('Catégorie inconnue');
+    if (rest.parentId !== undefined) {
+      rest.parentId = await assertParent(scope, rest.parentId, id, rest.category ?? actuelle.category);
+    }
     try {
       return await prisma.expenseRubrique.update({ where: { id }, data: rest });
     } catch (e) {
       throw mapDup(e);
     }
+  },
+
+  /**
+   * L'icône : une image, rangée dans MinIO comme la photo d'un employé.
+   *
+   * La clé est FIXE — `rubriques/<id>/icon` — donc un nouveau dépôt écrase
+   * l'ancien et ne laisse rien derrière.
+   */
+  async setIcon(scope, id, { contentType, buffer }) {
+    await this.getById(scope, id);
+    if (!contentType?.startsWith('image/')) throw new BadRequestError('Le fichier doit être une image');
+    if (!buffer?.length) throw new BadRequestError('Aucun fichier téléversé');
+    // 2 Mo : une icône de liste fait quelques kilo-octets. Au-delà c'est une
+    // photo qu'on affichera en 32 pixels — autant la refuser tout de suite que
+    // faire télécharger deux mégas à chaque ouverture de l'écran.
+    if (buffer.length > 2 * 1024 * 1024) {
+      throw new BadRequestError('Icône trop lourde — 2 Mo au maximum');
+    }
+    const objectKey = `rubriques/${id}/icon`;
+    await putObject(objectKey, buffer, buffer.length, { 'Content-Type': contentType });
+    return prisma.expenseRubrique.update({ where: { id }, data: { icon: objectKey } });
   },
 
   async remove(scope, id) {
@@ -63,6 +117,56 @@ export const expenseRubriqueService = {
 function mapDup(e) {
   if (e?.code === 'P2002') return new ConflictError('Une rubrique avec ce nom existe déjà dans cette catégorie');
   return e;
+}
+
+/**
+ * Le parent d'une rubrique — vérifié, ou refusé.
+ *
+ * QUATRE refus, et chacun protège une chose différente :
+ *
+ *   il n'existe pas / n'est pas de l'école  — le garde-fou habituel ;
+ *   c'est elle-même                          — une rubrique sous elle-même
+ *                                              disparaîtrait de l'arbre ;
+ *   il a déjà un parent                      — LE TROISIÈME NIVEAU. C'est la
+ *                                              règle que le modèle annonce et
+ *                                              que seul ce service peut tenir ;
+ *   elle a déjà des enfants                  — la ranger sous un autre en
+ *                                              ferait un troisième niveau par
+ *                                              l'autre bout, ce qu'on oublie
+ *                                              en ne regardant que le parent.
+ *
+ * La CATÉGORIE doit aussi correspondre : un regroupement « Personnel » qui
+ * contiendrait une rubrique « Investissement » ferait mentir le récapitulatif,
+ * qui somme par catégorie.
+ */
+async function assertParent(scope, parentId, selfId, category) {
+  if (!parentId) return null;
+  if (parentId === selfId) throw new BadRequestError('Une rubrique ne peut pas se contenir elle-même');
+
+  const parent = await prisma.expenseRubrique.findUnique({ where: { id: parentId } });
+  if (!parent) throw new BadRequestError('Le regroupement référencé n’existe pas');
+  if (parent.schoolId !== scope) {
+    throw new ForbiddenError('Le regroupement appartient à un autre établissement');
+  }
+  if (parent.parentId) {
+    throw new BadRequestError(
+      `« ${parent.name} » est déjà une sous-rubrique : les rubriques n’ont que deux niveaux`
+    );
+  }
+  if (category && parent.category !== category) {
+    throw new BadRequestError(
+      `« ${parent.name} » appartient à une autre catégorie de dépense`
+    );
+  }
+  if (selfId) {
+    const enfants = await prisma.expenseRubrique.count({ where: { parentId: selfId } });
+    if (enfants) {
+      throw new BadRequestError(
+        'Cette rubrique contient déjà des sous-rubriques : elle ne peut pas être rangée sous une autre'
+      );
+    }
+  }
+  return parentId;
 }
 
 /* -------------------------------------------------- Expenses (transactions) */

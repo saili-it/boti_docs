@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { createResource } from '@/lib/crud';
 
@@ -42,6 +42,41 @@ export function useExpenseSummary({ category, from, to } = {}) {
         Object.entries({ category, from, to }).filter(([, v]) => v)
       ).toString();
       return api.get(`/finance/expenses/summary${qs ? `?${qs}` : ''}`);
+    },
+  });
+}
+
+/* ------------------------------------------------- rubriques : l'arbre ---- */
+
+/**
+ * Les rubriques en ARBRE — les regroupements, chacun avec ses sous-rubriques.
+ *
+ * L'arbre est bâti PAR LE SERVEUR. La profondeur (deux niveaux) est une règle
+ * du produit ; la laisser déduire par l'écran, c'est accepter qu'un second
+ * écran la déduise autrement.
+ */
+export function useRubriquesArbre(params) {
+  const qs = new URLSearchParams(
+    Object.entries(params ?? {}).filter(([, v]) => v !== undefined && v !== '')
+  ).toString();
+  return useQuery({
+    queryKey: ['/finance/expense-rubriques', 'arbre', params ?? {}],
+    queryFn: async () =>
+      (await api.get(`/finance/expense-rubriques/arbre${qs ? `?${qs}` : ''}`)).rubriques,
+  });
+}
+
+/** Déposer (ou remplacer) l'icône d'une rubrique. */
+export function useUploadRubriqueIcone() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }) => api.upload(`/finance/expense-rubriques/${id}/icone`, file),
+    onSuccess: (_r, v) => {
+      qc.invalidateQueries({ queryKey: ['/finance/expense-rubriques'] });
+      // La vignette est mise en cache par son chemin : sans cette invalidation,
+      // remplacer l'icône laisserait l'ancienne à l'écran et on croirait le
+      // dépôt raté.
+      qc.invalidateQueries({ queryKey: ['file-blob', `/files/rubrique/${v.id}/icone`] });
     },
   });
 }
