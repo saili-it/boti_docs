@@ -7,13 +7,26 @@ const INCLUDE = {
 
 export const levelService = {
   async list() {
-    return prisma.level.findMany({
+    const niveaux = await prisma.level.findMany({
       // Le `id` départage : deux niveaux de même rang sortiraient sinon dans un
       // ordre arbitraire, et les flèches monter/descendre deviendraient
       // imprévisibles.
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
       include: INCLUDE,
     });
+
+    // UN MODÈLE DE TEST EXISTE-T-IL ? Le drapeau « Test obligatoire » ne suffit
+    // pas à faire passer un test : il faut aussi un questionnaire actif. Un
+    // niveau qui exige un test sans en avoir un n'en fera passer AUCUN, en
+    // silence — et c'est exactement le genre d'oubli qu'on découvre en
+    // septembre. L'écran le signale sur la ligne, à condition de savoir.
+    const modeles = await prisma.testTemplate.findMany({
+      where: { levelId: { in: niveaux.map((n) => n.id) }, isActive: true },
+      select: { levelId: true },
+    });
+    const avecModele = new Set(modeles.map((m) => m.levelId));
+
+    return niveaux.map((n) => ({ ...n, hasAdmissionTest: avecModele.has(n.id) }));
   },
 
   /**

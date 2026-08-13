@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Save, Trash2, GraduationCap, Check, X, ChevronUp, ChevronDown, Info,
+  AlertTriangle,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,10 @@ const toRow = (l) => ({
   nextLevelId: l.nextLevel?.id ?? l.nextLevelId ?? '',
   evaluationKinds: l.evaluationKinds ?? [],
   admissionTestRequired: Boolean(l.admissionTestRequired),
+  // Rendu par le serveur, JAMAIS édité ici : c'est un constat (« un
+  // questionnaire actif existe-t-il ? »), pas un réglage. Il ne participe donc
+  // pas à la détection des lignes modifiées.
+  hasAdmissionTest: l.hasAdmissionTest,
   isActive: l.isActive !== false,
   order: l.order ?? 0,
 });
@@ -357,13 +363,28 @@ export default function LevelsPage() {
                     </td>
 
                     <td className="px-2 py-2.5">
-                      <div className="flex items-center justify-center gap-2">
-                        <Toggle
-                          checked={r.admissionTestRequired}
-                          disabled={disabled}
-                          onChange={(v) => setField(key, 'admissionTestRequired', v)}
-                        />
-                        <span className="text-xs text-muted-foreground">Test obligatoire</span>
+                      <div className="flex flex-col items-center gap-1">
+                        <div className="flex items-center gap-2">
+                          <Toggle
+                            checked={r.admissionTestRequired}
+                            disabled={disabled}
+                            onChange={(v) => setField(key, 'admissionTestRequired', v)}
+                          />
+                          <span className="text-xs text-muted-foreground">Test obligatoire</span>
+                        </div>
+                        {/* EXIGÉ MAIS INTROUVABLE. Le bouton commande désormais
+                            l'attribution du test ; sans questionnaire actif il
+                            n'attribue rien, et personne ne le saurait avant la
+                            première inscription de septembre. */}
+                        {r.admissionTestRequired && r.hasAdmissionTest === false && (
+                          <Link
+                            to="/settings/tests"
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-600"
+                            title="Aucun questionnaire actif : aucun candidat ne passera de test à ce niveau."
+                          >
+                            <AlertTriangle className="h-3 w-3" /> aucun questionnaire
+                          </Link>
+                        )}
                       </div>
                     </td>
 

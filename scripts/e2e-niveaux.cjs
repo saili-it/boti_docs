@@ -131,6 +131,80 @@ async function call(path, opts = {}) {
   const inchange = (await call('/levels')).levels.map((l) => l.id);
   check('… et l’ordre n’a pas bougé', inchange, apres.levels.map((l) => l.id));
 
+  /* ------------------------ le bouton « Test obligatoire » COMMANDE-t-il ? -- */
+  //
+  // L'assertion plus haut vérifie que le drapeau est ENREGISTRÉ. Elle passait
+  // alors que rien ne le lisait : l'attribution ne regardait que l'existence
+  // d'un questionnaire actif, et éteindre le bouton ne changeait rien.
+  //
+  // Ce bloc-ci vérifie qu'il COMMANDE. C'est la différence entre un réglage et
+  // une décoration, et seul un test qui inscrit vraiment quelqu'un peut la voir.
+
+  const annee = (await call('/academic-years')).academicYears.find((y) => y.isCurrent);
+
+  await call('/test-templates', {
+    method: 'POST',
+    body: JSON.stringify({
+      levelId: n1.level.id,
+      title: `${MARK} questionnaire`,
+      isActive: true,
+      questions: [{
+        text: '1 + 1 ?', points: 1,
+        options: [{ text: '2', isCorrect: true }, { text: '3', isCorrect: false }],
+      }],
+    }),
+  });
+
+  const inscrire = async (levelId, prenom) => {
+    const d = await call('/inscriptions', {
+      method: 'POST',
+      body: JSON.stringify({
+        levelId, academicYearId: annee.id,
+        firstName: `${MARK}-${prenom}`, lastName: 'CANDIDAT', gender: 'M',
+      }),
+    });
+    return d.inscription;
+  };
+  const aPasseUnTest = async (id) => {
+    const d = await call(`/inscriptions/${id}`);
+    const ins = d.inscription ?? {};
+    const t = ins.testAttempt ?? ins.testAttempts ?? null;
+    return Array.isArray(t) ? t.length > 0 : Boolean(t);
+  };
+
+  // 1. Drapeau ALLUMÉ + questionnaire actif → le candidat passe un test.
+  const avec = await inscrire(n1.level.id, 'AVEC');
+  check('drapeau allumé + questionnaire → test attribué', await aPasseUnTest(avec.id), true);
+
+  // 2. Drapeau ÉTEINT, questionnaire TOUJOURS LÀ → plus de test.
+  //    C'est L'ASSERTION QUI COMPTE : avant le correctif elle échouait, parce
+  //    que la seule présence du questionnaire suffisait à imposer l'épreuve.
+  await call(`/levels/${n1.level.id}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      cycle: 'Primaire', labelFr: `${MARK} Niveau A`,
+      evaluationKinds: ['controle_continu', 'activite_integree'],
+      admissionTestRequired: false, isActive: true,
+    }),
+  });
+  const sans = await inscrire(n1.level.id, 'SANS');
+  check('drapeau ÉTEINT → aucun test, malgré le questionnaire', await aPasseUnTest(sans.id), false);
+
+  // 3. Drapeau allumé mais AUCUN questionnaire : rien n'est attribué — et la
+  //    liste des niveaux le signale, sinon l'oubli se découvre en septembre.
+  const listeN = (await call('/levels')).levels;
+  const sansQuestionnaire = listeN.find((l) => l.id === n3.level.id);
+  check('un niveau sans questionnaire est signalé', sansQuestionnaire?.hasAdmissionTest, false);
+  const avecQuestionnaire = listeN.find((l) => l.id === n1.level.id);
+  check('… et un niveau qui en a un aussi', avecQuestionnaire?.hasAdmissionTest, true);
+
+  for (const i of [avec, sans]) {
+    if (i?.id) await call(`/inscriptions/${i.id}`, { method: 'DELETE' });
+  }
+  for (const t of (await call('/test-templates')).testTemplates ?? []) {
+    if (t.title?.includes(MARK)) await call(`/test-templates/${t.id}`, { method: 'DELETE' });
+  }
+
   /* ------------------------------------------------------------ ménage -- */
 
   for (const id of [n1.level.id, n2.level?.id, n3.level.id]) {

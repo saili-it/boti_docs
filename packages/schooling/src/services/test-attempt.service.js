@@ -3,21 +3,30 @@ import { prisma, NotFoundError, ConflictError } from '@boti/core';
 
 /**
  * Test attempts — the applicant's run at a niveau's quiz. An attempt is created
- * automatically when an inscription is saved (if the niveau has an active
- * template) and taken via a public tokenised link. Auto-graded on submit.
+ * automatically when an inscription is saved and taken via a public tokenised
+ * link. Auto-graded on submit.
+ *
+ * DEUX conditions, et non une seule :
+ *   1. le NIVEAU exige un test (`admissionTestRequired`, réglé sur l'écran
+ *      Niveaux — c'est là que l'école décide) ;
+ *   2. un modèle ACTIF existe pour ce niveau.
+ *
+ * La première manquait. Le drapeau était enregistré, édité à l'écran, validé
+ * par le schéma — et lu par personne : l'attribution ne regardait que
+ * l'existence d'un modèle. Éteindre « Test obligatoire » sur un niveau qui a un
+ * modèle ne changeait donc RIEN, et l'écran mentait sans le dire. Un réglage
+ * qui ne règle rien est pire qu'absent : on le coche en croyant avoir décidé.
  */
 export const testAttemptService = {
   /**
-   * Create an attempt for an inscription against its niveau's active template, if
-   * one exists. Returns the attempt (with token) or null when the niveau has no
-   * test. Safe to pass a transaction client. Idempotent per (inscription) is NOT
-   * enforced here — callers create one at inscription time (or on retest).
+   * Create an attempt for an inscription against its niveau's active template.
+   * Returns the attempt (with token), or null quand le niveau n'exige pas de
+   * test ou n'en a aucun de configuré. Safe to pass a transaction client.
+   * Idempotent per (inscription) is NOT enforced here — callers create one at
+   * inscription time (or on retest).
    */
   async createForInscription(scope, inscriptionId, levelId, client = prisma) {
-    const template = await client.testTemplate.findFirst({
-      where: { schoolId: scope, levelId, isActive: true },
-      select: { id: true },
-    });
+    const template = await modeleExigible(scope, levelId, client);
     if (!template) return null;
 
     return client.testAttempt.create({
@@ -32,10 +41,7 @@ export const testAttemptService = {
 
   /** Attach an admission test to a prospect student (front-door flow). */
   async createForProspectStudent(scope, prospectStudentId, levelId, client = prisma) {
-    const template = await client.testTemplate.findFirst({
-      where: { schoolId: scope, levelId, isActive: true },
-      select: { id: true },
-    });
+    const template = await modeleExigible(scope, levelId, client);
     if (!template) return null;
 
     return client.testAttempt.create({
@@ -177,6 +183,28 @@ export const testAttemptService = {
 };
 
 /** A URL-safe secret for the public link. */
+/**
+ * Le modèle de test à faire passer pour ce niveau — ou `null`.
+ *
+ * L'ORDRE DES DEUX CONDITIONS COMPTE POUR CE QU'IL SIGNIFIE : on demande
+ * d'abord au NIVEAU s'il exige un test. Un niveau qui n'en exige pas n'en fait
+ * pas passer, même si un modèle traîne, actif, hérité d'une année précédente.
+ * C'est l'écran Niveaux qui décide, comme l'école l'a voulu — la présence d'un
+ * modèle n'est plus une décision déguisée.
+ */
+async function modeleExigible(scope, levelId, client = prisma) {
+  const niveau = await client.level.findUnique({
+    where: { id: levelId },
+    select: { admissionTestRequired: true },
+  });
+  if (!niveau?.admissionTestRequired) return null;
+
+  return client.testTemplate.findFirst({
+    where: { schoolId: scope, levelId, isActive: true },
+    select: { id: true },
+  });
+}
+
 function generateToken() {
   return randomBytes(24).toString('base64url');
 }
