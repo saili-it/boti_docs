@@ -84,6 +84,13 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
   /* ------------------------------------------------------ purge d'entrée -- */
   for (const s of (await call('/students')).students ?? []) {
     if (s.firstName?.includes(MARK)) {
+      // L'enrôlement d'abord : `DELETE /students` refuse tant qu'il existe, et
+      // l'échec était silencieux — les élèves des exécutions passées ne
+      // partaient jamais.
+      const det = await call(`/students/${s.id}/detail`);
+      for (const en of det.student?.enrollments ?? []) {
+        await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+      }
       await call(`/students/${s.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
     }
   }
@@ -482,6 +489,11 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
 
   await call(`/users/${compte.id}`, { method: 'DELETE' });
   for (const e of [...eleves, eleveEtranger]) {
+    // Même détour qu'à la purge : l'enrôlement bloque la suppression.
+    const detFin = await call(`/students/${e.id}/detail`);
+    for (const en of detFin.student?.enrollments ?? []) {
+      await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+    }
     await call(`/students/${e.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   }
   await call(`/edt/${coursB.id}`, { method: 'DELETE' });
@@ -497,6 +509,14 @@ async function joursDEcole(appel, { academicYearId, cycle, apres }) {
 
   const restes = ((await call('/classes')).classes ?? []).filter((c) => c.displayName?.includes(MARK));
   check('décor de test retiré', restes.length, 0);
+  // ET LES ÉLÈVES ET LES NIVEAUX. Ne compter que les classes laissait ce
+  // contrôle passer alors que la suppression des élèves échouait en silence —
+  // faute d'avoir retiré l'enrôlement d'abord. Un ménage qui ne vérifie qu'une
+  // partie de ce qu'il a créé n'est pas un ménage, c'est une impression.
+  const elevesRestants = ((await call('/students')).students ?? []).filter((s) => s.firstName?.includes(MARK));
+  check('… élèves du décor compris', elevesRestants.length, 0);
+  const niveauxRestants = ((await call('/levels')).levels ?? []).filter((l) => l.labelFr?.includes(MARK));
+  check('… et niveaux', niveauxRestants.length, 0);
 
   for (const l of [...ok, ...ko]) console.log(l);
   console.log(`\n${ok.length} passées, ${ko.length} échouées`);

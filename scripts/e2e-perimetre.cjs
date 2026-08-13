@@ -65,6 +65,13 @@ const statut = async (p, o) => (await brut(p, o)).status;
   /* ------------------------------------------------------ purge d'entrée -- */
   for (const s of (await call('/students')).students ?? []) {
     if (s.firstName?.includes(MARK)) {
+      // L'enrôlement d'abord : `DELETE /students` refuse tant qu'il existe, et
+      // l'échec était silencieux — les élèves des exécutions passées ne
+      // partaient jamais.
+      const det = await call(`/students/${s.id}/detail`);
+      for (const en of det.student?.enrollments ?? []) {
+        await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+      }
       await call(`/students/${s.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
     }
   }
@@ -330,6 +337,11 @@ const statut = async (p, o) => (await brut(p, o)).status;
 
   for (const id of [compte.id, orphelin.id]) await call(`/users/${id}`, { method: 'DELETE' });
   for (const e of [eleveA, eleveB]) {
+    // Même détour qu'à la purge : l'enrôlement bloque la suppression.
+    const detFin = await call(`/students/${e.id}/detail`);
+    for (const en of detFin.student?.enrollments ?? []) {
+      await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+    }
     await call(`/students/${e.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   }
   for (const c of [classeA, classeB]) await call(`/classes/${c.id}`, { method: 'DELETE' });
@@ -342,6 +354,14 @@ const statut = async (p, o) => (await brut(p, o)).status;
   check('décor de test retiré', restes.length, 0);
   const comptes = ((await call('/users')).users ?? []).filter((u) => u.email?.startsWith('zz-perim'));
   check('comptes de test retirés', comptes.length, 0);
+  // ET LES ÉLÈVES ET LES NIVEAUX. Ne compter que classes et comptes laissait ce
+  // contrôle passer alors que la suppression des élèves échouait en silence —
+  // faute d'avoir retiré l'enrôlement d'abord. Des centaines de fiches
+  // fantômes se sont accumulées ainsi, jusqu'à gonfler l'écran de fin d'année.
+  const eleves = ((await call('/students')).students ?? []).filter((s) => s.firstName?.includes(MARK));
+  check('… élèves du décor compris', eleves.length, 0);
+  const niveaux = ((await call('/levels')).levels ?? []).filter((l) => l.labelFr?.includes(MARK));
+  check('… et niveaux', niveaux.length, 0);
 
   /* ============================================================ verdict == */
 
