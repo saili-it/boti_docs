@@ -304,12 +304,48 @@ export const expenseService = {
    * complete), while `total`/`count` honour the optional `category` filter so
    * the table footer matches exactly the rows being shown.
    */
-  async summary(scope, { category, from, to } = {}) {
+  /**
+   * Le récapitulatif — et il porte SUR CE QUE LE TABLEAU MONTRE.
+   *
+   * Il ne connaissait que la catégorie et les dates. Depuis que l'écran filtre
+   * aussi par rubrique, année, mode, facture et texte libre, un total figé
+   * au-dessus d'une liste rétrécie annonçait un montant que personne n'aurait
+   * pu retrouver en additionnant les lignes. Un chiffre faux en gros
+   * caractères est pire que pas de chiffre du tout.
+   *
+   * `byCategory` reste calculé SANS le filtre de catégorie : ce sont les
+   * quatre tuiles, et elles doivent continuer à montrer les trois autres
+   * catégories même quand on en isole une.
+   */
+  async summary(scope, {
+    category, from, to, rubriqueId, academicYearId, method, invoiceNumber, createdById, q,
+  } = {}) {
     if (category && !isExpenseCategory(category)) throw new BadRequestError('Catégorie inconnue');
     const spentAt = dateRange(from, to);
+    const communs = {
+      schoolId: scope,
+      ...(spentAt ? { spentAt } : {}),
+      ...(rubriqueId
+        ? { OR: [{ rubriqueId }, { rubrique: { parentId: rubriqueId } }] }
+        : {}),
+      ...(academicYearId ? { academicYearId } : {}),
+      ...(method ? { method } : {}),
+      ...(invoiceNumber ? { invoiceNumber: { contains: invoiceNumber, mode: 'insensitive' } } : {}),
+      ...(createdById ? { createdById } : {}),
+      ...(q
+        ? {
+          OR: [
+            { label: { contains: q, mode: 'insensitive' } },
+            { supplier: { contains: q, mode: 'insensitive' } },
+            { rubriqueLabel: { contains: q, mode: 'insensitive' } },
+            { note: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+        : {}),
+    };
     const grouped = await prisma.expense.groupBy({
       by: ['category'],
-      where: { schoolId: scope, ...(spentAt ? { spentAt } : {}) },
+      where: communs,
       _sum: { amount: true },
       _count: { _all: true },
     });

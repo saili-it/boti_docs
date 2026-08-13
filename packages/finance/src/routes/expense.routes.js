@@ -101,12 +101,11 @@ export default async function expenseRoutes(fastify) {
     to: z.string().optional(),
   });
 
-  fastify.get('/expenses/summary', canRead, async (r) => {
-    const q = z
-      .object({ category: category.optional(), from: z.string().optional(), to: z.string().optional() })
-      .parse(r.query);
-    return expenseService.summary(scope(r), q);
-  });
+  // Le récapitulatif accepte LES MÊMES filtres que la liste : le total affiché
+  // doit porter sur les lignes affichées, sans quoi il annonce un montant que
+  // personne ne peut retrouver en additionnant le tableau.
+  fastify.get('/expenses/summary', canRead, async (r) =>
+    expenseService.summary(scope(r), listQuery.parse(r.query)));
   fastify.get('/expenses', canRead, async (r) => ({
     expenses: await expenseService.list(scope(r), listQuery.parse(r.query)),
   }));

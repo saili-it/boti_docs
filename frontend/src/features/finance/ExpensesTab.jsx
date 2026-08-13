@@ -59,10 +59,15 @@ export default function ExpensesTab() {
   const [category, setCategory] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [academicYearId, setAcademicYearId] = useState('');
+  const [rubriqueId, setRubriqueId] = useState('');
+  const [method, setMethod] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [q, setQ] = useState('');
   const [editing, setEditing] = useState(null); // form values or null
   const [confirming, setConfirming] = useState(null); // row pending delete
 
-  const listParams = { category, from, to };
+  const listParams = { category, from, to, academicYearId, rubriqueId, method, invoiceNumber, q };
   const { data: rows, isLoading } = expensesResource.useList(listParams);
   const { data: summary } = useExpenseSummary({ category, from, to });
   const { data: allRubriques } = rubriquesResource.useList();
@@ -74,8 +79,34 @@ export default function ExpensesTab() {
 
   const expenses = rows ?? [];
   const byCategory = summary?.byCategory ?? {};
-  const hasFilter = category || from || to;
-  const reset = () => { setCategory(''); setFrom(''); setTo(''); };
+  const hasFilter = category || from || to || academicYearId || rubriqueId || method || invoiceNumber || q;
+  const reset = () => {
+    setCategory(''); setFrom(''); setTo('');
+    setAcademicYearId(''); setRubriqueId(''); setMethod(''); setInvoiceNumber(''); setQ('');
+  };
+
+  // Les rubriques du sélecteur, RANGÉES : chaque regroupement suivi de ses
+  // sous-rubriques, décalées. Une liste à plat de trente libellés oblige à
+  // savoir lequel contient lequel — or c'est précisément ce qu'on vient
+  // chercher. Filtrer sur un regroupement prend aussi ses sous-rubriques,
+  // le serveur s'en charge.
+  const rubriquesRangees = useMemo(() => {
+    const toutes = allRubriques ?? [];
+    const filtrees = category ? toutes.filter((r) => r.category === category) : toutes;
+    const racines = filtrees.filter((r) => !r.parentId);
+    const sortie = [];
+    for (const r of racines) {
+      sortie.push({ id: r.id, label: r.name, groupe: true });
+      for (const e of filtrees.filter((x) => x.parentId === r.id)) {
+        sortie.push({ id: e.id, label: `   ${e.name}`, groupe: false });
+      }
+    }
+    // Les sous-rubriques dont le parent est filtré : à la fin plutôt que
+    // disparues — elles restent utilisées par des dépenses.
+    const vues = new Set(sortie.map((x) => x.id));
+    for (const r of filtrees) if (!vues.has(r.id)) sortie.push({ id: r.id, label: r.name, groupe: false });
+    return sortie;
+  }, [allRubriques, category]);
 
   const openNew = () => setEditing({ ...EMPTY });
   const openEdit = (r) =>
@@ -150,6 +181,49 @@ export default function ExpensesTab() {
           <div className="space-y-1">
             <Label className="text-xs">Au</Label>
             <Input type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Année scolaire</Label>
+            <Select className="w-40" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
+              <option value="">Toutes</option>
+              {(annees ?? []).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Rubrique</Label>
+            <Select className="w-56" value={rubriqueId} onChange={(e) => setRubriqueId(e.target.value)}>
+              <option value="">Toutes</option>
+              {rubriquesRangees.map((r) => (
+                <option key={r.id} value={r.id}>{r.groupe ? r.label : r.label}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Mode de paiement</Label>
+            <Select className="w-40" value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option value="">Tous</option>
+              {EXPENSE_METHODS.map((m) => (
+                <option key={m} value={m}>{EXPENSE_METHOD_LABEL[m]}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">N° de facture</Label>
+            <Input
+              className="w-36"
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              placeholder="F-2026-114"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Recherche</Label>
+            <Input
+              className="w-52"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Intitulé, prestataire, note…"
+            />
           </div>
           {hasFilter && <Button variant="outline" size="sm" onClick={reset}>Réinitialiser</Button>}
           <div className="ml-auto">
