@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Wallet, Tags, Banknote } from 'lucide-react';
+import { Wallet, Tags, Banknote, Inbox } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import ExpensesTab from './ExpensesTab';
 import ExpenseRubriquesTab from './ExpenseRubriquesTab';
+import ExpenseRequestsTab from './ExpenseRequestsTab';
 
 /**
  * Dépenses — l'argent qui SORT de l'école. Deux onglets : « Dépenses », les
@@ -16,12 +17,17 @@ import ExpenseRubriquesTab from './ExpenseRubriquesTab';
  */
 const TABS = [
   { key: 'depenses', label: 'Dépenses', icon: Wallet, Page: ExpensesTab },
+  // Les DEMANDES entre les dépenses et le paramétrage : c'est un geste
+  // quotidien, pas un réglage. Une demande en attente n'est pas encore une
+  // dépense, et elle a donc son propre onglet plutôt qu'un filtre du premier.
+  { key: 'demandes', label: 'Demandes', icon: Inbox, Page: ExpenseRequestsTab },
   { key: 'rubriques', label: 'Rubriques', icon: Tags, Page: ExpenseRubriquesTab },
 ];
 
 /** Ce que fait l'onglet ouvert — les deux se ressemblent une fois affichés. */
 const SOUS_TITRE = {
   depenses: "Ce que l'école a dépensé : la date, la rubrique, le montant et la pièce.",
+  demandes: 'Les dépenses proposées, en attente d’autorisation. Elles n’entrent dans aucun total avant.',
   rubriques: 'Les libellés proposés à la saisie, rangés sous les quatre catégories de dépense.',
 };
 

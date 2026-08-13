@@ -13,7 +13,10 @@ export { remiseService } from './services/remise.service.js';
 
 // Dépenses (rubriques + transactions) & their fixed catégories
 export { default as expenseRoutes } from './routes/expense.routes.js';
-export { expenseService, expenseRubriqueService, expenseDocumentService } from './services/expense.service.js';
+export {
+  expenseService, expenseRubriqueService, expenseDocumentService,
+  EXPENSE_STATES, EXPENSE_STATE_LABEL,
+} from './services/expense.service.js';
 export {
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_CODES,

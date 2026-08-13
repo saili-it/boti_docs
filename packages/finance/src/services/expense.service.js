@@ -9,6 +9,22 @@ import {
 } from '@boti/core';
 import { isExpenseCategory } from '../constants/expense-categories.js';
 
+/**
+ * Les états d'une dépense. En CODE, jamais en enum Prisma : une école qui
+ * invente « en révision » ne doit pas attendre une migration.
+ *
+ *   pending   proposée, en attente d'autorisation — NE COMPTE DANS AUCUN TOTAL
+ *   approved  autorisée, ou saisie directement par la finance
+ *   refused   refusée, avec son motif. Conservée : un refus est une
+ *             information, et le supprimer effacerait la demande ET la raison
+ */
+export const EXPENSE_STATES = Object.freeze(['pending', 'approved', 'refused']);
+export const EXPENSE_STATE_LABEL = Object.freeze({
+  pending: 'En attente',
+  approved: 'Autorisée',
+  refused: 'Refusée',
+});
+
 /* ---------------------------------------------------- Rubriques (labels) --- */
 // Free-text expense types the école defines under a fixed catégorie.
 export const expenseRubriqueService = {
@@ -178,7 +194,7 @@ export const expenseService = {
    */
   async list(scope, {
     category, rubriqueId, from, to,
-    academicYearId, method, invoiceNumber, createdById, q,
+    academicYearId, method, invoiceNumber, createdById, q, state,
   } = {}) {
     if (category && !isExpenseCategory(category)) throw new BadRequestError('Catégorie inconnue');
     const spentAt = dateRange(from, to);
@@ -198,6 +214,12 @@ export const expenseService = {
         ...(method ? { method } : {}),
         ...(invoiceNumber ? { invoiceNumber: { contains: invoiceNumber, mode: 'insensitive' } } : {}),
         ...(createdById ? { createdById } : {}),
+        // MÊME DÉFAUT QUE LE RÉCAPITULATIF : seules les dépenses AUTORISÉES.
+        // Sans ça, la liste montrerait une demande en attente que le total
+        // ignore — et le tableau annoncerait une somme qu'on ne retrouve pas
+        // en additionnant ses lignes. La file des demandes demande son état
+        // explicitement, et l'obtient.
+        state: state ?? 'approved',
         ...(q
           ? {
             OR: [
@@ -263,6 +285,59 @@ export const expenseService = {
     return this.getById(scope, cree.id);
   },
 
+  /**
+   * Une DEMANDE : la même dépense, mais qui attend d'être autorisée.
+   *
+   * Le seul écart avec `create` est l'état de départ. Une méthode distincte
+   * plutôt qu'un drapeau dans le corps de la requête : `state` deviendrait
+   * alors un champ que le client choisit, et un comptable pourrait poster
+   * `state: 'approved'` en contournant l'autorisation qu'on vient d'exiger.
+   */
+  async request(scope, data, auteur = {}) {
+    const cree = await this.create(scope, data, auteur);
+    await prisma.expense.update({
+      where: { id: cree.id },
+      data: { state: 'pending', decidedById: null, decidedByLabel: null, decidedAt: null, decisionNote: null },
+    });
+    return this.getById(scope, cree.id);
+  },
+
+  /**
+   * Trancher une demande — autoriser ou refuser.
+   *
+   * Le DROIT se vérifie dans la route (`finance:validate`) : le service ne
+   * connaît pas l'auteur de la requête. Ce qu'il tient, lui, c'est qu'on ne
+   * tranche QUE ce qui attend : re-autoriser une dépense déjà autorisée
+   * réécrirait sa décision et son auteur, et effacerait qui l'avait signée.
+   */
+  async decide(scope, id, { state, note } = {}, auteur = {}) {
+    const dep = await this.getById(scope, id);
+    if (!['approved', 'refused'].includes(state)) {
+      throw new BadRequestError('Décision invalide : autoriser ou refuser');
+    }
+    if (dep.state !== 'pending') {
+      throw new ConflictError(
+        dep.state === 'approved'
+          ? 'Cette dépense est déjà autorisée'
+          : 'Cette demande a déjà été refusée'
+      );
+    }
+    if (state === 'refused' && !String(note ?? '').trim()) {
+      throw new BadRequestError('Un motif est requis pour refuser une demande');
+    }
+    await prisma.expense.update({
+      where: { id },
+      data: {
+        state,
+        decidedById: auteur.userId ?? null,
+        decidedByLabel: auteur.userLabel ?? null,
+        decidedAt: new Date(),
+        decisionNote: String(note ?? '').trim() || null,
+      },
+    });
+    return this.getById(scope, id);
+  },
+
   async update(scope, id, data) {
     const current = await this.getById(scope, id);
     const category = data.category ?? current.category;
@@ -318,12 +393,17 @@ export const expenseService = {
    * catégories même quand on en isole une.
    */
   async summary(scope, {
-    category, from, to, rubriqueId, academicYearId, method, invoiceNumber, createdById, q,
+    category, from, to, rubriqueId, academicYearId, method, invoiceNumber, createdById, q, state,
   } = {}) {
     if (category && !isExpenseCategory(category)) throw new BadRequestError('Catégorie inconnue');
     const spentAt = dateRange(from, to);
     const communs = {
       schoolId: scope,
+      // SEULES LES DÉPENSES AUTORISÉES COMPTENT. Une demande en attente n'a
+      // pas encore coûté un dirham ; l'inclure ferait annoncer une charge qui
+      // peut être refusée. Un état explicitement demandé l'emporte — la file
+      // des demandes veut, elle, son propre total.
+      state: state ?? 'approved',
       ...(spentAt ? { spentAt } : {}),
       ...(rubriqueId
         ? { OR: [{ rubriqueId }, { rubrique: { parentId: rubriqueId } }] }

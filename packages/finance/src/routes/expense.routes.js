@@ -95,6 +95,7 @@ export default async function expenseRoutes(fastify) {
     invoiceNumber: z.string().max(80).optional(),
     createdById: z.string().min(1).optional(),
     q: z.string().max(120).optional(),
+    state: z.enum(['pending', 'approved', 'refused']).optional(),
     category: category.optional(),
     rubriqueId: z.string().min(1).optional(),
     from: z.string().optional(),
@@ -121,6 +122,35 @@ export default async function expenseRoutes(fastify) {
     await expenseService.remove(scope(r), r.params.id);
     return reply.code(204).send();
   });
+
+  // ---- Demandes de dépense --------------------------------------------------
+  //
+  // PROPOSER et AUTORISER sont deux droits distincts, et ils l'étaient déjà :
+  //   finance:write     comptable, assistant financier, resp. financier
+  //   finance:validate  direction, resp. financier
+  // Le comptable propose, la direction autorise. Aucun droit inventé.
+
+  const canDecide = { preHandler: [fastify.authenticate, fastify.authorize('finance:validate')] };
+
+  /** Proposer une dépense — elle naît « en attente ». */
+  fastify.post('/expense-requests', canWrite, async (r, reply) =>
+    reply.code(201).send({
+      expense: await expenseService.request(
+        scope(r), expenseBody.parse(r.body), { userId: r.user?.sub, userLabel: r.userLabel }
+      ),
+    }));
+
+  /** Trancher : autoriser ou refuser, avec motif obligatoire au refus. */
+  fastify.put('/expense-requests/:id/decision', canDecide, async (r) => ({
+    expense: await expenseService.decide(
+      scope(r), r.params.id,
+      z.object({
+        state: z.enum(['approved', 'refused']),
+        note: z.string().max(500).optional().nullable(),
+      }).parse(r.body),
+      { userId: r.user?.sub, userLabel: r.userLabel }
+    ),
+  }));
 
   // ---- Pièces jointes d'une dépense ----------------------------------------
 

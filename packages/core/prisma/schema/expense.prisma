@@ -112,6 +112,29 @@ model Expense {
   createdById    String?
   createdByLabel String?
 
+  /// L'ÉTAT : `pending` | `approved` | `refused`.
+  ///
+  /// UNE DEMANDE ET UNE DÉPENSE SONT LE MÊME ENREGISTREMENT. Le comptable
+  /// propose « Nettoyage des vitres, 800 DH » ; la direction autorise ; la
+  /// ligne devient une dépense. Deux tables auraient dupliqué douze champs et
+  /// obligé à les recopier à l'approbation — avec la divergence qui vient
+  /// toujours d'une recopie.
+  ///
+  /// `approved` PAR DÉFAUT : la finance qui saisit directement une dépense
+  /// déjà payée ne demande l'autorisation de personne. Seule la demande naît
+  /// `pending`.
+  ///
+  /// CE QUI N'EST PAS APPROUVÉ NE COMPTE PAS. Une demande en attente ne doit
+  /// figurer dans aucun total — elle n'a pas encore coûté un dirham, et
+  /// l'inclure ferait annoncer une charge qui pourrait être refusée.
+  state String @default("approved")
+
+  /// La décision : qui, quand, et pourquoi si c'est un refus.
+  decidedById    String?
+  decidedByLabel String?
+  decidedAt      DateTime?
+  decisionNote   String?
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -122,6 +145,8 @@ model Expense {
   @@index([schoolId, category])
   @@index([schoolId, spentAt])
   @@index([schoolId, academicYearId])
+  // La file des demandes : les `pending` de l école, les plus récentes en tête.
+  @@index([schoolId, state, createdAt])
   @@map("expenses")
 }
 
