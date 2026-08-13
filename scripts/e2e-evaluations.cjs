@@ -61,6 +61,13 @@ const iso = (d) => d.toISOString().slice(0, 10);
   }
   for (const st of (await call('/students')).students ?? []) {
     if (st.firstName?.includes(MARK)) {
+      // L'enrôlement d'abord, sinon la suppression est refusée — même raison
+      // qu'au ménage de sortie. Les restes des exécutions passées, eux, ne
+      // partaient jamais.
+      const det = await call(`/students/${st.id}/detail`);
+      for (const en of det.student?.enrollments ?? []) {
+        await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+      }
       await call(`/students/${st.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'purge' }) });
     }
   }
@@ -607,7 +614,16 @@ const iso = (d) => d.toISOString().slice(0, 10);
   await call('/evaluations/regle', {
     method: 'PUT', body: JSON.stringify({ maxParJour: null, maxParSemaine: null }),
   });
+  // L'ENRÔLEMENT D'ABORD. `DELETE /students` refuse tant qu'un enrôlement
+  // existe — un élève scolarisé ne s'efface pas d'un clic, et c'est voulu. Sans
+  // ce détour la suppression échouait EN SILENCE : huit élèves restaient en base
+  // après chaque exécution, et le contrôle de ménage ci-dessous ne comptait que
+  // les évaluations, donc il ne voyait rien.
   for (const el of eleves) {
+    const det = await call(`/students/${el.id}/detail`);
+    for (const en of det.student?.enrollments ?? []) {
+      await call(`/enrollments/${en.id}`, { method: 'DELETE' });
+    }
     await call(`/students/${el.id}`, { method: 'DELETE', body: JSON.stringify({ reason: 'ménage e2e' }) });
   }
   await call(`/classes/${classe.id}`, { method: 'DELETE' });
@@ -624,6 +640,12 @@ const iso = (d) => d.toISOString().slice(0, 10);
   const restes = ((await call(`/evaluations?academicYearId=${year.id}`)).evaluations ?? [])
     .filter((e) => e.title?.includes(MARK));
   check('décor de test retiré', restes.length, 0);
+  // ET LES ÉLÈVES AUSSI. Ne compter que les évaluations laissait ce contrôle
+  // passer alors que huit élèves survivaient : un ménage qui ne vérifie qu'une
+  // partie de ce qu'il a créé n'est pas un ménage, c'est une impression.
+  const elevesRestants = ((await call('/students')).students ?? [])
+    .filter((s) => s.firstName?.includes(MARK));
+  check('… élèves du décor compris', elevesRestants.length, 0);
 
   for (const l of [...ok, ...ko]) console.log(l);
   console.log(`\n${ok.length} passées, ${ko.length} échouées`);

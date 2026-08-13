@@ -18,6 +18,26 @@ model EndOfYearDecision {
   // For passed/repeat: the réinscription this produced (if any).
   inscriptionId String? @unique
   decidedAt  DateTime?
+
+  // DÉROGATION — un départ autorisé alors que l'année n'était PAS soldée.
+  //
+  // Laisser partir un débiteur, c'est abandonner une créance : le geste le plus
+  // lourd du module finance, et le seul de cet écran qui coûte de l'argent à
+  // l'école. Il demande `finance:avoir`, un motif, et il laisse une trace —
+  // sinon la dette disparaît sans que personne n'ait rien signé.
+  //
+  // `derogationMontant` est FIGÉ à l'instant de la décision : recalculer ce
+  // solde plus tard le trouverait à zéro (la facture aura été soldée par un
+  // avoir, ou l'inscription supprimée) et la trace dirait « autorisé pour
+  // 0 DH » — exactement l'information qu'on cherchait à conserver.
+  derogationMotif   String?
+  derogationMontant Decimal? @db.Decimal(10, 2)
+  derogationById    String?
+  // Le nom est RECOPIÉ, comme sur les feuilles d'appel : la trace doit rester
+  // lisible après le départ de la personne qui a signé.
+  derogationByLabel String?
+  derogationAt      DateTime?
+
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

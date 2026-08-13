@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import {
   Check, X, ArrowRight, RotateCw, LogOut, Clock, CalendarCheck, Users, AlertTriangle,
-  Inbox, ListChecks, Info,
+  Inbox, ListChecks, Info, Wallet,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -16,11 +17,19 @@ import { cn } from '@/lib/utils';
 import { inscriptionsResource, levelsResource, academicYearsResource } from '@/lib/resources';
 import {
   useEoyBoard, useEoyDecide, useEoyStartDepart, useEoyReset,
-  useExitChecklist, useSetExitDoc, useConfirmDepart,
+  useExitChecklist, useSetExitDoc, useConfirmDepart, useEtatDepart,
 } from './end-of-year.api';
 import { useValidateInscription, useRejectInscription } from './schooling.api';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
+
+/**
+ * Les montants s'écrivent ici comme au journal financier : cet écran décide
+ * désormais d'argent, et deux écritures du même dirham feraient douter du
+ * chiffre.
+ */
+const fmtDH = (n) =>
+  `${(Number(n) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DH`;
 
 /**
  * Gestion de fin d'année — le tableau de décision.
@@ -103,6 +112,14 @@ function BoardSection({ levels, years, canWrite }) {
   // l'effet en boucle pendant le chargement.
   const rows = useMemo(() => boardQ.data?.rows ?? [], [boardQ.data]);
   const summary = boardQ.data?.summary;
+  // Les niveaux qui ont une grille tarifaire. Un niveau cible SANS grille
+  // produit une réinscription au panier vide, donc une facture à 0 DH — et
+  // comme une facture à zéro est une facture valide, plus rien ne le
+  // signalerait ensuite. On le dit ICI, au moment de choisir le niveau.
+  const niveauxTarifes = useMemo(
+    () => new Set(boardQ.data?.niveauxTarifes ?? []),
+    [boardQ.data]
+  );
 
   // Seed target levels (passed → suggested next) once the board loads.
   useEffect(() => {
@@ -186,6 +203,17 @@ function BoardSection({ levels, years, canWrite }) {
                     : <><strong className="text-base tabular-nums">{summary.pending}</strong> élève
                       {summary.pending > 1 ? 's' : ''} sans décision sur {summary.total}</>}
               </p>
+              {/* L'ARGENT, annoncé d'emblée : un élève non soldé ne peut pas
+                  partir, et le découvrir dossier par dossier ferait perdre une
+                  matinée. Le chiffre dit tout de suite si la campagne va coincer. */}
+              {summary?.nonSoldes > 0 && (
+                <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold">
+                  <Wallet className="h-3.5 w-3.5" />
+                  {summary.nonSoldes} élève{summary.nonSoldes > 1 ? 's' : ''} non soldé
+                  {summary.nonSoldes > 1 ? 's' : ''} — {fmtDH(summary.resteDu)} à encaisser
+                  <span className="opacity-75">· leur départ sera bloqué</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -275,6 +303,7 @@ function BoardSection({ levels, years, canWrite }) {
                   <TableHead>Élève</TableHead>
                   <TableHead>Niveau actuel</TableHead>
                   <TableHead>Niveau cible (si passe)</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Reste dû</TableHead>
                   <TableHead>Décision</TableHead>
                   {canWrite && <TableHead className="text-right">Actions</TableHead>}
                 </TableRow>
@@ -307,6 +336,40 @@ function BoardSection({ levels, years, canWrite }) {
                           <option value="">Sélectionner…</option>
                           {(levels || []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
                         </Select>
+                        {targets[r.studentId] && !niveauxTarifes.has(targets[r.studentId]) && (
+                          <p className="mt-1 flex items-start gap-1 text-[11px] font-semibold text-amber-700">
+                            <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+                            Ce niveau n’a aucun service obligatoire tarifé : la réinscription
+                            partira à la finance sans rien à facturer.
+                          </p>
+                        )}
+                      </TableCell>
+                      {/* LE SOLDE, sur la ligne : c'est lui qui décide si le
+                          départ passera. Le lire ici évite d'ouvrir un dossier
+                          pour apprendre qu'il est bloqué. Un élève soldé porte
+                          un tiret discret — seul l'impayé doit sauter aux yeux. */}
+                      <TableCell className="whitespace-nowrap text-right">
+                        {r.solde > 0.005 ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white"
+                            title={
+                              r.echeancesDues
+                                ? `${r.echeancesDues} échéance(s) non réglée(s)`
+                                : "Facture d'inscription non soldée"
+                            }
+                          >
+                            <Wallet className="h-3 w-3" /> {fmtDH(r.solde)}
+                          </span>
+                        ) : r.derogation ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white"
+                            title={`Parti avec ${fmtDH(r.derogation.montant)} d'impayé — ${r.derogation.motif} (${r.derogation.par ?? 'inconnu'})`}
+                          >
+                            <AlertTriangle className="h-3 w-3" /> dérogation
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <span
@@ -364,9 +427,12 @@ function BoardSection({ levels, years, canWrite }) {
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           <strong>Passe</strong> (niveau suivant) et <strong>Redouble</strong> (même niveau) créent
-          une réinscription qui attend dans la file ci-dessous — l'élève n'est réinscrit qu'une fois
-          celle-ci validée. <strong>Départ</strong> ouvre les documents de sortie, puis archive
-          l'élève. <strong>En attente</strong> ne déclenche rien et reste toujours réversible.
+          une réinscription qui part à la finance avec les services obligatoires du{' '}
+          <strong>niveau cible</strong> ; elle attend dans la file ci-dessous, et l'élève n'est
+          réinscrit qu'une fois validée et facturée. <strong>Départ</strong> demande les documents
+          de sortie <em>et</em> une année soldée : un impayé bloque l'archivage, et seul un compte
+          autorisé à émettre un avoir peut passer outre, en motivant.{' '}
+          <strong>En attente</strong> ne déclenche rien et reste toujours réversible.
         </span>
       </p>
 
@@ -394,7 +460,13 @@ function BoardSection({ levels, years, canWrite }) {
 function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) {
   const [motif, setMotif] = useState(student.motif ?? '');
   const [decisionId, setDecisionId] = useState(student.decision === 'departed' ? student.decisionId : null);
+  // La dérogation : cochée puis motivée. Deux états et non un seul, pour que
+  // décocher n'efface pas un motif déjà écrit — on recoche souvent après avoir
+  // vérifié le montant dans un autre onglet.
+  const [deroge, setDeroge] = useState(false);
+  const [motifDerogation, setMotifDerogation] = useState('');
   const checklistQ = useExitChecklist(decisionId);
+  const etatQ = useEtatDepart(decisionId);
   const setDoc = useSetExitDoc(decisionId);
   const confirm = useConfirmDepart();
 
@@ -409,14 +481,33 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
   };
 
   const finalize = () => {
-    confirm.mutate(decisionId, {
-      onSuccess: () => { toast.success('Départ confirmé — élève archivé'); onChanged?.(); onClose(); },
-      onError: (e) => toast.error(e.message || 'Échec'),
-    });
+    confirm.mutate(
+      { decisionId, derogation: deroge && motifDerogation.trim() ? { motif: motifDerogation.trim() } : null },
+      {
+        onSuccess: (res) => {
+          toast.success(
+            res?.derogation
+              ? `Départ autorisé malgré ${fmtDH(res.derogation.montant)} d’impayé — la dérogation est tracée`
+              : 'Départ confirmé — élève archivé'
+          );
+          onChanged?.(); onClose();
+        },
+        onError: (e) => toast.error(e.message || 'Échec'),
+      }
+    );
   };
 
   const checklist = checklistQ.data ?? [];
   const remis = checklist.filter((c) => c.handedOver).length;
+
+  // Ce que le serveur dit du blocage. On ne recalcule RIEN ici : la règle vit
+  // dans `@boti/core/depart` et c'est elle qui répond, pour que le bouton grisé
+  // et le refus de la route ne puissent pas se contredire.
+  const etat = etatQ.data;
+  const refus = etat?.refus ?? null;
+  const impaye = refus?.motif === 'impaye';
+  const peutDeroger = Boolean(etat?.canDeroger);
+  const bloque = Boolean(refus) && !(impaye && peutDeroger && deroge && motifDerogation.trim().length >= 10);
 
   return (
     <Dialog open onClose={onClose} className="max-w-lg">
@@ -486,6 +577,87 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
                 ))}
               </div>
             )}
+
+            {/* LE SOLDE. Deuxième verrou, de nature différente des documents :
+                un document manquant se remet, une créance s'abandonne. */}
+            {impaye && (
+              <div className="space-y-3 rounded-xl border-2 border-red-300 bg-red-50 p-3">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-red-900">
+                      {fmtDH(refus.montant)} restent dus sur l’année qui se termine
+                    </p>
+                    <p className="text-xs text-red-800">
+                      {refus.echeancesDues > 0
+                        ? `${refus.echeancesDues} échéance${refus.echeancesDues > 1 ? 's' : ''} non réglée${refus.echeancesDues > 1 ? 's' : ''}.`
+                        : 'Facture d’inscription non soldée.'}
+                      {' '}Un règlement remis mais pas encore constaté en banque compte comme payé.
+                    </p>
+                    <Link
+                      to={`/finance/encaissements?q=${encodeURIComponent(student.lastName ?? '')}`}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+                    >
+                      Régler la situation <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+
+                {/* La dérogation n'existe QUE pour qui peut abandonner une
+                    créance. Sans le droit, le bloc n'apparaît pas : proposer un
+                    geste qu'on ne peut pas faire n'aide personne. */}
+                {peutDeroger ? (
+                  <div className="rounded-lg border border-red-300 bg-white p-3">
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4"
+                        checked={deroge}
+                        onChange={(e) => setDeroge(e.target.checked)}
+                      />
+                      <span>
+                        <strong>Laisser partir malgré l’impayé.</strong>{' '}
+                        <span className="text-muted-foreground">
+                          La créance est abandonnée : elle ne sera plus réclamée. Le montant, votre
+                          nom et la date restent inscrits sur le dossier.
+                        </span>
+                      </span>
+                    </label>
+                    {deroge && (
+                      <div className="mt-2.5 space-y-1">
+                        <Label className="text-xs">Motif — obligatoire</Label>
+                        <Input
+                          className="h-11"
+                          value={motifDerogation}
+                          onChange={(e) => setMotifDerogation(e.target.value)}
+                          placeholder="Famille partie à l’étranger, dette abandonnée en conseil…"
+                          autoFocus
+                        />
+                        {motifDerogation.trim().length > 0 && motifDerogation.trim().length < 10 && (
+                          <p className="text-[11px] text-red-700">
+                            Une phrase, pas un mot : c’est ce qu’on relira dans six mois.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-red-200 bg-white p-2.5 text-xs text-muted-foreground">
+                    Seul un compte autorisé à <strong>émettre un avoir</strong> peut laisser partir un
+                    élève non soldé — abandonner une créance est une décision comptable.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Un refus qui n'est ni l'impayé ni les documents déjà listés
+                au-dessus : on le dit quand même plutôt que de griser en silence. */}
+            {refus && !impaye && refus.motif !== 'documents-manquants' && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{refus.label}</span>
+              </p>
+            )}
           </>
         )}
       </div>
@@ -495,8 +667,14 @@ function DepartDialog({ student, fromYearId, startDepart, onClose, onChanged }) 
         {!decisionId ? (
           <Button disabled={startDepart.isPending} onClick={begin}><LogOut className="h-4 w-4" /> Marquer départ</Button>
         ) : (
-          <Button variant="destructive" disabled={confirm.isPending} onClick={finalize}>
-            <Check className="h-4 w-4" /> Confirmer &amp; archiver
+          <Button
+            variant="destructive"
+            disabled={confirm.isPending || etatQ.isLoading || bloque}
+            title={bloque ? refus?.label : undefined}
+            onClick={finalize}
+          >
+            <Check className="h-4 w-4" />
+            {deroge && impaye ? 'Confirmer la dérogation & archiver' : 'Confirmer & archiver'}
           </Button>
         )}
       </DialogFooter>

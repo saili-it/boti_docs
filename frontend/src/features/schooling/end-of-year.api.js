@@ -63,11 +63,35 @@ export function useSetExitDoc(decisionId) {
   });
 }
 
-/** Confirm départ → archive the student. */
+/**
+ * Ce qui retient encore ce départ : documents non remis, solde impayé — et si
+ * le compte peut passer outre.
+ *
+ * Le serveur répond avec la MÊME fonction pure que celle qui refusera
+ * (`@boti/core/depart`). L'écran n'a donc pas à deviner la règle : il affiche
+ * le refus qu'on lui rend.
+ */
+export function useEtatDepart(decisionId) {
+  return useQuery({
+    queryKey: ['/end-of-year/etat-depart', decisionId],
+    enabled: Boolean(decisionId),
+    queryFn: () => api.get(`/end-of-year/decisions/${decisionId}/etat-depart`),
+  });
+}
+
+/** Confirm départ → archive the student. `derogation` uniquement si non soldé. */
 export function useConfirmDepart() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (decisionId) => api.put(`/end-of-year/decisions/${decisionId}/confirm-depart`),
-    onSuccess: () => { invalidateBoard(qc); qc.invalidateQueries({ queryKey: ['/students'] }); },
+    mutationFn: ({ decisionId, derogation = null }) =>
+      api.put(
+        `/end-of-year/decisions/${decisionId}/confirm-depart`,
+        derogation ? { derogation } : undefined
+      ),
+    onSuccess: (_r, v) => {
+      invalidateBoard(qc);
+      qc.invalidateQueries({ queryKey: ['/students'] });
+      qc.invalidateQueries({ queryKey: ['/end-of-year/etat-depart', v?.decisionId] });
+    },
   });
 }

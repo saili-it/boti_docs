@@ -18,7 +18,8 @@
     "./edt": "./src/edt/index.js",
     "./perimetre": "./src/perimetre/index.js",
     "./appel": "./src/appel/index.js",
-    "./evaluation": "./src/evaluation/index.js"
+    "./evaluation": "./src/evaluation/index.js",
+    "./depart": "./src/depart/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"

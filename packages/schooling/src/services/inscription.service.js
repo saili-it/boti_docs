@@ -407,8 +407,13 @@ export const inscriptionService = {
  * Resolve a service selection for a niveau: every obligatoire service for the
  * niveau (from the grille) is included automatically; the chosen optionnels are
  * added if they belong to the niveau's grille. Returns [{ serviceId, obligatoire }].
+ *
+ * EXPORTÉE parce que la réinscription de fin d'année en a besoin aussi : une
+ * décision « passe » doit partir à la finance avec le panier de son niveau
+ * CIBLE. Elle ne le faisait pas, et les dossiers arrivaient vides. Une seconde
+ * copie de cette résolution aurait fini par diverger de la grille tarifaire.
  */
-async function resolveServiceSelection(scope, levelId, chosenIds, client = prisma) {
+export async function resolveServiceSelection(scope, levelId, chosenIds, client = prisma) {
   const tarifs = await client.grilleTarif.findMany({
     where: { schoolId: scope, levelId },
     select: { serviceId: true, obligatoire: true },

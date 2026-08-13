@@ -66,3 +66,13 @@ export {
   setRemisesSchema,
   encaissementsQuery,
 } from './schemas/billing.schema.js';
+
+// L'arithmétique du solde, partagée hors du module finance.
+//
+// `stillOwed` déduit le payé, les avoirs ET les règlements remis mais pas
+// encore constatés en banque : c'est « ce qu'il reste vraiment à réclamer ».
+// La gestion de fin d'année s'en sert pour refuser le départ d'un élève non
+// soldé. Recopier ce calcul ailleurs le ferait diverger le jour où un
+// quatrième terme s'ajoute — et deux réponses au « combien doit-il ? » est
+// pire qu'aucune.
+export { stillOwed } from './services/caches.js';
