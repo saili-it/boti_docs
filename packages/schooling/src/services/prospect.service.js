@@ -1,5 +1,6 @@
 import { prisma, NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '@boti/core';
 import { testAttemptService } from './test-attempt.service.js';
+import { resolveServiceSelection } from './inscription.service.js';
 import { INSCRIPTION_STATUS, INSCRIPTION_TYPE } from '../schemas/inscription.schema.js';
 
 const LIST_INCLUDE = {
@@ -299,6 +300,28 @@ export const prospectService = {
             contactEmail: prospect.email ?? null,
           },
         });
+        // LE PANIER DU NIVEAU VISÉ.
+        //
+        // Sans ces lignes, le dossier arrivait à la finance VIDE et la facture
+        // générée valait 0 DH — sans que rien ne le signale, puisqu'une facture
+        // à zéro est une facture valide. Exactement le trou déjà corrigé sur
+        // les réinscriptions de fin d'année : deux chemins mènent à une
+        // inscription, et un seul remplissait le panier.
+        //
+        // Les OBLIGATOIRES seulement : cantine et transport sont un choix de la
+        // famille, que la finance ajoutera en validant. Les inventer ici les
+        // facturerait à qui n'en veut pas.
+        const lignes = await resolveServiceSelection(scope, s.levelId, [], tx);
+        if (lignes.length) {
+          await tx.inscriptionService.createMany({
+            data: lignes.map((l) => ({
+              inscriptionId: inscription.id,
+              serviceId: l.serviceId,
+              obligatoire: l.obligatoire,
+            })),
+          });
+        }
+
         await tx.prospectStudent.update({
           where: { id: s.id },
           data: { inscriptionId: inscription.id },
