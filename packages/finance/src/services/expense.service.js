@@ -1,6 +1,7 @@
 import {
   prisma,
   putObject,
+  removeObject,
   NotFoundError,
   ForbiddenError,
   ConflictError,
@@ -175,47 +176,91 @@ export const expenseService = {
    * List recorded expenses, most recent first. Optional filters: category,
    * rubriqueId, and a [from, to] date window on spentAt.
    */
-  async list(scope, { category, rubriqueId, from, to } = {}) {
+  async list(scope, {
+    category, rubriqueId, from, to,
+    academicYearId, method, invoiceNumber, createdById, q,
+  } = {}) {
     if (category && !isExpenseCategory(category)) throw new BadRequestError('Catégorie inconnue');
     const spentAt = dateRange(from, to);
-    return prisma.expense.findMany({
+    const rows = await prisma.expense.findMany({
       where: {
         schoolId: scope,
         ...(category ? { category } : {}),
-        ...(rubriqueId ? { rubriqueId } : {}),
+        // La rubrique filtrée est un REGROUPEMENT : on prend aussi ses
+        // sous-rubriques. Filtrer sur « Salaires et compensations » et n'obtenir
+        // que les dépenses saisies sur le groupe lui-même — jamais celles de
+        // « avance sur salaire » — donnerait un total faux sans le dire.
+        ...(rubriqueId
+          ? { OR: [{ rubriqueId }, { rubrique: { parentId: rubriqueId } }] }
+          : {}),
         ...(spentAt ? { spentAt } : {}),
+        ...(academicYearId ? { academicYearId } : {}),
+        ...(method ? { method } : {}),
+        ...(invoiceNumber ? { invoiceNumber: { contains: invoiceNumber, mode: 'insensitive' } } : {}),
+        ...(createdById ? { createdById } : {}),
+        ...(q
+          ? {
+            OR: [
+              { label: { contains: q, mode: 'insensitive' } },
+              { supplier: { contains: q, mode: 'insensitive' } },
+              { rubriqueLabel: { contains: q, mode: 'insensitive' } },
+              { note: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+          : {}),
       },
-      orderBy: { spentAt: 'desc' },
-      include: { rubrique: { select: { id: true, name: true } } },
+      // L'`id` départage : deux dépenses du même jour sortiraient sinon dans un
+      // ordre qui change d'une requête à l'autre, et deux pages consécutives
+      // partageraient des lignes.
+      orderBy: [{ spentAt: 'desc' }, { id: 'desc' }],
+      include: {
+        rubrique: { select: { id: true, name: true, color: true, icon: true, parentId: true,
+          parent: { select: { id: true, name: true, color: true, icon: true } } } },
+        academicYear: { select: { id: true, label: true } },
+        _count: { select: { documents: true } },
+      },
     });
+    return rows;
   },
 
   async getById(scope, id) {
     const row = await prisma.expense.findUnique({
       where: { id },
-      include: { rubrique: { select: { id: true, name: true } } },
+      include: {
+        rubrique: { select: { id: true, name: true, color: true, icon: true, parentId: true,
+          parent: { select: { id: true, name: true, color: true, icon: true } } } },
+        academicYear: { select: { id: true, label: true } },
+        documents: { orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }] },
+      },
     });
     if (!row) throw new NotFoundError('Dépense introuvable');
     if (row.schoolId !== scope) throw new ForbiddenError('La dépense appartient à un autre établissement');
     return row;
   },
 
-  async create(scope, data) {
+  async create(scope, data, auteur = {}) {
     const { rubriqueId, rubriqueLabel } = await resolveRubrique(scope, data.category, data.rubriqueId);
-    return prisma.expense.create({
+    const cree = await prisma.expense.create({
       data: {
         schoolId: scope,
         category: data.category,
         rubriqueId,
         rubriqueLabel,
+        label: data.label?.trim() || rubriqueLabel || 'Dépense',
+        supplier: data.supplier ?? null,
+        invoiceNumber: data.invoiceNumber ?? null,
+        academicYearId: data.academicYearId ?? null,
         amount: Math.max(0, Number(data.amount) || 0),
         spentAt: data.spentAt ? new Date(data.spentAt) : undefined,
         method: data.method ?? 'cash',
         reference: data.reference ?? null,
         note: data.note ?? null,
+        // Qui a saisi — recopié, pour rester lisible après son départ.
+        createdById: auteur.userId ?? null,
+        createdByLabel: auteur.userLabel ?? null,
       },
-      include: { rubrique: { select: { id: true, name: true } } },
     });
+    return this.getById(scope, cree.id);
   },
 
   async update(scope, id, data) {
@@ -305,3 +350,72 @@ async function resolveRubrique(scope, category, rubriqueId) {
   if (r.category !== category) throw new BadRequestError("La rubrique n'appartient pas à cette catégorie");
   return { rubriqueId: r.id, rubriqueLabel: r.name };
 }
+
+/* ------------------------------------------ Pièces jointes d'une dépense --- */
+
+/**
+ * Les justificatifs : facture scannée, bon de commande, reçu.
+ *
+ * Dépôt LIBRE, comme le dossier d'un employé — un libellé saisi au moment de
+ * déposer, rien de déclaré obligatoire. Une dépense sans pièce n'est pas
+ * refusée : beaucoup n'en ont pas, et bloquer la saisie sur un scan à trouver
+ * ferait renoncer à enregistrer la dépense, ce qui est bien pire.
+ */
+export const expenseDocumentService = {
+  async list(scope, expenseId) {
+    await expenseService.getById(scope, expenseId);
+    return prisma.expenseDocument.findMany({
+      where: { expenseId },
+      orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
+    });
+  },
+
+  async add(scope, expenseId, { label, fileName, contentType, buffer }, auteur = {}) {
+    await expenseService.getById(scope, expenseId);
+    const intitule = String(label ?? '').trim() || fileName || 'Justificatif';
+    if (!buffer?.length) throw new BadRequestError('Aucun fichier téléversé');
+    if (buffer.length > 15 * 1024 * 1024) {
+      throw new BadRequestError('Fichier trop lourd — 15 Mo au maximum');
+    }
+
+    // La clé porte l'identifiant de la PIÈCE, jamais son libellé : deux
+    // « Facture » doivent coexister, et un renommage ne doit pas laisser un
+    // objet introuvable derrière lui.
+    const id = `edoc${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    const objectKey = `expenses/${expenseId}/documents/${id}`;
+    await putObject(objectKey, buffer, buffer.length, {
+      'Content-Type': contentType || 'application/octet-stream',
+    });
+
+    return prisma.expenseDocument.create({
+      data: {
+        id, schoolId: scope, expenseId, label: intitule, objectKey,
+        fileName: fileName || intitule, contentType: contentType || null, size: buffer.length,
+        uploadedById: auteur.userId ?? null, uploadedByLabel: auteur.userLabel ?? null,
+      },
+    });
+  },
+
+  async getForServe(scope, id) {
+    const doc = await prisma.expenseDocument.findUnique({ where: { id } });
+    if (!doc) throw new NotFoundError('Pièce introuvable');
+    if (doc.schoolId !== scope) throw new ForbiddenError('La pièce appartient à un autre établissement');
+    return doc;
+  },
+
+  /**
+   * La ligne part D'ABORD, l'objet ensuite. Dans l'ordre inverse, un échec en
+   * base laisserait une pièce qui s'affiche et ne s'ouvre plus — un objet
+   * orphelin ne se voit pas, une pièce cassée à l'écran, si.
+   */
+  async remove(scope, expenseId, id) {
+    await expenseService.getById(scope, expenseId);
+    const doc = await this.getForServe(scope, id);
+    if (doc.expenseId !== expenseId) {
+      throw new BadRequestError("Cette pièce n'appartient pas à cette dépense");
+    }
+    await prisma.expenseDocument.delete({ where: { id } });
+    await removeObject(doc.objectKey).catch(() => {});
+    return { removed: true };
+  },
+};

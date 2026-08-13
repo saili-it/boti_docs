@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { activeSchoolId, BadRequestError } from '@boti/core';
 import { EXPENSE_CATEGORY_CODES } from '../constants/expense-categories.js';
-import { expenseService, expenseRubriqueService } from '../services/expense.service.js';
+import {
+  expenseService, expenseRubriqueService, expenseDocumentService,
+} from '../services/expense.service.js';
 
 const category = z.enum(EXPENSE_CATEGORY_CODES);
 
@@ -23,6 +25,13 @@ const rubriqueBody = z.object({
 const expenseBody = z.object({
   category,
   rubriqueId: z.string().min(1).optional().nullable(),
+  // CE QUE C'EST, en clair. La rubrique dit la famille ; trois lignes
+  // « Frais de fonctionnement » à 100, 800 et 1 500 DH ne se distinguent pas
+  // sans intitulé, et c'est la première colonne du tableau.
+  label: z.string().trim().min(1, 'Un intitulé est requis').max(160),
+  supplier: z.string().trim().max(160).optional().nullable(),
+  invoiceNumber: z.string().trim().max(80).optional().nullable(),
+  academicYearId: z.string().min(1).optional().nullable(),
   amount: z.number().min(0).max(100000000),
   spentAt: z.coerce.date().optional(),
   method: z.enum(['cash', 'cheque', 'virement', 'carte']).optional(),
@@ -81,6 +90,11 @@ export default async function expenseRoutes(fastify) {
 
   // ---- Expenses (transactions) ---------------------------------------------
   const listQuery = z.object({
+    academicYearId: z.string().min(1).optional(),
+    method: z.enum(['cash', 'cheque', 'virement', 'carte']).optional(),
+    invoiceNumber: z.string().max(80).optional(),
+    createdById: z.string().min(1).optional(),
+    q: z.string().max(120).optional(),
     category: category.optional(),
     rubriqueId: z.string().min(1).optional(),
     from: z.string().optional(),
@@ -100,12 +114,41 @@ export default async function expenseRoutes(fastify) {
     expense: await expenseService.getById(scope(r), r.params.id),
   }));
   fastify.post('/expenses', canWrite, async (r, reply) =>
-    reply.code(201).send({ expense: await expenseService.create(scope(r), expenseBody.parse(r.body)) }));
+    reply.code(201).send({ expense: await expenseService.create(scope(r), expenseBody.parse(r.body), { userId: r.user?.sub, userLabel: r.userLabel }) }));
   fastify.put('/expenses/:id', canWrite, async (r) => ({
     expense: await expenseService.update(scope(r), r.params.id, expenseBody.partial().parse(r.body)),
   }));
   fastify.delete('/expenses/:id', canWrite, async (r, reply) => {
     await expenseService.remove(scope(r), r.params.id);
+    return reply.code(204).send();
+  });
+
+  // ---- Pièces jointes d'une dépense ----------------------------------------
+
+  fastify.get('/expenses/:id/documents', canRead, async (r) => ({
+    documents: await expenseDocumentService.list(scope(r), r.params.id),
+  }));
+
+  /**
+   * Déposer un justificatif. Multipart : le fichier sous « file », son libellé
+   * sous « label » — ENVOYÉ AVANT LUI, car fastify-multipart consomme le flux
+   * et un champ déclaré après le fichier n'est plus lisible.
+   */
+  fastify.post('/expenses/:id/documents', canWrite, async (r, reply) => {
+    const part = await r.file();
+    if (!part) throw new BadRequestError('Aucun fichier téléversé');
+    const label = part.fields?.label?.value ?? part.fields?.label ?? '';
+    const buffer = await part.toBuffer();
+    const document = await expenseDocumentService.add(
+      scope(r), r.params.id,
+      { label, fileName: part.filename, contentType: part.mimetype, buffer },
+      { userId: r.user?.sub, userLabel: r.userLabel }
+    );
+    return reply.code(201).send({ document });
+  });
+
+  fastify.delete('/expenses/:id/documents/:docId', canWrite, async (r, reply) => {
+    await expenseDocumentService.remove(scope(r), r.params.id, r.params.docId);
     return reply.code(204).send();
   });
 }

@@ -80,13 +80,77 @@ model Expense {
   method        String   @default("cash") // "cash" | "cheque" | "virement" | "carte"
   reference     String? // cheque number, transaction ref…
   note          String?
+
+  /// CE QUE C'EST, en clair : « Nettoyage des vitres », « Prime de Mme CHHIB ».
+  ///
+  /// La rubrique dit la FAMILLE de la dépense, jamais la dépense elle-même :
+  /// trois lignes « Frais de fonctionnement » à 100, 800 et 1 500 DH sont
+  /// illisibles sans intitulé, et c'est la première colonne du tableau.
+  label String?
+
+  /// À QUI on a payé. Facultatif : une prime au personnel n'a pas de
+  /// prestataire, une facture d'électricité si.
+  supplier String?
+
+  /// Le numéro de la facture du fournisseur — distinct de `reference`, qui
+  /// porte le numéro du CHÈQUE ou du virement. Deux pièces différentes : on
+  /// cherche parfois « la facture 2026-114 », parfois « le chèque 774312 ».
+  invoiceNumber String?
+
+  /// L'ANNÉE SCOLAIRE à laquelle la dépense se rattache — « Promotion » sur la
+  /// plateforme de référence.
+  ///
+  /// `SetNull` et non `Cascade` : archiver une année ne doit pas effacer ses
+  /// dépenses. Elles restent, rattachées à rien, plutôt que de faire un trou
+  /// dans les totaux d'un exercice clos.
+  academicYearId String?
+  academicYear   AcademicYear? @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+
+  /// QUI A SAISI. Le nom est RECOPIÉ, comme sur les feuilles d'appel : la
+  /// trace doit rester lisible après le départ de la personne, et l'écran
+  /// filtre dessus.
+  createdById    String?
+  createdByLabel String?
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  school   School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  rubrique ExpenseRubrique? @relation(fields: [rubriqueId], references: [id], onDelete: SetNull)
+  school    School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  rubrique  ExpenseRubrique?  @relation(fields: [rubriqueId], references: [id], onDelete: SetNull)
+  documents ExpenseDocument[]
 
   @@index([schoolId, category])
   @@index([schoolId, spentAt])
+  @@index([schoolId, academicYearId])
   @@map("expenses")
+}
+
+/// Une pièce jointe à une dépense — la facture scannée, le bon de commande, le
+/// reçu du fournisseur.
+///
+/// Même montage que le dossier d'un employé : dépôt LIBRE, un libellé saisi au
+/// moment de déposer, et le fichier dans MinIO. Une dépense sans justificatif
+/// n'est pas refusée — beaucoup n'en ont pas — mais la colonne « Fichiers » du
+/// tableau dit d'un coup d'œil lesquelles en ont un.
+model ExpenseDocument {
+  id        String @id @default(cuid())
+  schoolId  String
+  expenseId String
+
+  label       String
+  objectKey   String
+  fileName    String
+  contentType String?
+  size        Int?
+
+  uploadedById    String?
+  uploadedByLabel String?
+  uploadedAt      DateTime @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId, uploadedAt])
+  @@index([schoolId])
+  @@map("expense_documents")
 }

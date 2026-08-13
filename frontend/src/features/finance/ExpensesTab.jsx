@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Wallet, Plus, Pencil, Trash2, TrendingDown } from 'lucide-react';
+import { Wallet, Plus, Pencil, Trash2, TrendingDown, Paperclip,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
@@ -14,6 +14,7 @@ import {
   Table, TableHeader, TableHead, TableBody, TableRow, TableCell,
 } from '@/components/ui/table';
 import { formatDate as fmt } from '@/lib/utils';
+import { academicYearsResource } from '@/lib/resources';
 import { useAuthStore } from '@/stores/auth.store';
 import { toast } from '@/stores/toast.store';
 import {
@@ -37,7 +38,10 @@ const CATEGORY_ACCENT = {
   DIVERS: '--brand-coral',
 };
 
-const EMPTY = { category: '', rubriqueId: '', amount: '', spentAt: todayISO(), method: 'cash', reference: '', note: '' };
+const EMPTY = {
+  category: '', rubriqueId: '', label: '', supplier: '', invoiceNumber: '',
+  academicYearId: '', amount: '', spentAt: todayISO(), method: 'cash', reference: '', note: '',
+};
 
 /**
  * Dépenses tab — recorded outgoing transactions. Summary cards (total + per
@@ -62,6 +66,7 @@ export default function ExpensesTab() {
   const { data: rows, isLoading } = expensesResource.useList(listParams);
   const { data: summary } = useExpenseSummary({ category, from, to });
   const { data: allRubriques } = rubriquesResource.useList();
+  const { data: annees } = academicYearsResource.useList();
 
   const create = expensesResource.useCreate();
   const update = expensesResource.useUpdate();
@@ -78,6 +83,10 @@ export default function ExpensesTab() {
       id: r.id,
       category: r.category,
       rubriqueId: r.rubriqueId ?? '',
+      label: r.label ?? '',
+      supplier: r.supplier ?? '',
+      invoiceNumber: r.invoiceNumber ?? '',
+      academicYearId: r.academicYearId ?? '',
       amount: String(r.amount ?? ''),
       spentAt: r.spentAt ? r.spentAt.slice(0, 10) : todayISO(),
       method: r.method ?? 'cash',
@@ -171,26 +180,71 @@ export default function ExpensesTab() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Catégorie</TableHead>
+                  {/* L'INTITULÉ EN PREMIER. La rubrique dit la famille, jamais
+                      la dépense : trois lignes « Frais de fonctionnement » à
+                      100, 800 et 1 500 DH ne se distinguent pas sans lui. */}
+                  <TableHead>Dépense</TableHead>
                   <TableHead>Rubrique</TableHead>
-                  <TableHead>Méthode</TableHead>
-                  <TableHead>Référence</TableHead>
-                  <TableHead>Note</TableHead>
                   <TableHead className="text-right">Montant</TableHead>
+                  <TableHead>Année</TableHead>
+                  <TableHead>Saisie</TableHead>
+                  <TableHead>Paiement</TableHead>
+                  <TableHead className="text-center">Pièces</TableHead>
+                  <TableHead>Prestataire</TableHead>
+                  <TableHead>Mode</TableHead>
                   {canWrite && <TableHead className="w-24 text-right">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {expenses.map((e) => (
                   <TableRow key={e.id} className="group">
-                    <TableCell>{fmt(e.spentAt)}</TableCell>
-                    <TableCell><Badge variant="secondary">{CATEGORY_LABEL[e.category] ?? e.category}</Badge></TableCell>
-                    <TableCell>{e.rubriqueLabel ?? e.rubrique?.name ?? '—'}</TableCell>
-                    <TableCell>{EXPENSE_METHOD_LABEL[e.method] ?? e.method}</TableCell>
-                    <TableCell>{e.reference || '—'}</TableCell>
-                    <TableCell className="max-w-[220px] truncate text-muted-foreground">{e.note || '—'}</TableCell>
-                    <TableCell className="text-right font-medium">{money(e.amount)}</TableCell>
+                    <TableCell className="max-w-[220px]">
+                      <span className="block truncate font-semibold">{e.label || e.rubriqueLabel || 'Dépense'}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {CATEGORY_LABEL[e.category] ?? e.category}
+                        {e.invoiceNumber ? ` · facture ${e.invoiceNumber}` : ''}
+                        {e.reference ? ` · réf. ${e.reference}` : ''}
+                      </span>
+                    </TableCell>
+                    {/* Le REGROUPEMENT puis la sous-rubrique, comme sur la
+                        référence : « Salaires et Compensations » au-dessus de
+                        « primes ». La couleur de la rubrique porte l'identité. */}
+                    <TableCell>
+                      <span className="flex flex-col items-start gap-0.5">
+                        {e.rubrique?.parent && (
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                            style={{ backgroundColor: e.rubrique.parent.color || '#64748b' }}
+                          >
+                            {e.rubrique.parent.name}
+                          </span>
+                        )}
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                          style={{ backgroundColor: e.rubrique?.color || '#94a3b8' }}
+                        >
+                          {e.rubriqueLabel ?? e.rubrique?.name ?? 'Sans rubrique'}
+                        </span>
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{money(e.amount)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">{e.academicYear?.label ?? '—'}</TableCell>
+                    {/* DEUX dates, et ce ne sont pas les mêmes : quand on a
+                        enregistré, et quand on a payé. Un écart d'un mois entre
+                        les deux est courant, et c'est lui qu'on cherche. */}
+                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{fmt(e.createdAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">{fmt(e.spentAt)}</TableCell>
+                    <TableCell className="text-center">
+                      {e._count?.documents
+                        ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-600 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                            <Paperclip className="h-3 w-3" /> {e._count.documents}
+                          </span>
+                        )
+                        : <span className="text-xs text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell className="max-w-[160px] truncate text-sm">{e.supplier || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">{EXPENSE_METHOD_LABEL[e.method] ?? e.method}</TableCell>
                     {canWrite && (
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1 opacity-70 transition-opacity group-hover:opacity-100">
@@ -206,9 +260,9 @@ export default function ExpensesTab() {
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/40">
-                  <TableCell colSpan={6} className="font-semibold">Total</TableCell>
-                  <TableCell className="text-right font-semibold">{money(summary?.total)}</TableCell>
-                  {canWrite && <TableCell />}
+                  <TableCell colSpan={2} className="font-semibold">Total</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{money(summary?.total)}</TableCell>
+                  <TableCell colSpan={canWrite ? 7 : 6} />
                 </TableRow>
               </TableBody>
             </Table>
@@ -220,6 +274,7 @@ export default function ExpensesTab() {
         <ExpenseDialog
           initial={editing}
           rubriques={allRubriques ?? []}
+          annees={annees ?? []}
           submitting={create.isPending || update.isPending}
           onClose={() => setEditing(null)}
           onSubmit={async (payload) => {
@@ -249,7 +304,7 @@ export default function ExpensesTab() {
 }
 
 /** Add/edit dialog. The rubrique dropdown is scoped to the chosen catégorie. */
-function ExpenseDialog({ initial, rubriques, onClose, onSubmit, submitting }) {
+function ExpenseDialog({ initial, rubriques, annees, onClose, onSubmit, submitting }) {
   const [v, setV] = useState(initial);
   const [error, setError] = useState(null);
   const set = (patch) => setV((prev) => ({ ...prev, ...patch }));
@@ -285,6 +340,18 @@ function ExpenseDialog({ initial, rubriques, onClose, onSubmit, submitting }) {
     <Dialog open onClose={onClose}>
       <DialogHeader title={initial.id ? 'Modifier la dépense' : 'Nouvelle dépense'} />
       <form onSubmit={submit} className="space-y-4" noValidate>
+        {/* L'INTITULÉ EN PREMIER : c'est ce qu'on sait avant tout le reste
+            — « nettoyage des vitres » — et c'est la colonne qu'on relira. */}
+        <div className="space-y-1.5">
+          <Label>Intitulé <span className="text-destructive">*</span></Label>
+          <Input
+            value={v.label}
+            onChange={(e) => set({ label: e.target.value })}
+            placeholder="Nettoyage des vitres, Prime de Mme CHHIB…"
+            autoFocus
+          />
+        </div>
+
         <div className="space-y-1.5">
           <Label>Catégorie <span className="text-destructive">*</span></Label>
           <Select
@@ -332,7 +399,35 @@ function ExpenseDialog({ initial, rubriques, onClose, onSubmit, submitting }) {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Référence</Label>
+            <Label>Prestataire</Label>
+            <Input
+              value={v.supplier}
+              onChange={(e) => set({ supplier: e.target.value })}
+              placeholder="À qui on a payé"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>N° de facture</Label>
+            <Input
+              value={v.invoiceNumber}
+              onChange={(e) => set({ invoiceNumber: e.target.value })}
+              placeholder="F-2026-114"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Année scolaire</Label>
+            <Select value={v.academicYearId} onChange={(e) => set({ academicYearId: e.target.value })}>
+              <option value="">— Aucune —</option>
+              {(annees ?? []).map((a) => (
+                <option key={a.id} value={a.id}>{a.label}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            {/* La RÉFÉRENCE porte le numéro du chèque ou du virement — pas
+                celui de la facture, qui a son propre champ. On cherche parfois
+                l'un, parfois l'autre. */}
+            <Label>N° de chèque / virement</Label>
             <Input value={v.reference} onChange={(e) => set({ reference: e.target.value })} placeholder="N° chèque…" />
           </div>
         </div>

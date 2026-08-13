@@ -20,6 +20,7 @@ model AcademicYear {
   classes         Class[]
   enrollments     Enrollment[]
   periods         Period[]
+  expenses        Expense[]
   inscriptions    Inscription[]
   preinscriptions Preinscription[]
   prospectStudents ProspectStudent[]

@@ -129,6 +129,7 @@ model School {
   endOfYearDecisions EndOfYearDecision[]
   expenseRubriques ExpenseRubrique[]
   expenses         Expense[]
+  expenseDocuments ExpenseDocument[]
   recouvrementActions RecouvrementAction[]
   avoirs              Avoir[]
 

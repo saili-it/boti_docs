@@ -87,6 +87,22 @@ export default async function fileRoutes(fastify) {
     }
   );
 
+  /** Un justificatif de dépense — facture scannée, bon de commande, reçu. */
+  fastify.get(
+    '/expense-document/:id',
+    { preHandler: [fastify.authenticate, fastify.authorize('finance:read')] },
+    async (r, reply) => {
+      const doc = await prisma.expenseDocument.findUnique({ where: { id: r.params.id } });
+      if (!doc) throw new NotFoundError('Pièce introuvable');
+      if (doc.schoolId !== activeSchoolId(r)) {
+        throw new ForbiddenError('La pièce appartient à un autre établissement');
+      }
+      reply.header('Content-Type', doc.contentType || 'application/octet-stream');
+      reply.header('Content-Disposition', `inline; filename="${doc.fileName}"`);
+      return reply.send(await getObjectStream(doc.objectKey));
+    }
+  );
+
   // Upload (or replace) a student's photo. Multipart field "file".
   fastify.post('/student/:id/photo', canWrite, async (r, reply) => {
     const scope = activeSchoolId(r);
