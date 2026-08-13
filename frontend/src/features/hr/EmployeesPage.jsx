@@ -12,6 +12,7 @@ import { employeeSchema as schema } from './hr.schemas';
 import { usePostes } from './rh.api';
 import { useArchiveEmployee, useRestoreEmployee, useDeleteEmployee } from './hr.api';
 import EmployeeAccountsDialog from './EmployeeAccountsDialog';
+import EmployeePhoto from './EmployeePhoto';
 
 /**
  * Le personnel de l'établissement.
@@ -27,20 +28,22 @@ import EmployeeAccountsDialog from './EmployeeAccountsDialog';
  * connecter » — et ils se lisent ici en aplat plein.
  */
 
-/** Les initiales, faute de photo : deux lettres suffisent à suivre une ligne. */
-const initiales = (r) =>
-  `${(r.lastName ?? '?')[0] ?? ''}${(r.firstName ?? '')[0] ?? ''}`.toUpperCase();
-
 const baseColumns = [
   {
     key: 'name',
     label: 'Nom',
-    // La pastille d'initiales donne à chaque ligne un point d'accroche : sur
-    // quarante employés, l'œil retrouve la ligne qu'il suivait sans relire.
+    // La vignette donne à chaque ligne un point d'accroche : sur quarante
+    // employés, l'œil retrouve la ligne qu'il suivait sans relire. Un visage
+    // s'y retrouve encore mieux que deux lettres — d'où la photo dès qu'il y
+    // en a une, les initiales sinon.
+    //
+    // `canWrite={false}` DÉLIBÉRÉMENT : on ne dépose pas une photo depuis une
+    // liste. Le petit appareil sur chaque ligne serait un clic de travers à
+    // portée de main, et la fiche est à un clic.
     render: (r) => (
       <span className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
-          {initiales(r)}
+        <span className="shrink-0 text-muted-foreground">
+          <EmployeePhoto employee={r} canWrite={false} size={36} />
         </span>
         <span className="min-w-0">
           <span className="block truncate font-semibold leading-tight">

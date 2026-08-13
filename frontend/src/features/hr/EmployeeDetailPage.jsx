@@ -150,7 +150,7 @@ export default function EmployeeDetailPage() {
               {/* La photo remplace les initiales dès qu'il y en a une, et se
                   dépose d'ici : c'est le premier endroit où l'on regarde une
                   fiche, donc le premier où l'absence se remarque. */}
-              <EmployeePhoto employee={employee} canWrite={canWrite} size={56} />
+              <EmployeePhoto employee={employee} canWrite={canWrite} size={56} surFond="colore" />
               <div className="min-w-0">
                 <h1 className="truncate text-2xl font-bold leading-tight tracking-tight">
                   {employee.lastName} {employee.firstName}

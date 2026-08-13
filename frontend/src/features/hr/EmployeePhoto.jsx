@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Camera } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useAuthedFileUrl } from '@/features/schooling/documents.api';
 import { useUploadEmployeePhoto } from './employee-documents.api';
 import { toast } from '@/stores/toast.store';
@@ -11,7 +12,7 @@ import { toast } from '@/stores/toast.store';
  * personnes dont trois seulement ont une photo, dix-sept silhouettes identiques
  * n'aident pas à retrouver quelqu'un, alors que « LB » se distingue de « AC ».
  */
-export default function EmployeePhoto({ employee, canWrite, size = 40 }) {
+export default function EmployeePhoto({ employee, canWrite, size = 40, surFond = 'clair' }) {
   const inputRef = useRef(null);
   const upload = useUploadEmployeePhoto();
   // On ne demande l'image que si la fiche en porte une : sinon chaque ligne de
@@ -40,8 +41,17 @@ export default function EmployeePhoto({ employee, canWrite, size = 40 }) {
 
   return (
     <div className="relative inline-block" style={{ width: size, height: size }}>
+      {/* Le repli s'adapte au fond. Un blanc translucide se lit sur le bandeau
+          dégradé de la fiche et DISPARAÎT sur une ligne de liste ; l'inverse
+          est vrai du gris neutre. Une seule couleur pour les deux ferait
+          forcément un endroit où les initiales ne se voient pas. */}
       <div
-        className="flex items-center justify-center overflow-hidden rounded-full bg-white/20 font-bold text-white"
+        className={cn(
+          'flex items-center justify-center overflow-hidden rounded-full font-bold',
+          surFond === 'colore'
+            ? 'bg-white/20 text-white ring-1 ring-inset ring-white/25'
+            : 'bg-muted text-muted-foreground'
+        )}
         style={{ width: size, height: size, fontSize: Math.max(11, size / 2.8) }}
       >
         {url

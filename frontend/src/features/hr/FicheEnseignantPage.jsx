@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { academicYearsResource } from '@/lib/resources';
 import { useServiceEnseignant } from '@/features/schooling/affectation-prof.api';
 import { useEdtEnseignant } from '@/features/schooling/edt.api';
+import EmployeePhoto from './EmployeePhoto';
 import SemaineEnseignant from '@/features/schooling/SemaineEnseignant';
 import { useEmployee } from './rh.api';
 
@@ -32,8 +33,8 @@ import { useEmployee } from './rh.api';
  * un défaut de saisie plutôt qu'à un choix.
  */
 
-const initiales = (e) =>
-  `${(e?.lastName ?? '?')[0] ?? ''}${(e?.firstName ?? '')[0] ?? ''}`.toUpperCase();
+// Les initiales vivent dans `EmployeePhoto`, où elles servent de repli quand la
+// fiche n'a pas de photo. En garder une copie ici les ferait diverger.
 
 const fr = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : null);
 
@@ -132,9 +133,12 @@ export default function FicheEnseignantPage() {
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-lg font-bold ring-1 ring-inset ring-white/20">
-                {initiales(employee)}
-              </span>
+              {/* Même vignette que la fiche employé : c'est la même personne,
+                  vue sous l'angle de son enseignement. Deux représentations
+                  différentes du même visage feraient douter d'être au bon
+                  endroit. En lecture seule ici — la photo se dépose depuis la
+                  fiche employé, qui est LE dossier de la personne. */}
+              <EmployeePhoto employee={employee} canWrite={false} size={56} surFond="colore" />
               <div className="min-w-0">
                 <h1 className="truncate text-2xl font-bold leading-tight tracking-tight">
                   {employee.lastName} {employee.firstName}
