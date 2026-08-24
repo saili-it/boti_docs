@@ -14,6 +14,14 @@ model DocumentType {
   //   "sortie"      — exit documents handed to a leaving student (départ)
   category  String   @default("inscription")
   required  Boolean  @default(true) // obligatoire pour finaliser le dossier
+  // À QUELLE CONDITION l'obligation ci-dessus s'applique.
+  //   null              — toujours, dès que `required` est vrai
+  //   "previous_school" — seulement si l'élève vient d'un autre établissement
+  // Deux colonnes plutôt qu'un seul état à trois valeurs : `required` garde le
+  // sens qu'il a toujours eu, et tout le code qui le lit continue de marcher.
+  // La condition ne fait que RÉTRÉCIR l'obligation, jamais l'inventer — un type
+  // facultatif assorti d'une condition reste facultatif.
+  requiredIf String?
   order     Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())

@@ -47,6 +47,9 @@ export const createStudentSchema = z.object({
   previousSchool: nullableStr(120),
   inscriptionDate: z.coerce.date().optional().nullable(),
   entryDate: z.coerce.date().optional().nullable(),
+  // Note libre de la scolarité (allergie, garde alternée, consigne de sortie).
+  // Longue exprès : on y écrit une phrase, pas un mot-clé.
+  note: nullableStr(2000),
   photo: nullableStr(500),
   // Direct enrollment (optional): niveau + année create an Enrollment.
   academicYearId: z.string().min(1).optional().nullable(),

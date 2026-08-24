@@ -673,9 +673,9 @@ f82a8871-d59f-4699-ae0c-0aa480ead791	cms9amf4v00028dv2ukwnqwnv	ENCAISSEMENT	2026
 -- Data for Name: document_types; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-COPY public.document_types (id, "schoolId", name, required, "order", "isActive", "createdAt", "updatedAt", category) FROM stdin;
-cmsrgg47u0023xskcw81v9i7v	cms9amf4v00028dv2ukwnqwnv	Acte de naissance	t	1	t	2026-08-13 11:48:48.09	2026-08-13 11:48:48.09	inscription
-cmsrgh76i0025xskcpbcur66o	cms9amf4v00028dv2ukwnqwnv	Certificat de radiation 	t	2	t	2026-08-13 11:49:38.586	2026-08-13 11:49:38.586	inscription
+COPY public.document_types (id, "schoolId", name, required, "order", "isActive", "createdAt", "updatedAt", category, "requiredIf") FROM stdin;
+cmsrgg47u0023xskcw81v9i7v	cms9amf4v00028dv2ukwnqwnv	Acte de naissance	t	1	t	2026-08-13 11:48:48.09	2026-08-13 11:48:48.09	inscription	\N
+cmsrgh76i0025xskcpbcur66o	cms9amf4v00028dv2ukwnqwnv	Certificat de radiation 	t	2	t	2026-08-13 11:49:38.586	2026-08-13 11:49:38.586	inscription	previous_school
 \.
 
 

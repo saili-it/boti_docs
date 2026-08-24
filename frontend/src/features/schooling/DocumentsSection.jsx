@@ -104,9 +104,19 @@ function DocRow({ item, canWrite, uploading, onUpload, onDelete }) {
       <div className="flex items-center gap-2 text-sm">
         {has ? <FileCheck className="h-4 w-4 text-green-600" /> : <Upload className="h-4 w-4 text-muted-foreground" />}
         <span className="font-medium">{item.name}</span>
-        {item.required
-          ? <Badge variant="secondary">Obligatoire</Badge>
-          : <Badge variant="muted">Optionnel</Badge>}
+        {/* Trois cas, pas deux. Une pièce conditionnelle que ce dossier ne doit
+            PAS fournir n'est pas « optionnelle » : elle est sans objet ici, et
+            le dire évite qu'on la réclame quand même à la famille par excès de
+            zèle — ou qu'on la croie oubliée. */}
+        {item.required ? (
+          <Badge variant="secondary">Obligatoire</Badge>
+        ) : item.requiredIf === 'previous_school' ? (
+          <Badge variant="muted" title="Réclamée seulement aux élèves venant d’un autre établissement — celui-ci n’en a pas.">
+            Sans objet ici
+          </Badge>
+        ) : (
+          <Badge variant="muted">Optionnel</Badge>
+        )}
         {has && <span className="text-xs text-muted-foreground">— {item.document.fileName}</span>}
       </div>
       <div className="flex items-center gap-1">

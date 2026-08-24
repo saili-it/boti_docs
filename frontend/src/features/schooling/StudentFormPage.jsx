@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import ArabicField from '@/components/ui/arabic-field';
 import { api } from '@/lib/api';
 import { studentsResource, levelsResource, academicYearsResource } from '@/lib/resources';
 import { useUploadStudentPhoto } from './documents.api';
@@ -36,11 +37,10 @@ const DOB_YEARS = Array.from({ length: 40 }, (_, i) => nowYear - 2 - i);
  *    tiers du formulaire on se trouve, et un champ égaré se retrouve.
  *
  *  - UNE BARRE COLLÉE EN BAS qui compte les champs obligatoires encore vides et
- *    les NOMME. Les quatre obligations (promotion, niveau, nom, prénom) sont
- *    dispersées dans deux blocs différents ; sans ce rappel permanent, on ne les
- *    découvrait qu'au moment du refus, une fois le formulaire déjà rempli.
- *
- * Aucun champ n'a été ajouté ni retiré : c'est la même saisie, rangée.
+ *    les NOMME. Les obligations (promotion, niveau, nom, prénom, leurs versions
+ *    arabes, le sexe) sont dispersées dans deux blocs différents ; sans ce rappel
+ *    permanent, on ne les découvrait qu'au moment du refus, une fois le
+ *    formulaire déjà rempli.
  */
 export default function StudentFormPage() {
   const navigate = useNavigate();
@@ -53,12 +53,16 @@ export default function StudentFormPage() {
   const defaultYear = writableYears.find((y) => y.isCurrent) ?? writableYears[0];
 
   const [form, setForm] = useState({
-    academicYearId: '', levelId: '', gender: 'M',
+    // Le sexe part VIDE, alors qu'il valait « M » par défaut.
+    // Un défaut sur une donnée d'état civil ne se relit pas : personne ne
+    // corrige un champ déjà rempli, et les fiches ressortaient garçons par
+    // simple absence de choix.
+    academicYearId: '', levelId: '', gender: '',
     firstName: '', lastName: '', firstNameAr: '', lastNameAr: '',
     dobDay: '', dobMonth: '', dobYear: '',
     birthPlace: '', inscriptionDate: '', entryDate: '',
     masarCode: '', previousSchool: '', matricule: '', cin: '',
-    email: '', phone: '', quartier: '', address: '',
+    email: '', phone: '', quartier: '', address: '', note: '',
   });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -93,12 +97,25 @@ export default function StudentFormPage() {
   const manquants = [
     !form.lastName.trim() && 'Nom',
     !form.firstName.trim() && 'Prénom',
+    // Les noms en arabe sont exigés ICI, à la saisie, et nulle part ailleurs.
+    // Le serveur continue de les accepter vides : les élèves déjà enregistrés
+    // n'en ont pas, et l'inscription qui devient élève à la signature n'en
+    // collecte pas encore. Une obligation posée en base rejetterait ces
+    // dossiers-là bien après coup, pour une donnée que personne ne peut plus
+    // saisir à ce moment.
+    !form.lastNameAr.trim() && 'Nom en arabe',
+    !form.firstNameAr.trim() && 'Prénom en arabe',
+    !form.gender && 'Sexe',
     !yearId && 'Promotion',
     !form.levelId && 'Niveau',
   ].filter(Boolean);
 
   const submit = async () => {
     if (!form.firstName.trim() || !form.lastName.trim()) return toast.error('Nom et prénom requis');
+    if (!form.firstNameAr.trim() || !form.lastNameAr.trim()) {
+      return toast.error('Nom et prénom en arabe requis');
+    }
+    if (!form.gender) return toast.error('Sexe requis');
     if (!yearId) return toast.error('Promotion (année) requise');
     if (!form.levelId) return toast.error('Niveau requis');
 
@@ -120,6 +137,7 @@ export default function StudentFormPage() {
       phone: form.phone.trim() || null,
       quartier: form.quartier.trim() || null,
       address: form.address.trim() || null,
+      note: form.note.trim() || null,
       academicYearId: yearId,
       levelId: form.levelId,
       parentId: parent?.id ?? null,
@@ -158,8 +176,8 @@ export default function StudentFormPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">Nouvel élève</h1>
           <p className="mt-1.5 text-sm opacity-90">
-            Quatre champs suffisent — <strong>promotion, niveau, nom, prénom</strong> — le reste peut
-            être complété plus tard depuis la fiche.
+            L'état civil est exigé à la saisie — <strong>nom et prénom, en français et en arabe,
+            sexe, niveau</strong> — le reste peut être complété plus tard depuis la fiche.
           </p>
         </div>
       </Card>
@@ -194,18 +212,31 @@ export default function StudentFormPage() {
             </Champ>
           </div>
 
+          {/* Le clavier arabe est DANS le champ. Le poste de la scolarité est un
+              AZERTY sans étiquettes arabes : la disposition Windows existe mais
+              se tape à l'aveugle, et ces deux cases repartaient vides — ou pire,
+              en lettres latines, ce que rien ne distingue d'une vraie saisie. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Champ label="الاسم العائلي — Nom en arabe">
-              <Input className="h-11" dir="rtl" placeholder="الاسم العائلي" value={form.lastNameAr} onChange={(e) => set('lastNameAr', e.target.value)} />
+            <Champ label="الاسم العائلي — Nom en arabe" requis manquant={!form.lastNameAr.trim()}>
+              <ArabicField
+                placeholder="الاسم العائلي"
+                value={form.lastNameAr}
+                onChange={(v) => set('lastNameAr', v)}
+              />
             </Champ>
-            <Champ label="الاسم الشخصي — Prénom en arabe">
-              <Input className="h-11" dir="rtl" placeholder="الاسم الشخصي" value={form.firstNameAr} onChange={(e) => set('firstNameAr', e.target.value)} />
+            <Champ label="الاسم الشخصي — Prénom en arabe" requis manquant={!form.firstNameAr.trim()}>
+              <ArabicField
+                placeholder="الاسم الشخصي"
+                value={form.firstNameAr}
+                onChange={(v) => set('firstNameAr', v)}
+              />
             </Champ>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Champ label="Sexe" requis>
+            <Champ label="Sexe" requis manquant={!form.gender}>
               <Select className="h-11" value={form.gender} onChange={(e) => set('gender', e.target.value)}>
+                <option value="">— Choisir —</option>
                 {GENDERS.map((g) => <option key={g} value={g}>{g === 'M' ? 'Garçon' : 'Fille'}</option>)}
               </Select>
             </Champ>
@@ -281,6 +312,21 @@ export default function StudentFormPage() {
             <textarea
               className="min-h-[80px] w-full rounded-xl border border-input bg-muted/40 px-3.5 py-2 text-sm transition-colors focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
               value={form.address} onChange={(e) => set('address', e.target.value)}
+            />
+          </Champ>
+
+          {/* La note se range avec les coordonnées, pas dans le dossier
+              administratif : ce qu'on y écrit — une allergie, une garde
+              alternée, qui a le droit de venir chercher l'enfant — se lit au
+              moment où l'on cherche à joindre la famille. */}
+          <Champ
+            label="Note"
+            aide="Allergie, garde alternée, consigne de sortie… Visible sur la fiche de l'élève."
+          >
+            <textarea
+              className="min-h-[80px] w-full rounded-xl border border-input bg-muted/40 px-3.5 py-2 text-sm transition-colors focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              placeholder="Une phrase que la scolarité doit avoir sous les yeux"
+              value={form.note} onChange={(e) => set('note', e.target.value)}
             />
           </Champ>
         </div>

@@ -19,7 +19,8 @@
     "./perimetre": "./src/perimetre/index.js",
     "./appel": "./src/appel/index.js",
     "./evaluation": "./src/evaluation/index.js",
-    "./depart": "./src/depart/index.js"
+    "./depart": "./src/depart/index.js",
+    "./documents": "./src/documents/index.js"
   },
   "prisma": {
     "schema": "prisma/schema"

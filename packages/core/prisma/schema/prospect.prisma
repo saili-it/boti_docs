@@ -80,6 +80,10 @@ model ProspectStudent {
   dateOfBirth DateTime?
   birthPlace  String?
   masarCode   String?
+  // Ancien établissement — recueilli DÈS le dossier de famille, parce que c'est
+  // lui qui décide si le certificat de radiation sera réclamé dans les pièces.
+  // Demandé plus tard, il arrive après la liste des pièces qu'il gouverne.
+  previousSchool String?
   academicYearId String
   levelId        String
 

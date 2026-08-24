@@ -52,15 +52,32 @@ export const signingService = {
         // inscription came from one — reusing the same Parent across siblings.
         const parentId = await resolveParentFromProspect(tx, scope, ins.prospectId);
 
+        // TOUTE l'identité recueillie sur le dossier suit l'élève.
+        //
+        // Cinq champs seulement passaient ici. Le reste — les noms en arabe, le
+        // lieu de naissance, l'adresse, les dates, et surtout l'ANCIEN
+        // ÉTABLISSEMENT — restait sur l'inscription : la fiche du nouvel élève
+        // s'ouvrait vide sur des cases que la famille avait pourtant remplies,
+        // et l'on ressaisissait à la main ce que le dossier savait déjà.
+        // La provenance compte doublement depuis que le certificat de radiation
+        // n'est réclamé qu'à ceux qui viennent d'ailleurs : perdue, l'exigence
+        // se relâchait toute seule au moment de la signature.
         const student = await tx.student.create({
           data: {
             schoolId: scope,
             parentId,
             firstName: ins.firstName,
             lastName: ins.lastName,
+            firstNameAr: ins.firstNameAr,
+            lastNameAr: ins.lastNameAr,
             dateOfBirth: ins.dateOfBirth,
+            birthPlace: ins.birthPlace,
             gender: ins.gender,
             masarCode: ins.masarCode,
+            address: ins.address,
+            previousSchool: ins.previousSchool,
+            inscriptionDate: ins.inscriptionDate,
+            entryDate: ins.entryDate,
           },
         });
         studentId = student.id;

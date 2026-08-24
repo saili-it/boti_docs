@@ -205,11 +205,17 @@ export const receiptService = {
         method: e.method,
         reference: e.reference,
         familyRef: e.familyRef,
+        // UN MOIS, UNE FOIS. Un même mois porte plusieurs échéances — la
+        // scolarité et chaque service — donc autant d'imputations. Concaténées
+        // telles quelles, elles écrivaient « octobre 2026 · octobre 2026 ·
+        // novembre 2026 · novembre 2026 … » : la colonne devenait un mur qu'on
+        // cesse de lire, alors qu'elle répond à « quels mois ce reçu couvre-t-il ».
+        // Le journal dédoublonne déjà de son côté ; les deux écrans disaient donc
+        // deux choses différentes du même encaissement.
         detail:
-          (e.allocations ?? [])
-            .map((a) => a.echeance?.label)
-            .filter(Boolean)
-            .join(' · ') || 'Scolarité',
+          [...new Set(
+            (e.allocations ?? []).map((a) => a.echeance?.label).filter(Boolean)
+          )].join(' · ') || 'Scolarité',
         ...party(e.inscription),
       })),
     ].sort(

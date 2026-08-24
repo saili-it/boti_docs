@@ -39,14 +39,44 @@ const KIND = { FACTURE: 'facture', SCOLARITE: 'scolarite', FAMILLE: 'famille' };
 /** Le règlement et le dossier auquel il appartient, quel que soit son type. */
 async function loadReglement(scope, kind, id) {
   if (kind === KIND.FAMILLE) {
-    const rows = await prisma.encaissement.findMany({
-      where: { schoolId: scope, familyRef: id },
-      include: {
-        allocations: { select: { echeanceId: true } },
-        inscription: { select: { id: true, academicYearId: true, ...INSCRIPTION_PARTY_SELECT } },
-      },
-      orderBy: { number: 'asc' },
-    });
+    const geste = (familyRef) =>
+      prisma.encaissement.findMany({
+        where: { schoolId: scope, familyRef },
+        include: {
+          allocations: { select: { echeanceId: true } },
+          inscription: { select: { id: true, academicYearId: true, ...INSCRIPTION_PARTY_SELECT } },
+        },
+        orderBy: { number: 'asc' },
+      });
+
+    /*
+     * ON DÉSIGNE UN GESTE FAMILLE PAR SON `familyRef` — MAIS TOUS LES ÉCRANS NE
+     * TIENNENT PAS LE MÊME BOUT.
+     *
+     * « En attente de banque » envoie le familyRef ; le Journal des paiements
+     * envoie l'encaissement de la ligne qu'il affiche. Les deux désignent le
+     * MÊME chèque : le parent en a tendu un seul, réparti entre ses enfants.
+     * N'accepter que le premier ne protégeait rien et rendait « Valider »
+     * inopérant depuis le journal — un 404 « Paiement famille introuvable »
+     * devant une ligne parfaitement visible à l'écran.
+     *
+     * Les deux formes ne peuvent pas se confondre (`FAM-2026-0001` contre un
+     * cuid), et l'on essaie le familyRef d'abord : c'est l'identifiant du geste,
+     * la seconde lecture n'est qu'un rattrapage.
+     */
+    let rows = await geste(id);
+
+    if (!rows.length) {
+      const un = await prisma.encaissement.findUnique({
+        where: { id },
+        select: { schoolId: true, familyRef: true },
+      });
+      if (un && un.schoolId !== scope) {
+        throw new ForbiddenError('Encaissement appartient à un autre établissement');
+      }
+      if (un?.familyRef) rows = await geste(un.familyRef);
+    }
+
     if (!rows.length) throw new NotFoundError('Paiement famille introuvable');
     return {
       kind,
@@ -55,7 +85,9 @@ async function loadReglement(scope, kind, id) {
       // annuler passent tous deux par ici et traitent l'ensemble.
       row: rows[0],
       academicYearId: rows[0].inscription?.academicYearId,
-      label: id,
+      // Le libellé du journal, c'est le numéro famille — pas ce que l'appelant
+      // nous a tendu, qui peut être l'un des encaissements.
+      label: rows[0].familyRef ?? id,
       inscription: rows[0].inscription,
     };
   }

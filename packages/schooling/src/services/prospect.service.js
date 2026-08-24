@@ -216,6 +216,7 @@ export const prospectService = {
             dateOfBirth: s.dateOfBirth ?? null,
             birthPlace: s.birthPlace ?? null,
             masarCode: s.masarCode ?? null,
+            previousSchool: s.previousSchool ?? null,
             academicYearId: s.academicYearId,
             levelId: s.levelId,
           },
@@ -288,11 +289,18 @@ export const prospectService = {
             status: INSCRIPTION_STATUS.PENDING,
             firstName: s.firstName,
             lastName: s.lastName,
+            // Le prénom arabe manquait ici alors que le nom passait : saisi au
+            // dossier de famille, il disparaissait à la conversion et l'élève
+            // naissait avec un demi-nom arabe.
+            firstNameAr: s.firstNameAr ?? null,
             lastNameAr: s.lastNameAr ?? null,
             dateOfBirth: s.dateOfBirth ?? null,
             birthPlace: s.birthPlace ?? null,
             gender: s.gender ?? null,
             masarCode: s.masarCode ?? null,
+            // La provenance suit le dossier : c'est elle que la liste des pièces
+            // interroge pour savoir si le certificat de radiation est exigible.
+            previousSchool: s.previousSchool ?? null,
             admissionResult: s.admissionResult === ADMISSION.PENDING ? null : s.admissionResult,
             prospectId: prospect.id,
             contactName,

@@ -20,6 +20,7 @@ import {
 import { levelsResource, academicYearsResource } from '@/lib/resources';
 import { downloadCsv, csvMontant } from '@/lib/csv';
 import ReceiptDocument from './ReceiptDocument';
+import Periodes from './Periodes';
 
 const money = (n) =>
   `${(Number(n) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -51,7 +52,7 @@ const ETAT = {
 const PAGE = 25;
 
 /**
- * Suivi des encaissements — le journal comptable de l'école.
+ * Journal des paiements — le registre comptable de l'école.
  *
  * Un journal, pas une liste de recettes : il porte TOUT ce qui a été saisi, y
  * compris ce qui a été annulé et ce qui attend d'être constaté en banque. C'est
@@ -59,9 +60,19 @@ const PAGE = 25;
  * n'est-il pas sur le compte ? » se répond ici, avec un motif et une date, ou
  * ne se répond pas du tout.
  *
- * D'où les trois colonnes du récapitulatif plutôt qu'un total unique. « 427 750 »
+ * D'où les trois sommes du récapitulatif plutôt qu'un total unique. « 427 750 »
  * ne dit pas si les 35 600 de chèques annulés sont dedans, et c'est exactement
  * la question qu'on pose au comptable.
+ *
+ * ------------------------------------------------------------------------
+ * CE QU'IL N'EST PAS : « SUIVI FINANCIER ».
+ * ------------------------------------------------------------------------
+ * L'autre écran regroupe ce qu'on va CHERCHER — un reçu à réimprimer, un impayé
+ * à relancer, un rapport, un avoir. Celui-ci ne répond qu'à une question :
+ * qu'est-ce qui est entré, et qu'est-il devenu. Les deux se recoupent sur les
+ * règlements en attente, que les deux affichent : ici noyés dans le registre,
+ * là-bas seuls et triés par ancienneté, parce qu'un chèque oublié dans un
+ * tiroir n'apparaît dans aucune liste de recettes.
  */
 export default function PaymentsJournalPage() {
   const canValidate = useAuthStore((s) => s.can('finance:validate'));
@@ -159,15 +170,24 @@ export default function PaymentsJournalPage() {
       <Card className="overflow-hidden border-0 shadow-md">
         <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
           <div className="flex flex-wrap items-start justify-between gap-4">
+            {/* L'ÉCRAN PORTE LE NOM QU'IL A DANS LE MENU.
+                Le titre disait « Suivi des encaissements » sous une entrée de
+                menu « Journal des paiements », à côté d'un autre écran nommé
+                « Suivi financier » : trois noms pour deux écrans, et l'on ne
+                savait plus lequel on regardait. Le titre reprend donc le libellé
+                du menu, mot pour mot, et la phrase dit ce que celui-ci fait DE
+                PLUS que l'autre. */}
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
-                <Receipt className="h-4 w-4" /> Journal des paiements
+                <Receipt className="h-4 w-4" /> Gestion financière
               </p>
               <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
-                Suivi des encaissements
+                Journal des paiements
               </h1>
               <p className="mt-1 max-w-2xl text-sm opacity-90">
-                Tout ce qui a été saisi — encaissé, en attente de banque, ou annulé.
+                Le registre comptable : <strong>tout</strong> ce qui a été saisi, y compris ce qui
+                attend la banque et ce qui a été annulé. Pour retrouver un reçu ou relancer un
+                impayé, allez dans Suivi financier.
               </p>
             </div>
             <Button
@@ -180,92 +200,125 @@ export default function PaymentsJournalPage() {
             </Button>
           </div>
 
+          {/* LES TROIS SOMMES SONT TOUJOURS LÀ, MÊME À ZÉRO.
+              Elles n'apparaissaient que non nulles : l'écran affichait alors un
+              chiffre unique, qu'on lisait comme le total de tout — sans moyen de
+              savoir si les chèques en attente étaient dedans. Une case à zéro
+              n'est pas du bruit, c'est la réponse « rien n'attend la banque ».
+              Elles se lisent comme une soustraction, dans cet ordre. */}
           {!isLoading && rows.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide opacity-75">
-                  Acquis à l'école
-                </p>
-                <p className="text-3xl font-bold leading-none tabular-nums">
-                  {money(totals.total)} <span className="text-base font-semibold opacity-80">DH</span>
-                </p>
-              </div>
-              {totals.attente > 0 && (
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide opacity-75">
-                    <Clock className="h-3.5 w-3.5" /> En attente de banque
-                  </p>
-                  <p className="text-xl font-bold leading-tight tabular-nums">
-                    {money(totals.attente)} <span className="text-sm font-semibold opacity-80">DH</span>
-                  </p>
-                </div>
-              )}
-              {totals.annule > 0 && (
-                <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wide opacity-75">Annulé</p>
-                  <p className="text-xl font-bold leading-tight tabular-nums">
-                    −{money(totals.annule)} <span className="text-sm font-semibold opacity-80">DH</span>
-                  </p>
-                </div>
-              )}
-              <p className="ml-auto text-sm opacity-85 tabular-nums">
-                {data?.count ?? rows.length} règlement{(data?.count ?? rows.length) > 1 ? 's' : ''}
-              </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              <Somme
+                principal
+                label="Acquis à l'école"
+                aide="Encaissé et constaté, annulations déduites"
+                montant={money(totals.total)}
+              />
+              <Somme
+                icone={Clock}
+                label="En attente de banque"
+                aide="Chèques et virements pas encore constatés — ce n'est pas encore de l'argent"
+                montant={money(totals.attente)}
+                ton={totals.attente > 0 ? 'attente' : null}
+              />
+              <Somme
+                label="Annulé"
+                aide="Déjà déduit du montant acquis"
+                montant={totals.annule ? `−${money(Math.abs(totals.annule))}` : money(0)}
+                ton={totals.annule ? 'annule' : null}
+              />
             </div>
           )}
         </div>
       </Card>
 
+      {/* ============================================== chercher, puis affiner
+          L'ÉTAT PASSE DEVANT, ET HORS DE SA LISTE DÉROULANTE. C'est la question
+          qu'on pose au journal neuf fois sur dix — « montre-moi ce qui attend »,
+          « montre-moi les annulés » — et c'est aussi la seule qui change le sens
+          de tous les chiffres au-dessus. Repliée dans un menu parmi six, elle ne
+          disait pas quelle vue on regardait ; en boutons, l'état courant se lit
+          sans rien ouvrir. Le reste ne sert qu'à réduire, et reste en retrait. */}
       <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 p-4">
-          <div className="min-w-56 flex-1 space-y-1">
-            <Label className="text-xs">Matricule, élève, parent ou n° de reçu</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="h-11 pl-9"
-                placeholder="Nom, matricule, téléphone…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-56 flex-1 space-y-1">
+              <Label className="text-xs">Chercher un règlement</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-11 pl-9"
+                  placeholder="Élève, parent, matricule ou n° de reçu…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs">État</Label>
+              <div className="flex flex-wrap gap-1 rounded-xl bg-muted p-1">
+                {STATUS.map((s) => (
+                  <button
+                    key={s.code}
+                    type="button"
+                    onClick={() => setStatus(s.code)}
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition',
+                      status === s.code
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {s.code && (
+                      <span className={cn('h-2 w-2 rounded-full', ETAT[s.code]?.pastille)} />
+                    )}
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Année scolaire</Label>
-            <Select className="h-11 w-auto min-w-36" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
-              <option value="">Toutes</option>
-              {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
-            </Select>
+
+          <div className="flex flex-wrap items-end gap-3 border-t border-border/60 pt-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Année scolaire</Label>
+              <Select className="h-10 w-auto min-w-36" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
+                <option value="">Toutes</option>
+                {(years ?? []).map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Classe / niveau</Label>
+              <Select className="h-10 w-auto min-w-36" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
+                <option value="">Tous</option>
+                {(levels ?? []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Mode de paiement</Label>
+              <Select className="h-10 w-auto min-w-32" value={method} onChange={(e) => setMethod(e.target.value)}>
+                <option value="">Tous</option>
+                {METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+              </Select>
+            </div>
+            {/* Les deux dates forment UNE période : séparées par deux libellés
+                « Du » et « Au » posés comme deux filtres distincts, elles se
+                remplissaient à moitié. */}
+            <div className="space-y-1">
+              <Label className="text-xs">Période de paiement</Label>
+              <div className="flex items-center gap-1.5">
+                <Input type="date" className="h-10 w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <span className="text-sm text-muted-foreground">→</span>
+                <Input type="date" className="h-10 w-40" value={to} onChange={(e) => setTo(e.target.value)} />
+              </div>
+            </div>
+            {active && (
+              <Button variant="outline" size="sm" onClick={reset}>
+                <X className="h-3.5 w-3.5" /> Réinitialiser
+              </Button>
+            )}
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Classe / niveau</Label>
-            <Select className="h-11 w-auto min-w-36" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-              <option value="">Tous</option>
-              {(levels ?? []).map((l) => <option key={l.id} value={l.id}>{l.labelFr}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Mode de paiement</Label>
-            <Select className="h-11 w-auto min-w-32" value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="">Tous</option>
-              {METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">État</Label>
-            <Select className="h-11 w-auto min-w-32" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUS.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Du</Label>
-            <Input type="date" className="h-11 w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Au</Label>
-            <Input type="date" className="h-11 w-40" value={to} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          {active && <Button variant="outline" onClick={reset}>Réinitialiser</Button>}
         </CardContent>
       </Card>
 
@@ -302,18 +355,24 @@ export default function PaymentsJournalPage() {
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
+                    {/* ONZE COLONNES NE TENAIENT PAS, ET C'EST LA DERNIÈRE —
+                        celle qui porte « Valider » — qui sortait de l'écran.
+                        Huit tiennent, parce que ce qui se lit ensemble est
+                        rangé ensemble : le matricule sous le nom de l'élève, la
+                        promotion sous le n° de reçu, la saisie sous le paiement.
+                        Rien n'a disparu, tout a changé de place. */}
                     <TableRow>
-                      <TableHead>Matricule</TableHead>
-                      <TableHead>Élève</TableHead>
-                      <TableHead>N° de reçu</TableHead>
-                      <TableHead>Mode / état</TableHead>
-                      <TableHead className="text-right">Montant (DH)</TableHead>
-                      <TableHead>Promotion</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Détails</TableHead>
-                      <TableHead>Date saisie</TableHead>
-                      <TableHead>Motif d'annulation</TableHead>
-                      <TableHead />
+                      <TableHead className="w-[21%]">Élève</TableHead>
+                      <TableHead className="w-[11%]">N° de reçu</TableHead>
+                      <TableHead className="w-[9%]">Mode / état</TableHead>
+                      <TableHead className="w-[10%] text-right">Montant (DH)</TableHead>
+                      <TableHead className="w-[15%]">Ce que ça couvre</TableHead>
+                      <TableHead className="w-[13%]">Payé le</TableHead>
+                      <TableHead className="w-[10%]">Annulation</TableHead>
+                      {/* La colonne des boutons a une largeur À ELLE : sans
+                          elle, « Valider » était poussé hors du cadre — le seul
+                          endroit du tableau où l'on agit. */}
+                      <TableHead className="w-[11%] text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -328,28 +387,37 @@ export default function PaymentsJournalPage() {
                         >
                           {/* Le liseré ne s'allume que sur l'exception : un rail
                               sur chaque ligne ne distinguerait plus rien. */}
-                          <TableCell
-                            className={cn('whitespace-nowrap border-l-4 text-xs', etat.rail)}
-                          >
-                            {r.matricule ?? '—'}
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            <div className="font-medium">{r.student ?? '—'}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {r.parentName ?? ''}
+                          <TableCell className={cn('border-l-4 text-sm', etat.rail)}>
+                            <div className="font-semibold leading-tight">{r.student ?? '—'}</div>
+                            <div className="mt-0.5 text-xs leading-tight text-muted-foreground">
                               {/* Un chèque tendu pour plusieurs enfants est UNE
-                                  ligne : le dire, sinon le montant surprend. */}
-                              {r.childCount > 1 && (
-                                <span className="ml-1 font-medium text-foreground">
-                                  · {r.childCount} enfants
-                                </span>
+                                  ligne : le dire, sinon le montant surprend. Et
+                                  dans ce cas on tait les matricules — deux ou
+                                  trois d'affilée faisaient trois lignes de plus
+                                  pour un numéro qu'on ne lit pas ici. */}
+                              {r.childCount > 1 ? (
+                                <>
+                                  <span className="font-semibold text-foreground">
+                                    {r.childCount} enfants
+                                  </span>
+                                  {r.parentName && <> · {r.parentName}</>}
+                                </>
+                              ) : (
+                                <>
+                                  {r.matricule && <span className="tabular-nums">{r.matricule}</span>}
+                                  {r.matricule && r.parentName ? ' · ' : ''}
+                                  {r.parentName ?? ''}
+                                </>
                               )}
                             </div>
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs">
-                            <div>{r.label ?? '—'}</div>
+                            <div className="font-medium">{r.label ?? '—'}</div>
                             {r.reference && (
                               <div className="text-muted-foreground">N° {r.reference}</div>
+                            )}
+                            {r.promotion && (
+                              <div className="text-muted-foreground tabular-nums">{r.promotion}</div>
                             )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs">
@@ -377,21 +445,33 @@ export default function PaymentsJournalPage() {
                           >
                             {cancelled ? `−${money(r.amount)}` : money(r.amount)}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs">{r.promotion ?? '—'}</TableCell>
-                          <TableCell className="whitespace-nowrap text-xs">{fmt(r.paidAt)}</TableCell>
-                          <TableCell className="max-w-64 text-xs text-muted-foreground">
-                            {r.detail ?? '—'}
+                          {/* Les dix mois d'un échéancier tenaient en toutes
+                              lettres et faisaient à eux seuls la hauteur de la
+                              ligne. Le compte et les bornes suffisent ; la liste
+                              entière reste dans l'infobulle. */}
+                          <TableCell className="text-xs text-muted-foreground">
+                            <Periodes detail={r.detail} />
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                            {fmt(r.recordedAt)}
-                            {r.recordedByLabel && (
-                              <div className="text-[11px]">{r.recordedByLabel}</div>
-                            )}
+                          <TableCell className="text-xs">
+                            <div className="whitespace-nowrap font-medium tabular-nums">
+                              {fmt(r.paidAt)}
+                            </div>
+                            {/* La saisie sous le paiement : deux dates qui ne
+                                disent pas la même chose, mais qu'on ne compare
+                                que l'une à côté de l'autre.
+                                Cette sous-ligne a le DROIT de revenir à la ligne :
+                                insécable, « saisi le … · Caissier test » imposait
+                                sa longueur à toute la colonne et poussait les
+                                boutons hors du cadre. */}
+                            <div className="text-[11px] leading-tight text-muted-foreground">
+                              saisi le {fmt(r.recordedAt)}
+                              {r.recordedByLabel && <> · {r.recordedByLabel}</>}
+                            </div>
                           </TableCell>
                           <TableCell className="max-w-48 text-xs">
-                            {r.cancelReason || cancelled ? (
+                            {cancelled ? (
                               <>
-                                <div className="font-semibold uppercase text-destructive">
+                                <div className="font-semibold text-destructive">
                                   {r.cancelReason || 'Motif non renseigné'}
                                 </div>
                                 {/* La date d'annulation suit son motif : « quand,
@@ -403,7 +483,7 @@ export default function PaymentsJournalPage() {
                                 )}
                               </>
                             ) : (
-                              '—'
+                              <span className="text-muted-foreground">—</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
@@ -486,6 +566,41 @@ export default function PaymentsJournalPage() {
  * retrancher ; ce qui est EN ATTENTE n'est encore rien, et figure à part pour
  * qu'on ne le confonde pas avec une recette.
  */
+/**
+ * Une des trois sommes de l'en-tête.
+ *
+ * Chacune porte sa définition en toutes lettres sous le montant. « Acquis à
+ * l'école » et « En attente de banque » se ressemblent assez pour qu'on
+ * additionne mentalement les deux — ce qui est précisément l'erreur : un chèque
+ * en attente n'est pas encore de l'argent. Une ligne d'explication vaut mieux
+ * qu'une infobulle que personne ne survole.
+ */
+function Somme({ label, aide, montant, principal, ton, icone: Icone }) {
+  return (
+    <div
+      className={cn(
+        'rounded-xl px-3.5 py-2.5',
+        principal ? 'bg-white/20' : 'bg-white/10',
+        ton === 'attente' && 'ring-1 ring-inset ring-amber-300/60',
+        ton === 'annule' && 'ring-1 ring-inset ring-red-300/50'
+      )}
+    >
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-80">
+        {Icone && <Icone className="h-3.5 w-3.5" />} {label}
+      </p>
+      <p
+        className={cn(
+          'mt-0.5 font-bold leading-none tabular-nums',
+          principal ? 'text-3xl' : 'text-xl'
+        )}
+      >
+        {montant} <span className={cn('font-semibold opacity-80', principal ? 'text-base' : 'text-sm')}>DH</span>
+      </p>
+      <p className="mt-1 text-[11px] leading-snug opacity-75">{aide}</p>
+    </div>
+  );
+}
+
 function SummaryByMethod({ byMethod, totals }) {
   const rows = METHODS.filter((m) => byMethod[m]).map((m) => ({ method: m, ...byMethod[m] }));
   if (!rows.length) return null;

@@ -441,8 +441,23 @@ export default function StudentDetailPage() {
               <Row label="Massar" value={student.masarCode || '—'} />
               <Row label="Genre" value={genderLabel(student.gender)} />
               <Row label="Naissance" value={fmt(student.dateOfBirth) || '—'} />
+              <Row label="Provenance" value={student.previousSchool || '—'} />
               <Row label="Statut" value={student.status ?? '—'} />
             </dl>
+
+            {/* LA NOTE EST EN APLAT, PAS EN LIGNE DE LISTE.
+                Ce qu'on y écrit — une allergie, qui a le droit de venir chercher
+                l'enfant — doit accrocher l'œil de quelqu'un qui ouvrait la fiche
+                pour tout autre chose. Rangée comme une ligne de plus, elle se
+                serait lue au même rythme que le code Massar. */}
+            {student.note && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                  Note
+                </p>
+                <p className="whitespace-pre-wrap text-sm">{student.note}</p>
+              </div>
+            )}
           </Section>
         </div>
       </div>

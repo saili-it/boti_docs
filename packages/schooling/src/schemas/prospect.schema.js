@@ -24,6 +24,9 @@ const prospectStudentSchema = z.object({
   dateOfBirth: z.coerce.date().optional().nullable(),
   birthPlace: z.string().max(120).optional().nullable(),
   masarCode: z.string().max(40).optional().nullable(),
+  // Ancien établissement : c'est lui qui décide si le certificat de radiation
+  // figurera parmi les pièces obligatoires du dossier.
+  previousSchool: z.string().max(120).optional().nullable(),
   academicYearId: z.string().min(1),
   levelId: z.string().min(1),
 });

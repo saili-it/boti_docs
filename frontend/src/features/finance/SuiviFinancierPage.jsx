@@ -10,16 +10,22 @@ import ValidationTab from './ValidationTab';
 import { usePendingReglementsCount } from './finance.api';
 
 /**
- * Suivi financier — ce qu'on consulte, par opposition à ce qu'on saisit.
+ * Suivi financier — ce qu'on va CHERCHER, par opposition à ce qu'on saisit.
  *
- * Encaisser a its own entries (Nouveau paiement, Encaissements, Dépenses). This
- * page groups what the finance team LOOKS UP: les reçus today, and — as the
- * module is completed — le recouvrement, les rapports et les demandes de
- * remises. They live as tabs rather than four more sidebar entries: the finance
- * group would otherwise reach nine, on a menu we have just finished thinning.
+ * Encaisser a ses propres entrées (Nouveau paiement, Encaissements, Dépenses).
+ * Cette page regroupe ce que la finance vient consulter : un reçu à réimprimer,
+ * un impayé à relancer, un rapport, un avoir, un chèque à constater. Des onglets
+ * plutôt que cinq lignes de menu de plus — le groupe Finance en compterait neuf,
+ * sur un menu qu'on venait d'alléger.
  *
- * The tab strip only appears once there is more than one tab, so this reads as
- * a page rather than a shell wrapped around a single thing.
+ * ------------------------------------------------------------------------
+ * CE QU'IL N'EST PAS : LE « JOURNAL DES PAIEMENTS ».
+ * ------------------------------------------------------------------------
+ * Le journal est le registre comptable : tout ce qui est entré, dans l'ordre,
+ * avec ce que c'est devenu. Ici, rien n'est un registre — chaque onglet est une
+ * TÂCHE. Les deux se recoupent sur l'onglet « À valider », qui montre les mêmes
+ * chèques que le journal, mais seuls et triés par ancienneté : c'est le seul
+ * endroit où l'on voit qu'un papier traîne depuis trois semaines.
  */
 const TABS = [
   { key: 'validation', label: 'À valider', icon: Landmark, Page: ValidationTab },
@@ -55,14 +61,22 @@ export default function SuiviFinancierPage() {
       <Card className="overflow-hidden border-0 shadow-md">
         <div className="bg-gradient-to-br from-primary/95 to-primary p-5 text-primary-foreground">
           <div className="flex flex-wrap items-start justify-between gap-4">
+            {/* LE TITRE NE CHANGE PLUS AVEC L'ONGLET.
+                Il affichait « Reçus », puis « Rapports », puis « Avoirs » : on
+                croyait changer d'écran à chaque clic, et plus rien ne disait
+                qu'on était toujours dans Suivi financier — alors que le menu, lui,
+                gardait cette ligne allumée. Le nom de l'écran est fixe, l'onglet
+                se lit dans la barre juste dessous, et la phrase suit l'onglet. */}
             <div className="min-w-0">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
-                <LineChart className="h-4 w-4" /> Suivi financier
+                <LineChart className="h-4 w-4" /> Gestion financière
               </p>
               <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight">
-                {current.label}
+                Suivi financier
               </h1>
-              <p className="mt-1 max-w-3xl text-sm opacity-90">{SUBTITLE[current.key]}</p>
+              <p className="mt-1 max-w-3xl text-sm opacity-90">
+                <strong>{current.label}</strong> — {SUBTITLE[current.key]}
+              </p>
             </div>
 
             {/* Un règlement qui attend la banque n'est encore rien : il doit se

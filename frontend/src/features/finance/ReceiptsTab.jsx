@@ -11,6 +11,7 @@ import {
 import { formatDate as fmt, cn } from '@/lib/utils';
 import { useReceipts } from './finance.api';
 import ReceiptDocument from './ReceiptDocument';
+import Periodes from './Periodes';
 
 const money = (n) => `${(Number(n) || 0).toLocaleString('fr-FR')} DH`;
 
@@ -113,7 +114,10 @@ export default function ReceiptsTab() {
                     className="cursor-pointer"
                     onClick={() => setOpen({ kind: r.kind, id: r.id })}
                   >
-                    <TableCell>
+                    {/* Un numéro de reçu ne se coupe pas. « ENC-2026-0003 »
+                        revenait à la ligne deux fois, en trois morceaux qu'on
+                        recollait de l'œil — or c'est par ce numéro qu'on cherche. */}
+                    <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1.5 font-medium">
                         {r.kind === 'facture' ? (
                           <Receipt className="h-3.5 w-3.5 shrink-0 text-sky-600" />
@@ -128,15 +132,30 @@ export default function ReceiptsTab() {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                    <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
                       {fmt(r.issuedAt)}
                     </TableCell>
-                    <TableCell>{r.student ?? '—'}</TableCell>
+                    <TableCell className="text-sm font-medium">{r.student ?? '—'}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {r.parentName ?? '—'}
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{r.detail}</TableCell>
-                    <TableCell className="text-right font-semibold tabular-nums">
+                    {/* Les mois se résument : la liste entière faisait trois
+                        lignes de haut et repoussait le montant hors de vue. */}
+                    <TableCell className="text-xs text-muted-foreground">
+                      <Periodes detail={r.detail} />
+                    </TableCell>
+                    {/* « 0 DH » se lit comme une panne. C'en est pourtant une
+                        réponse juste : un reçu de frais d'inscription récapitule
+                        ce que la facture a REÇU, et vaut zéro tant que la famille
+                        n'a rien versé. En gris, avec la raison au survol, il cesse
+                        de ressembler à un montant perdu. */}
+                    <TableCell
+                      className={cn(
+                        'whitespace-nowrap text-right font-semibold tabular-nums',
+                        !r.amount && 'font-normal text-muted-foreground'
+                      )}
+                      title={!r.amount ? "Aucun versement reçu à ce jour — le montant suivra les paiements" : undefined}
+                    >
                       {money(r.amount)}
                     </TableCell>
                     <TableCell className="text-right">

@@ -106,6 +106,9 @@ model Student {
   previousSchool String? // Ancien établissement
   inscriptionDate DateTime? // Date d'inscription
   entryDate       DateTime? // Date d'entrée (référence pour les services financiers)
+  // Note libre sur l'élève (allergie, garde alternée, consigne de sortie…).
+  // Distincte de `archiveReason`, qui justifie un état ; celle-ci n'a pas d'effet.
+  note        String?
   photo       String?
   // Lifecycle: "active" | "archived". Archiving is a soft, reversible state with
   // a motif (e.g. départ, exclusion). Deletion is a hard remove (see service).

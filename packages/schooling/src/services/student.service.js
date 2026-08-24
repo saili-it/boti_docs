@@ -7,6 +7,7 @@ import {
   assertYearWritable,
 } from '@boti/core';
 import { perimetreVide } from '@boti/core/perimetre';
+import { contexteDuDossier, piecesExigees } from '@boti/core/documents';
 import { STUDENT_STATUS } from '../schemas/student.schema.js';
 import { ENROLLMENT_STATUS } from '../schemas/enrollment.schema.js';
 import { INSCRIPTION_STATUS } from '../schemas/inscription.schema.js';
@@ -41,6 +42,9 @@ const INCLUDE = {
       type: true,
       createdAt: true,
       matricule: true,
+      // La provenance déclarée au dossier : c'est elle qui décide si le
+      // certificat de radiation compte parmi les pièces manquantes de l'élève.
+      previousSchool: true,
       documents: { select: { documentTypeId: true } },
     },
   },
@@ -64,14 +68,23 @@ function currentScolarite(enrollments) {
  * Attach a `documents` summary to each student: how many REQUIRED document types
  * the école has, how many the student provided (via their inscription) and which
  * are missing. Students without an inscription get a null summary.
+ *
+ * CE COMPTEUR ET CELUI DE LA FICHE DOIVENT DIRE LA MÊME CHOSE. Il ne suffit pas
+ * de filtrer sur `required` en base : depuis qu'une pièce peut n'être exigée que
+ * de certains dossiers, l'obligation dépend de l'ÉLÈVE. Le tri se fait donc
+ * élève par élève, avec la règle partagée — sinon la liste annonce « 2 documents
+ * manquants » sur un dossier dont la fiche affiche « sans objet ici », et rien
+ * nulle part ne dit lequel des deux ment.
  */
 async function enrichStudents(scope, students, currentYearId) {
   if (!students.length) return students;
-  const requiredTypes = await prisma.documentType.findMany({
-    where: { schoolId: scope, isActive: true, required: true },
-    select: { id: true, name: true },
+  const candidateTypes = await prisma.documentType.findMany({
+    // Les pièces d'inscription seulement : les documents de SORTIE ont leur
+    // propre liste au moment du départ, et se comptaient ici comme manquants
+    // pour tout le monde.
+    where: { schoolId: scope, isActive: true, required: true, category: 'inscription' },
+    select: { id: true, name: true, required: true, requiredIf: true },
   });
-  const requiredIds = requiredTypes.map((t) => t.id);
 
   return students.map((s) => {
     const { inscriptions, enrollments, _count, ...rest } = s;
@@ -79,12 +92,19 @@ async function enrichStudents(scope, students, currentYearId) {
     const insc = inscriptions?.[0];
 
     let documents = null;
-    if (insc && requiredIds.length > 0) {
+    if (insc && candidateTypes.length > 0) {
+      // La provenance vient du dossier, à défaut de la fiche — la même source
+      // que la checklist, sans quoi les deux écrans divergeraient à nouveau.
+      const contexte = contexteDuDossier({
+        previousSchool: insc.previousSchool,
+        student: { previousSchool: rest.previousSchool },
+      });
+      const exigees = piecesExigees(candidateTypes, contexte);
       const provided = new Set(insc.documents.map((d) => d.documentTypeId));
-      const missing = requiredTypes.filter((t) => !provided.has(t.id));
+      const missing = exigees.filter((t) => !provided.has(t.id));
       documents = {
-        required: requiredIds.length,
-        provided: requiredIds.filter((id) => provided.has(id)).length,
+        required: exigees.length,
+        provided: exigees.filter((t) => provided.has(t.id)).length,
         missing: missing.length,
         missingNames: missing.map((t) => t.name),
       };

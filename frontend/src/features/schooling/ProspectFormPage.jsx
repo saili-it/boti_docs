@@ -7,6 +7,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import ArabicField from '@/components/ui/arabic-field';
 import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { prospectsResource, levelsResource, academicYearsResource } from '@/lib/resources';
@@ -18,7 +19,10 @@ const SOURCES = [
   { v: 'google', l: 'Google' }, { v: 'other', l: 'Autre' },
 ];
 
-const blankStudent = () => ({ firstName: '', lastName: '', gender: 'M', dateOfBirth: '', academicYearId: '', levelId: '' });
+const blankStudent = () => ({
+  firstName: '', lastName: '', firstNameAr: '', lastNameAr: '',
+  gender: 'M', dateOfBirth: '', previousSchool: '', academicYearId: '', levelId: '',
+});
 
 /**
  * Créer un dossier famille : le parent, puis ses enfants.
@@ -153,8 +157,11 @@ export default function ProspectFormPage() {
     const studentsPayload = students.map((s) => ({
       firstName: s.firstName.trim(),
       lastName: s.lastName.trim(),
+      firstNameAr: s.firstNameAr.trim() || null,
+      lastNameAr: s.lastNameAr.trim() || null,
       gender: s.gender || null,
       dateOfBirth: s.dateOfBirth || null,
+      previousSchool: s.previousSchool.trim() || null,
       academicYearId: s.academicYearId || defaultYearId,
       levelId: s.levelId,
     }));
@@ -393,6 +400,20 @@ export default function ProspectFormPage() {
                     <F label="Prénom" requis manquant={!s.firstName.trim()}>
                       <Input className="h-11" value={s.firstName} onChange={(e) => setS(i, 'firstName', e.target.value)} />
                     </F>
+                    <F label="الاسم العائلي — Nom en arabe">
+                      <ArabicField
+                        placeholder="الاسم العائلي"
+                        value={s.lastNameAr}
+                        onChange={(v) => setS(i, 'lastNameAr', v)}
+                      />
+                    </F>
+                    <F label="الاسم الشخصي — Prénom en arabe">
+                      <ArabicField
+                        placeholder="الاسم الشخصي"
+                        value={s.firstNameAr}
+                        onChange={(v) => setS(i, 'firstNameAr', v)}
+                      />
+                    </F>
                     <F label="Sexe">
                       <Select className="h-11" value={s.gender} onChange={(e) => setS(i, 'gender', e.target.value)}>
                         <option value="M">Garçon</option><option value="F">Fille</option>
@@ -400,6 +421,24 @@ export default function ProspectFormPage() {
                     </F>
                     <F label="Date de naissance">
                       <Input className="h-11" type="date" value={s.dateOfBirth} onChange={(e) => setS(i, 'dateOfBirth', e.target.value)} />
+                    </F>
+                    {/* Se demande ICI, à l'ouverture du dossier, et pas plus tard :
+                        c'est cette réponse qui décide si le certificat de radiation
+                        entrera dans la liste des pièces à réclamer. Posée après, elle
+                        arriverait après la liste qu'elle gouverne. */}
+                    <F label="Ancien établissement" full>
+                      <Input
+                        className="h-11"
+                        placeholder="Laisser vide si l'enfant n'a jamais été scolarisé ailleurs"
+                        value={s.previousSchool}
+                        onChange={(e) => setS(i, 'previousSchool', e.target.value)}
+                      />
+                      {s.previousSchool.trim() && (
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                          <FileText className="h-3 w-3" />
+                          Le certificat de radiation sera réclamé dans les pièces du dossier
+                        </p>
+                      )}
                     </F>
                     <F label="Promotion (année)" requis>
                       <Select className="h-11" value={s.academicYearId || defaultYearId} onChange={(e) => setS(i, 'academicYearId', e.target.value)}>

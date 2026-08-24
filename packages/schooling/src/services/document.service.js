@@ -6,6 +6,7 @@ import {
   putObject,
   removeObject,
 } from '@boti/core';
+import { contexteDuDossier, pieceExigee, conditionRemplie } from '@boti/core/documents';
 
 /**
  * Inscription documents — the uploaded pièces on a dossier. Files go to MinIO;
@@ -13,23 +14,49 @@ import {
  * replaces the previous file.
  */
 export const documentService = {
-  /** The checklist for a dossier: every active document type + the upload (if any). */
+  /**
+   * The checklist for a dossier: every active document type + the upload (if any).
+   *
+   * « OBLIGATOIRE » SE CALCULE ICI, DOSSIER PAR DOSSIER — ce n'est plus la
+   * simple recopie du drapeau du type. Le certificat de radiation n'a de sens
+   * que pour un élève qui quitte un autre établissement ; réclamé à un enfant
+   * qui entre en PS, il affichait un dossier éternellement incomplet pour une
+   * pièce qui n'existe pas, et l'équipe apprenait à ignorer le compteur — ce
+   * qui désarme aussi l'alerte le jour où il manque un vrai acte de naissance.
+   *
+   * La condition non remplie ne CACHE pas la ligne : on peut toujours joindre
+   * la pièce si elle existe. Elle cesse seulement d'être réclamée.
+   */
   async checklist(scope, inscriptionId) {
     const ins = await assertInscription(scope, inscriptionId);
     const [types, docs] = await Promise.all([
       prisma.documentType.findMany({
-        where: { schoolId: scope, isActive: true },
+        // Les pièces d'INSCRIPTION seulement. Sans ce filtre, les documents de
+        // SORTIE — que le départ gère avec sa propre liste — apparaissaient
+        // dans le dossier d'admission et s'y comptaient comme manquants : on
+        // réclamait un certificat de scolarité à un élève qui arrive.
+        where: { schoolId: scope, isActive: true, category: 'inscription' },
         orderBy: [{ order: 'asc' }, { name: 'asc' }],
       }),
       prisma.inscriptionDocument.findMany({ where: { inscriptionId: ins.id } }),
     ]);
     const byType = new Map(docs.map((d) => [d.documentTypeId, d]));
+    const contexte = contexteDuDossier(ins);
+
     return types.map((t) => {
       const d = byType.get(t.id);
       return {
         documentTypeId: t.id,
         name: t.name,
-        required: t.required,
+        // Ce que le dossier doit VRAIMENT fournir : l'obligation du type,
+        // rétrécie par sa condition. Reste un BOOLÉEN — l'écran fait
+        // `c.required && !c.document`, et un objet y serait toujours vrai.
+        required: pieceExigee(t, contexte),
+        // Le brut, à côté, pour que l'écran puisse dire POURQUOI une pièce
+        // obligatoire n'est pas réclamée ici plutôt que de la faire passer
+        // pour facultative.
+        requiredIf: t.requiredIf ?? null,
+        conditionMet: conditionRemplie(t.requiredIf, contexte),
         document: d
           ? { id: d.id, fileName: d.fileName, contentType: d.contentType, size: d.size, uploadedAt: d.uploadedAt }
           : null,
@@ -102,7 +129,18 @@ export const documentService = {
 };
 
 async function assertInscription(scope, id) {
-  const ins = await prisma.inscription.findUnique({ where: { id }, select: { id: true, schoolId: true } });
+  const ins = await prisma.inscription.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      schoolId: true,
+      previousSchool: true,
+      // L'élève déjà créé, quand le dossier est allé jusqu'à la signature : la
+      // provenance a pu être complétée sur sa fiche APRÈS l'admission, et c'est
+      // alors la seule des deux qui soit à jour.
+      student: { select: { previousSchool: true } },
+    },
+  });
   if (!ins) throw new NotFoundError('Inscription introuvable');
   if (ins.schoolId !== scope) throw new ForbiddenError('Inscription appartient à un autre établissement');
   return ins;

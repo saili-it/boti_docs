@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import ArabicField from '@/components/ui/arabic-field';
 import { Dialog, DialogHeader, DialogFooter } from '@/components/ui/dialog';
 import {
   studentsResource, levelsResource, classesResource,
@@ -471,9 +472,13 @@ function StudentDialog({ student, onClose }) {
   const [form, setForm] = useState(() => ({
     firstName: student?.firstName ?? '',
     lastName: student?.lastName ?? '',
+    firstNameAr: student?.firstNameAr ?? '',
+    lastNameAr: student?.lastNameAr ?? '',
     dateOfBirth: fmt(student?.dateOfBirth),
     gender: student?.gender ?? '',
     masarCode: student?.masarCode ?? '',
+    previousSchool: student?.previousSchool ?? '',
+    note: student?.note ?? '',
   }));
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -483,9 +488,15 @@ function StudentDialog({ student, onClose }) {
     const payload = {
       firstName: form.firstName,
       lastName: form.lastName,
+      firstNameAr: form.firstNameAr || null,
+      lastNameAr: form.lastNameAr || null,
       dateOfBirth: form.dateOfBirth,
       gender: form.gender || null,
       masarCode: form.masarCode || null,
+      // La provenance se corrige ICI, et pas seulement à l'admission : c'est
+      // elle qui décide si le certificat de radiation est réclamé au dossier.
+      previousSchool: form.previousSchool || null,
+      note: form.note || null,
     };
     const opts = {
       onSuccess: () => { toast.success(isEdit ? 'Élève mis à jour' : 'Élève créé'); onClose(); },
@@ -504,17 +515,50 @@ function StudentDialog({ student, onClose }) {
           <div className="space-y-1"><Label>Nom</Label><Input className="h-11" value={form.lastName} onChange={(e) => set('lastName', e.target.value)} /></div>
           <div className="space-y-1"><Label>Prénom</Label><Input className="h-11" value={form.firstName} onChange={(e) => set('firstName', e.target.value)} /></div>
         </div>
+        {/* Les noms arabes se corrigent d'ici, avec le même clavier qu'à la
+            création : sans lui, la case restait vide sur un poste AZERTY et la
+            fiche gardait un état civil à moitié rempli. */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label>الاسم العائلي — Nom en arabe</Label>
+            <ArabicField placeholder="الاسم العائلي" value={form.lastNameAr} onChange={(v) => set('lastNameAr', v)} />
+          </div>
+          <div className="space-y-1">
+            <Label>الاسم الشخصي — Prénom en arabe</Label>
+            <ArabicField placeholder="الاسم الشخصي" value={form.firstNameAr} onChange={(v) => set('firstNameAr', v)} />
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label>Date de naissance</Label><Input className="h-11" type="date" value={form.dateOfBirth} onChange={(e) => set('dateOfBirth', e.target.value)} /></div>
           <div className="space-y-1">
-            <Label>Genre</Label>
+            <Label>Sexe</Label>
             <Select className="h-11" value={form.gender} onChange={(e) => set('gender', e.target.value)}>
-              <option value="">—</option>
+              <option value="">— Choisir —</option>
               {GENDERS.map((g) => <option key={g} value={g}>{g === 'M' ? 'Garçon' : 'Fille'}</option>)}
             </Select>
           </div>
         </div>
-        <div className="space-y-1"><Label>Code Massar</Label><Input className="h-11" value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} /></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>Code Massar</Label><Input className="h-11" value={form.masarCode} onChange={(e) => set('masarCode', e.target.value)} /></div>
+          <div className="space-y-1">
+            <Label>Ancien établissement</Label>
+            <Input
+              className="h-11"
+              placeholder="Vide si jamais scolarisé ailleurs"
+              value={form.previousSchool}
+              onChange={(e) => set('previousSchool', e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label>Note</Label>
+          <textarea
+            className="min-h-[70px] w-full rounded-xl border border-input bg-muted/40 px-3.5 py-2 text-sm transition-colors focus-visible:border-primary/40 focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            placeholder="Allergie, garde alternée, consigne de sortie…"
+            value={form.note}
+            onChange={(e) => set('note', e.target.value)}
+          />
+        </div>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={busy}>Annuler</Button>
